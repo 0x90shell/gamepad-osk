@@ -638,3 +638,30 @@ func TestNoteShownLogsFirstFrameOrStall(t *testing.T) {
 		t.Fatalf("want a first-frame line for the second show, got %q", got)
 	}
 }
+
+// A pad that cannot say when it has events (fakePad has no Ready) is polled:
+// waitInput sleeps the poll interval, never returns at once and spins, and
+// polls faster while the stick moves.
+func TestWaitInputPollsWithoutReady(t *testing.T) {
+	slept := map[bool]time.Duration{}
+	for _, c := range []struct {
+		name    string
+		polling bool
+		want    time.Duration
+	}{
+		{"idle", false, 16 * time.Millisecond},
+		{"stick moved", true, 4 * time.Millisecond},
+	} {
+		l := newTestLoop(t)
+		l.pad.polling = c.polling
+		start := time.Now()
+		l.app.waitInput()
+		slept[c.polling] = time.Since(start)
+		if slept[c.polling] < c.want*3/4 {
+			t.Errorf("%s: waitInput returned after %v, want a sleep of about %v", c.name, slept[c.polling], c.want)
+		}
+	}
+	if slept[true] >= slept[false] {
+		t.Errorf("stick moved slept %v, idle %v: want the moving stick polled faster", slept[true], slept[false])
+	}
+}
