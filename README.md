@@ -44,7 +44,7 @@ No Steam dependency. Works on X11 and Wayland (key injection via uinput).
 - Auto-reconnect on controller disconnect (timeout, power-off, unplug)
 - Key repeat on hold (configurable delay and rate)
 - Shift layer, Caps Lock, accent popup (Shift + hold on vowels)
-- Ctrl, Alt and Super keys: press one or more, then the key (Ctrl+Alt+T, Ctrl+Shift+Left, Ctrl+Home, Alt+F4); the next key press uses them up. Undo, Copy and the other fixed shortcuts ignore them.
+- Ctrl, Alt and Super keys: press one or more, then the key (Ctrl+Alt+T, Ctrl+Shift+Left, Ctrl+Home, Alt+F4); the next key press uses them up. Undo, Copy and the other fixed shortcuts ignore them. Hold the press button on Super to send Super alone (the app launcher).
 - Paste/Copy key, media keys (Play/Pause, Mute)
 - Always-on-top, no focus stealing (types into whatever app has focus)
 - Multi-monitor aware (positions on primary monitor)

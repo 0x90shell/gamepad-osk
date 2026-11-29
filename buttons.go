@@ -240,6 +240,17 @@ func BuildPopupHint(cfg GamepadConfig) []HintItem {
 	return items
 }
 
+// BuildSuperHint is the hint on the Super key, with the press button's glyph
+// once: the same button, only the hold differs.
+func BuildSuperHint(cfg GamepadConfig) []HintItem {
+	info, ok := padTable(cfg)[cfg.Buttons.Press]
+	if !ok {
+		return nil
+	}
+	return []HintItem{{Glyph: info.Glyph, Text: strings.ToUpper(cfg.Buttons.Press),
+		Label: "tap: modifier   hold: press alone"}}
+}
+
 // comboButtonTable returns the full set of buttons available for toggle combos.
 // This is separate from buttonTable because combos need d-pad and guide which
 // aren't assignable to OSK actions, and need dual-input info (axis + button codes).

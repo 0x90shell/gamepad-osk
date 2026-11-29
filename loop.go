@@ -489,6 +489,14 @@ func (app *App) checkReconnect() {
 func (app *App) checkTimers() {
 	kb, cfg := app.kb, app.config
 	if app.visible && kb.CheckLongPress(cfg.Gamepad.LongPressMs) {
+		if kb.LoneSuper {
+			kb.LoneSuper = false
+			if app.inj != nil {
+				app.inj.PressKey(KEY_LEFTMETA, nil)
+			}
+			kb.FlashKey(KEY_LEFTMETA)
+			app.out().Flash("Super pressed")
+		}
 		app.out().MarkDirty()
 	}
 	if kb.CheckAltTabTimeout(app.inj) {

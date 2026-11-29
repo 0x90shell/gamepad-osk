@@ -18,8 +18,10 @@ type KeyboardState struct {
 	MetaActive      bool
 	LongPressStart  time.Time
 	LongPressActive bool
+	longPressAt     [2]int // the key the hold started on: moving off it cancels the hold
 	AccentPopup     *AccentPopupState
 	SkipPress       bool // the popup was cancelled; the next press release types nothing
+	LoneSuper       bool // a hold on Super fired: the loop sends Super on its own
 	targetX         float64
 	targetXSet      bool
 
@@ -342,9 +344,10 @@ func (kb *KeyboardState) ReleaseAltTab(inj *Injector) {
 
 func (kb *KeyboardState) StartLongPress() {
 	key := kb.CurrentKey()
-	if len(key.Accents) > 0 {
+	if len(key.Accents) > 0 || key.ModifierType == "meta" {
 		kb.LongPressStart = time.Now()
 		kb.LongPressActive = true
+		kb.longPressAt = [2]int{kb.CursorRow, kb.CursorCol}
 	}
 }
 
@@ -356,8 +359,20 @@ func (kb *KeyboardState) CheckLongPress(thresholdMs int) bool {
 	if !kb.LongPressActive {
 		return false
 	}
+	if kb.longPressAt != [2]int{kb.CursorRow, kb.CursorCol} {
+		kb.LongPressActive = false // the cursor left the key the hold started on
+		return false
+	}
 	if time.Since(kb.LongPressStart).Milliseconds() >= int64(thresholdMs) {
 		key := kb.CurrentKey()
+		if key.ModifierType == "meta" {
+			// Super held: sent alone, not armed. The release must not arm it.
+			kb.LongPressActive = false
+			kb.MetaActive = false
+			kb.SkipPress = true
+			kb.LoneSuper = true
+			return true
+		}
 		if len(key.Accents) > 0 {
 			kb.AccentPopup = &AccentPopupState{Accents: key.Accents, Selected: 0}
 			kb.LongPressActive = false

@@ -211,9 +211,11 @@ func (r *Renderer) Draw(kb *KeyboardState) {
 		y += r.unit + r.pad
 	}
 
-	// Accent popup
+	// Accent popup, or the Super hint while the cursor is on an unarmed Super
 	if kb.AccentPopup != nil {
 		r.drawAccentPopup(kb, pillsEnd)
+	} else if kb.CurrentKey().ModifierType == "meta" && !kb.MetaActive && !r.flashing() {
+		r.drawHint(SuperHint, pillsEnd)
 	}
 
 	if layered {
@@ -363,6 +365,8 @@ func (r *Renderer) drawKey(key KeyDef, x, y int32, isCursor bool, kb *KeyboardSt
 	flashed := kb.IsFlashed(key)
 	var bg, border Color
 	switch {
+	case flashed && key.IsModifier: // a modifier blinks in its on color (Super sent alone)
+		bg, border = t.ModifierActiveBg, t.HighlightBorder
 	case isCursor || flashed:
 		bg, border = t.HighlightBg, t.HighlightBorder
 	case key.IsModifier && isModActive(key, kb):
@@ -385,9 +389,12 @@ func (r *Renderer) drawKey(key KeyDef, x, y int32, isCursor bool, kb *KeyboardSt
 	// Label
 	label := kb.DisplayLabel(key)
 	tc := t.KeyText
-	if isCursor || flashed {
+	switch {
+	case flashed && key.IsModifier:
+		tc = t.ModifierActiveText
+	case isCursor || flashed:
 		tc = r.cursorText
-	} else if key.IsModifier && isModActive(key, kb) {
+	case key.IsModifier && isModActive(key, kb):
 		tc = t.ModifierActiveText
 	}
 	// Use Promptfont for labels containing its codepoints (e.g. mouse speed icons)
@@ -578,6 +585,11 @@ func (r *Renderer) flushTexCache() {
 		delete(r.texCache, k)
 	}
 	r.flushShapeCache()
+}
+
+// flashing reports a status flash on screen (the Super hint makes way for it).
+func (r *Renderer) flashing() bool {
+	return (r.flashText != "" || r.flashGlyphText != "") && time.Now().Before(r.flashEnd)
 }
 
 func (r *Renderer) Flash(text string) {
