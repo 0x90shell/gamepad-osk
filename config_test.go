@@ -1815,6 +1815,10 @@ func TestConfigRules(t *testing.T) {
 			func(c Config) string { return c.Gamepad.Buttons.PositionToggle }, "start"},
 		{"sensitivity", func(c *Config) { c.Mouse.Sensitivity = 0 }, func(c *Config) { c.Mouse.Sensitivity = 30 },
 			func(c Config) string { return strconv.Itoa(c.Mouse.Sensitivity) }, "10"},
+		{"curve", func(c *Config) { c.Mouse.Curve = 101 }, func(c *Config) { c.Mouse.Curve = 60 },
+			func(c Config) string { return strconv.Itoa(c.Mouse.Curve) }, "0"},
+		{"nav_curve", func(c *Config) { c.Gamepad.NavCurve = -1 }, func(c *Config) { c.Gamepad.NavCurve = 40 },
+			func(c Config) string { return strconv.Itoa(c.Gamepad.NavCurve) }, "0"},
 	}
 	run := func(c *Config) (issues []string, logged string) {
 		issues = checkConfig(*c)

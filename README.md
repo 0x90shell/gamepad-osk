@@ -49,6 +49,7 @@ No Steam dependency. Works on X11 and Wayland (key injection via uinput).
 - Always-on-top, no focus stealing (types into whatever app has focus)
 - Multi-monitor aware (positions on primary monitor)
 - Configurable: buttons, sticks, theme, scale, position, opacity, deadzone
+- Fine stick control (`[mouse] curve`, `[gamepad] nav_curve`, 0-100, off by default): a small tilt moves the pointer or repeats slower, full tilt unchanged
 - IPC toggle via Unix socket (`gamepad-osk --toggle`) for evsieve/hotkey integration
 - Built-in configurable toggle combo (e.g. `guide+a`, `l3+r3`) for zero-dependency show/hide
 - Daemon mode for systemd user service (close button hides instead of exiting)

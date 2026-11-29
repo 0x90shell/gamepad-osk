@@ -70,6 +70,7 @@ type GamepadConfig struct {
 	Device        string
 	Grab          bool
 	Deadzone      float64
+	NavCurve      int // 0-100: a small nav stick tilt repeats slower, 0 = off
 	LongPressMs   int
 	SwapXY        string // "auto", "true", "false"
 	SwapAB        bool   // a and b trade places: actions and hints follow, combos do not
@@ -83,6 +84,7 @@ type GamepadConfig struct {
 type MouseConfig struct {
 	Enabled     bool
 	Sensitivity int
+	Curve       int // 0-100: a small tilt moves the pointer slower, full tilt unchanged; 0 = off
 }
 
 func DefaultConfig() Config {
@@ -309,6 +311,8 @@ func parseINIKeys(r io.Reader, cfg *Config) ([]iniNote, error) {
 				setBool(&cfg.Gamepad.Grab)
 			case "deadzone":
 				setFloat(&cfg.Gamepad.Deadzone)
+			case "nav_curve":
+				setInt(&cfg.Gamepad.NavCurve)
 			case "long_press_ms":
 				setInt(&cfg.Gamepad.LongPressMs)
 			case "swap_xy":
@@ -355,6 +359,8 @@ func parseINIKeys(r io.Reader, cfg *Config) ([]iniNote, error) {
 				setBool(&cfg.Mouse.Enabled)
 			case "sensitivity":
 				setInt(&cfg.Mouse.Sensitivity)
+			case "curve":
+				setInt(&cfg.Mouse.Curve)
 			default:
 				skip()
 			}
@@ -399,6 +405,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString(line(kv("device", cfg.Gamepad.Device), "empty = auto-detect, or /dev/input/eventX"))
 	b.WriteString(line(kvf("grab", cfg.Gamepad.Grab), "grab device when visible (prevents input bleed to game)"))
 	b.WriteString(line(kv("deadzone", strconv.FormatFloat(cfg.Gamepad.Deadzone, 'f', -1, 64)), "stick deadzone (0.0-1.0)"))
+	b.WriteString(line(kvf("nav_curve", cfg.Gamepad.NavCurve), "0-100, a small nav stick tilt repeats slower (0 = off)"))
 	b.WriteString(line(kvf("long_press_ms", cfg.Gamepad.LongPressMs), "ms to hold for the accent popup or a lone Super (100-5000)"))
 	b.WriteString(line(kv("swap_xy", cfg.Gamepad.SwapXY), "auto = detect xpad/xpadneo/xone for each pad (default), true = force swap, false = off"))
 	b.WriteString(line(kvf("swap_ab", cfg.Gamepad.SwapAB), "true = a and b trade places (confirm on the right button); combos stay as printed"))
@@ -430,6 +437,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString("[mouse]\n")
 	b.WriteString(line(kvf("enabled", cfg.Mouse.Enabled), "enable mouse cursor via right stick"))
 	b.WriteString(line(kvf("sensitivity", cfg.Mouse.Sensitivity), "1-50, higher = faster cursor (Shift+up/down to adjust live)"))
+	b.WriteString(line(kvf("curve", cfg.Mouse.Curve), "0-100, a small tilt moves the cursor slower, full tilt unchanged (0 = off)"))
 
 	_, err := io.WriteString(w, b.String())
 	return err
@@ -1178,6 +1186,8 @@ var configRules = []configRule{
 		},
 	},
 	rangeRule("sensitivity", 1, 50, func(c *Config) *int { return &c.Mouse.Sensitivity }),
+	rangeRule("curve", 0, 100, func(c *Config) *int { return &c.Mouse.Curve }),
+	rangeRule("nav_curve", 0, 100, func(c *Config) *int { return &c.Gamepad.NavCurve }),
 }
 
 // buttonList names each action's button, in config file order.

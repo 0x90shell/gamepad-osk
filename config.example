@@ -22,6 +22,7 @@ repeat_rate_ms = 80          # ms between repeats (20-500)
 device =                     # empty = auto-detect, or /dev/input/eventX
 grab = true                  # grab device when visible (prevents input bleed to game)
 deadzone = 0.25              # stick deadzone (0.0-1.0)
+nav_curve = 0                # 0-100, a small nav stick tilt repeats slower (0 = off)
 long_press_ms = 500          # ms to hold for accent popup (100-5000)
 swap_xy = auto               # auto = detect xpad/xpadneo/xone for each pad (default), true = force swap, false = off
 swap_ab = false              # true = a and b trade places (confirm on the right button); combos stay as printed
@@ -51,3 +52,4 @@ position_toggle = start      # toggle keyboard top/bottom (empty = disabled)
 [mouse]
 enabled = true               # enable mouse cursor via right stick
 sensitivity = 10             # 1-50, higher = faster cursor (Shift+up/down to adjust live)
+curve = 0                    # 0-100, a small tilt moves the cursor slower, full tilt unchanged (0 = off)
