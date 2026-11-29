@@ -344,7 +344,7 @@ toggle_combo = guide+a       # or l3+r3, select+start, etc.
 combo_period_ms = 200        # timing window (ms)
 ```
 
-Available buttons: `a`, `b`, `x`, `y`, `lb`, `rb`, `lt`, `rt`, `l3`, `r3`, `start`, `select`, `guide`, `dpad_up`, `dpad_down`, `dpad_left`, `dpad_right`. Requires 2-4 buttons. `x` and `y` are the buttons printed X and Y on your pad: on Xbox pads the app corrects the driver's swapped codes (`swap_xy`), and combos follow the same correction.
+Available buttons: `a`, `b`, `x`, `y`, `lb`, `rb`, `lt`, `rt`, `l3`, `r3`, `start`, `select`, `guide`, `dpad_up`, `dpad_down`, `dpad_left`, `dpad_right`. Requires 2-4 buttons. `x` and `y` are the buttons printed X and Y on your pad: on Xbox pads the app corrects the driver's swapped codes (`swap_xy`), and combos follow the same correction. `swap_ab` does not apply to combos: there `a` is always the bottom button and `b` the right one.
 
 Works in both normal and daemon mode. Pair with `--daemon` to keep the OSK running as a service (B hides instead of exiting). The internal combo handler runs in the same process that performs the grab, so there is no event-state race with other readers. Prefer this over evsieve hooks when it suffices.
 
