@@ -901,10 +901,11 @@ func (s *syncLog) Write(p []byte) (int, error) {
 	return s.b.Write(p)
 }
 
-func (s *syncLog) count(sub string) int {
+// shown counts the "Window shown" lines so far.
+func (s *syncLog) shown() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return strings.Count(s.b.String(), sub)
+	return strings.Count(s.b.String(), "Window shown")
 }
 
 // verboseLog sends the log, with --verbose lines, to a buffer for the test.
@@ -923,16 +924,16 @@ func TestWindowShownWaitsForAFrame(t *testing.T) {
 	out := verboseLog(t)
 	l := startThreaded(t, func(app *App) { app.win.(*threadWindow).notReady.Store(true) })
 	time.Sleep(150 * time.Millisecond) // several passes that draw nothing
-	if n := out.count("Window shown"); n != 0 {
+	if n := out.shown(); n != 0 {
 		t.Fatalf("%d Window shown lines before any frame", n)
 	}
 	l.win.notReady.Store(false)
 	l.app.wakeMain()
-	if !waitFor(func() bool { return out.count("Window shown") == 1 }) {
+	if !waitFor(func() bool { return out.shown() == 1 }) {
 		t.Fatal("no line once the surface could draw")
 	}
 	time.Sleep(100 * time.Millisecond)
-	if n := out.count("Window shown"); n != 1 {
+	if n := out.shown(); n != 1 {
 		t.Errorf("%d Window shown lines for one show, want 1", n)
 	}
 }
@@ -941,7 +942,7 @@ func TestWindowShownWaitsForAFrame(t *testing.T) {
 func TestWindowShownAfterHideAndShowInOnePass(t *testing.T) {
 	out := verboseLog(t)
 	l := startThreaded(t, nil)
-	if !waitFor(func() bool { return out.count("Window shown") == 1 }) {
+	if !waitFor(func() bool { return out.shown() == 1 }) {
 		t.Fatal("no line for the first show")
 	}
 	l.win.slowMs.Store(2000) // main blocks in the next draw
@@ -963,8 +964,8 @@ func TestWindowShownAfterHideAndShowInOnePass(t *testing.T) {
 	if !waitFor(func() bool { s, h, _ := l.win.counts(); return s == 1 && h == 1 }) {
 		t.Fatal("the hide and show jobs did not run")
 	}
-	if !waitFor(func() bool { return out.count("Window shown") == 2 }) {
-		t.Errorf("%d Window shown lines, want 2 (the second show logged nothing)", out.count("Window shown"))
+	if !waitFor(func() bool { return out.shown() == 2 }) {
+		t.Errorf("%d Window shown lines, want 2 (the second show logged nothing)", out.shown())
 	}
 }
 
@@ -972,7 +973,7 @@ func TestWindowShownAfterHideAndShowInOnePass(t *testing.T) {
 func TestWindowShownAfterReattach(t *testing.T) {
 	out := verboseLog(t)
 	l := startThreaded(t, nil)
-	if !waitFor(func() bool { return out.count("Window shown") == 1 }) {
+	if !waitFor(func() bool { return out.shown() == 1 }) {
 		t.Fatal("no line for the first show")
 	}
 	l.win.closed.Store(true)
@@ -980,7 +981,7 @@ func TestWindowShownAfterReattach(t *testing.T) {
 	if !waitFor(func() bool { l.win.mu.Lock(); defer l.win.mu.Unlock(); return l.win.reattaches == 1 }) {
 		t.Fatal("no reattach")
 	}
-	if !waitFor(func() bool { return out.count("Window shown") == 2 }) {
-		t.Errorf("%d Window shown lines, want 2", out.count("Window shown"))
+	if !waitFor(func() bool { return out.shown() == 2 }) {
+		t.Errorf("%d Window shown lines, want 2", out.shown())
 	}
 }
