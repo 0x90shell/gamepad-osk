@@ -51,6 +51,16 @@ func buttonTable(swapXY bool) map[string]ButtonInfo {
 	}
 }
 
+// padTable is buttonTable with the pad's swaps: swap_xy fixes the driver's
+// codes, swap_ab is the user's choice and moves the glyph with the code.
+func padTable(cfg GamepadConfig) map[string]ButtonInfo {
+	table := buttonTable(isSwapXY(cfg))
+	if cfg.SwapAB {
+		table["a"], table["b"] = table["b"], table["a"]
+	}
+	return table
+}
+
 // ActionMap maps evdev codes to actions, built from config at startup.
 type ActionMap struct {
 	BtnPress    map[uint16]ActionType // EV_KEY press actions
@@ -60,7 +70,7 @@ type ActionMap struct {
 }
 
 func BuildActionMap(cfg GamepadConfig) ActionMap {
-	table := buttonTable(isSwapXY(cfg))
+	table := padTable(cfg)
 	press := make(map[uint16]ActionType)
 	release := make(map[uint16]ActionType)
 	axes := make(map[uint16]ActionType)
@@ -169,7 +179,7 @@ func BuildActionMap(cfg GamepadConfig) ActionMap {
 // button name as text for when Promptfont is missing, based on which
 // controller button triggers that action.
 func BuildKeyGlyphs(cfg GamepadConfig) map[int]HintItem {
-	table := buttonTable(isSwapXY(cfg))
+	table := padTable(cfg)
 	b := cfg.Buttons
 	glyphs := make(map[int]HintItem)
 
@@ -216,7 +226,7 @@ const dpadLeftRight = "\u219e\u21a0"
 // BuildPopupHint lists the accent popup controls with the buttons they are
 // mapped to. The glyphs are generic face positions, not controller brands.
 func BuildPopupHint(cfg GamepadConfig) []HintItem {
-	table := buttonTable(isSwapXY(cfg))
+	table := padTable(cfg)
 	b := cfg.Buttons
 	items := []HintItem{{Glyph: dpadLeftRight, Text: "\u25c0\u25b6", Label: "choose"}}
 	for _, m := range []struct{ button, label string }{

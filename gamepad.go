@@ -257,7 +257,7 @@ func (gp *GamepadReader) detectLayout() {
 // Called after device open so swap_xy auto-detect can take effect.
 func (gp *GamepadReader) initButtonMap() {
 	gp.actionMap = BuildActionMap(gp.config.Gamepad)
-	table := buttonTable(isSwapXY(gp.config.Gamepad))
+	table := padTable(gp.config.Gamepad)
 
 	gp.pressBtn = BTN_SOUTH
 	if info, ok := table[gp.config.Gamepad.Buttons.Press]; ok {
