@@ -235,11 +235,17 @@ func TestNoLongPressWhileHidden(t *testing.T) {
 	app, kb := l.app, l.app.kb
 	cursorOn(t, kb, "a")
 	app.visible = false
-	kb.LongPressActive = true
+	kb.StartLongPress()
 	kb.LongPressStart = time.Now().Add(-time.Second)
 	app.checkTimers()
 	if kb.AccentPopup != nil {
 		t.Error("the popup opened while the keyboard was hidden")
+	}
+	// The same hold, shown, opens it: the hold above was live, not cancelled.
+	app.visible = true
+	app.checkTimers()
+	if kb.AccentPopup == nil {
+		t.Error("the held hold did not open the popup once shown")
 	}
 }
 
