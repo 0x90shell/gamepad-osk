@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 func TestShadowColorFromTheme(t *testing.T) {
 	light := Themes["light"]
@@ -165,6 +168,27 @@ func TestFallbackText(t *testing.T) {
 	for _, tt := range tests {
 		if got := fallbackText(tt.s, tt.has); got != tt.want {
 			t.Errorf("fallbackText(%q) = %q, want %q", tt.s, got, tt.want)
+		}
+	}
+}
+
+// An armed modifier away from the cursor must look like neither the cursor nor
+// an unarmed modifier, and its label must stay readable.
+func TestArmedApartFromCursor(t *testing.T) {
+	dist := func(a, b Color) float64 {
+		dr, dg, db := float64(a.R)-float64(b.R), float64(a.G)-float64(b.G), float64(a.B)-float64(b.B)
+		return math.Sqrt(dr*dr + dg*dg + db*db)
+	}
+	for name, theme := range Themes {
+		a := theme.ModifierActiveBg
+		if d := dist(a, theme.HighlightBg); d < 45 {
+			t.Errorf("theme %q: armed fill %v is %.0f from the cursor fill %v, want 45 or more", name, a, d, theme.HighlightBg)
+		}
+		if d := dist(a, theme.ModifierBg); d < 45 {
+			t.Errorf("theme %q: armed fill %v is %.0f from the unarmed fill %v, want 45 or more", name, a, d, theme.ModifierBg)
+		}
+		if cr := contrastRatio(theme.ModifierActiveText, a); cr < minTextContrast {
+			t.Errorf("theme %q: armed label %v on %v is %.1f:1, want %.0f:1", name, theme.ModifierActiveText, a, cr, minTextContrast)
 		}
 	}
 }
