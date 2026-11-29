@@ -105,6 +105,17 @@ func (r *Renderer) setTextColors() {
 	}
 }
 
+// flashColor returns the theme's blink color, or one derived from the cursor
+// fill: 45% of the way to white.
+func flashColor(t Theme) Color {
+	if t.FlashBg != (Color{}) {
+		return t.FlashBg
+	}
+	mix := func(v uint8) uint8 { return uint8(float64(v) + (255-float64(v))*0.45 + 0.5) }
+	h := t.HighlightBg
+	return Color{R: mix(h.R), G: mix(h.G), B: mix(h.B), A: 255}
+}
+
 // shadowColor returns the theme's key shadow color, or one derived from Bg
 // (50% brightness, fully opaque) when the theme does not set it.
 func shadowColor(t Theme) Color {
@@ -356,21 +367,19 @@ func (r *Renderer) cachedText(font *Font, text string, color Color) texCacheEntr
 	return entry
 }
 
-func (r *Renderer) drawKey(key KeyDef, x, y int32, isCursor bool, kb *KeyboardState) {
-	w := int32(key.Width * float64(r.unit))
-	h := r.unit
-	rect := FRect{X: float32(x), Y: float32(y), W: float32(w), H: float32(h)}
-	t := r.theme
-
-	flashed := kb.IsFlashed(key)
-	var bg, border Color
+// keyColors picks a key's fill, border and label color. The cursor look wins
+// over an armed modifier (the status bar pills show what is armed); a modifier
+// sent alone (Super held) blinks in flashColor.
+func keyColors(t Theme, cursorText Color, key KeyDef, kb *KeyboardState, isCursor, flashed bool) (bg, border, text Color) {
+	text = t.KeyText
 	switch {
-	case flashed && key.IsModifier: // a modifier blinks in its on color (Super sent alone)
-		bg, border = t.ModifierActiveBg, t.HighlightBorder
+	case flashed && key.IsModifier:
+		bg, border = flashColor(t), t.HighlightBorder
+		text = readableText(cursorText, bg)
 	case isCursor || flashed:
-		bg, border = t.HighlightBg, t.HighlightBorder
+		bg, border, text = t.HighlightBg, t.HighlightBorder, cursorText
 	case key.IsModifier && isModActive(key, kb):
-		bg, border = t.ModifierActiveBg, t.HighlightBorder
+		bg, border, text = t.ModifierActiveBg, t.HighlightBorder, t.ModifierActiveText
 	case key.IsModifier:
 		bg, border = t.ModifierBg, t.KeyBorder
 	case strings.HasPrefix(key.Label, "F") && len(key.Label) > 1 && key.Label[1] >= '0' && key.Label[1] <= '9':
@@ -381,6 +390,17 @@ func (r *Renderer) drawKey(key KeyDef, x, y int32, isCursor bool, kb *KeyboardSt
 	if t.Borderless {
 		border = bg
 	}
+	return bg, border, text
+}
+
+func (r *Renderer) drawKey(key KeyDef, x, y int32, isCursor bool, kb *KeyboardState) {
+	w := int32(key.Width * float64(r.unit))
+	h := r.unit
+	rect := FRect{X: float32(x), Y: float32(y), W: float32(w), H: float32(h)}
+	t := r.theme
+
+	flashed := kb.IsFlashed(key)
+	bg, border, tc := keyColors(t, r.cursorText, key, kb, isCursor, flashed)
 
 	// Fill, border and shadow (no shadow under the highlighted or flashed key)
 	shadow := r.keyShadow && !isCursor && !flashed
@@ -388,15 +408,6 @@ func (r *Renderer) drawKey(key KeyDef, x, y int32, isCursor bool, kb *KeyboardSt
 
 	// Label
 	label := kb.DisplayLabel(key)
-	tc := t.KeyText
-	switch {
-	case flashed && key.IsModifier:
-		tc = t.ModifierActiveText
-	case isCursor || flashed:
-		tc = r.cursorText
-	case key.IsModifier && isModActive(key, kb):
-		tc = t.ModifierActiveText
-	}
 	// Use Promptfont for labels containing its codepoints (e.g. mouse speed icons)
 	labelFont := r.font
 	if r.fontGlyph != nil && hasPromptfontRune(label) {
