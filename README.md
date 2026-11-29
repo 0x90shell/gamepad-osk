@@ -16,6 +16,7 @@ No Steam dependency. Works on X11 and Wayland (key injection via uinput).
   - [Pre-built binary (x86_64)](#pre-built-binary-x86_64)
   - [From source](#from-source)
   - [Bazzite / Immutable Fedora](#bazzite--immutable-fedora)
+  - [Other packages](#other-packages)
   - [Promptfont](#promptfont)
 - [Permissions](#permissions)
 - [Systemd User Service](#systemd-user-service)
@@ -218,6 +219,12 @@ exit
 ```
 
 Make sure `~/.local/bin` is in your `$PATH`.
+
+### Other packages
+
+- NixOS: [gamepad-osk-flake](https://github.com/Furrociuos/gamepad-osk-flake), an unofficial flake with a NixOS module. Community maintained; this project does not review or test it.
+
+Packagers: set the Promptfont path at build time with `go build -ldflags "-X main.promptFontPath=/path/to/promptfont.ttf"`. If that file is missing, the usual [font search](#promptfont) runs. Release notes mention any change to the default path.
 
 ### Promptfont
 

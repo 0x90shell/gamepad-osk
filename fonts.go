@@ -10,7 +10,9 @@ import (
 	"time"
 )
 
-const promptFontPath = "/usr/share/fonts/TTF/promptfont.ttf"
+// promptFontPath is checked before any search. Packagers can point it at their
+// font: go build -ldflags "-X main.promptFontPath=/path/to/promptfont.ttf"
+var promptFontPath = "/usr/share/fonts/TTF/promptfont.ttf"
 
 // Known locations checked first, in order. Cheap stat calls, no directory walk.
 var fixedFontDirs = []string{
