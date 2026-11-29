@@ -222,7 +222,7 @@ func TestOpenKeepsPadNonBlocking(t *testing.T) {
 	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wr, err := os.OpenFile(fifo, os.O_RDWR, 0) // a writer, so a blocking open would not hang
+	wr, err := os.OpenFile(fifo, os.O_RDWR, 0) //nolint:gosec // G304: test path; a writer, so a blocking open would not hang
 	if err != nil {
 		t.Fatal(err)
 	}
