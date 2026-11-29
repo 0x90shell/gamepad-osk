@@ -19,6 +19,7 @@ type Theme struct {
 	AccentHighlightBg  Color
 	GlyphColor         Color
 	KeyShadow          Color // key drop shadow; zero means derive from Bg
+	FlashBg            Color // a modifier sent alone blinks in it; zero means derive from HighlightBg
 	Borderless         bool  // keys show no border: each key is outlined in its own fill
 }
 
@@ -47,7 +48,7 @@ var Themes = map[string]Theme{
 		ModifierActiveBg: c(200, 0, 0), ModifierActiveText: w, ModifierText: c(255, 255, 255),
 		FnKeyBg: c(15, 15, 15), AccentPopupBg: c(20, 20, 20),
 		AccentPopupText: c(255, 255, 255), AccentHighlightBg: c(255, 255, 0), GlyphColor: c(180, 180, 0),
-		KeyShadow: c(200, 200, 200)},
+		KeyShadow: c(200, 200, 200), FlashBg: c(140, 140, 0)},
 	"terminal": {Name: "terminal", Bg: c(0, 0, 0), KeyBg: c(10, 18, 10), KeyBgPressed: c(20, 40, 20),
 		KeyBorder: c(0, 50, 0), KeyText: c(0, 204, 0), HighlightBg: c(0, 80, 0),
 		HighlightBorder: c(0, 120, 0), ModifierBg: c(8, 14, 8),
@@ -98,7 +99,8 @@ var Themes = map[string]Theme{
 		HighlightBorder: c(190, 240, 80), ModifierBg: c(45, 46, 38),
 		ModifierActiveBg: c(249, 38, 114), ModifierActiveText: w, ModifierText: c(200, 200, 190),
 		FnKeyBg: c(42, 43, 36), AccentPopupBg: c(55, 56, 48),
-		AccentPopupText: c(248, 248, 242), AccentHighlightBg: c(166, 226, 46), GlyphColor: c(117, 113, 94)},
+		AccentPopupText: c(248, 248, 242), AccentHighlightBg: c(166, 226, 46), GlyphColor: c(117, 113, 94),
+		FlashBg: c(91, 124, 25)},
 	"onedark": {Name: "onedark", Bg: c(40, 44, 52), KeyBg: c(55, 60, 72), KeyBgPressed: c(75, 82, 99),
 		KeyBorder: c(63, 68, 82), KeyText: c(171, 178, 191), HighlightBg: c(97, 175, 239),
 		HighlightBorder: c(130, 195, 250), ModifierBg: c(48, 52, 63),
@@ -185,7 +187,7 @@ var Themes = map[string]Theme{
 		ModifierActiveBg: c(57, 186, 230), ModifierActiveText: d, ModifierText: c(160, 162, 158),
 		FnKeyBg: c(13, 17, 25), AccentPopupBg: c(22, 28, 38),
 		AccentPopupText: c(203, 204, 198), AccentHighlightBg: c(255, 180, 84), GlyphColor: c(60, 70, 90),
-		KeyShadow: c(153, 108, 50)},
+		KeyShadow: c(153, 108, 50), FlashBg: c(140, 99, 46)},
 	"material": {Name: "material", Bg: c(38, 50, 56), KeyBg: c(55, 71, 79), KeyBgPressed: c(78, 93, 100),
 		KeyBorder: c(66, 82, 90), KeyText: c(236, 239, 241), HighlightBg: c(0, 150, 136),
 		HighlightBorder: c(0, 188, 170), ModifierBg: c(45, 60, 67),

@@ -192,3 +192,74 @@ func TestArmedApartFromCursor(t *testing.T) {
 		}
 	}
 }
+
+func TestFlashColor(t *testing.T) {
+	dark := Themes["dark"]
+	if dark.FlashBg != (Color{}) {
+		t.Fatal("dark sets FlashBg; the derived case needs a theme without it")
+	}
+	h := dark.HighlightBg // c(60, 110, 180): 45% of the way to white
+	if got, want := flashColor(dark), c(148, 175, 214); got != want {
+		t.Errorf("dark: derived blink %v from cursor %v, want %v", got, h, want)
+	}
+	if got, want := flashColor(Themes["monokai"]), c(91, 124, 25); got != want {
+		t.Errorf("monokai: blink %v, want its FlashBg %v", got, want)
+	}
+}
+
+// A modifier sent alone must visibly blink: its color is far from the cursor
+// it is under, and its label stays readable.
+func TestFlashApartFromCursor(t *testing.T) {
+	for name, theme := range Themes {
+		f, h := flashColor(theme), theme.HighlightBg
+		dr, dg, db := float64(f.R)-float64(h.R), float64(f.G)-float64(h.G), float64(f.B)-float64(h.B)
+		if d := math.Sqrt(dr*dr + dg*dg + db*db); d < 45 {
+			t.Errorf("theme %q: blink %v is %.0f from the cursor fill %v, want 45 or more", name, f, d, h)
+		}
+		label := readableText(readableText(c(255, 255, 255), h), f)
+		if cr := contrastRatio(label, f); cr < minTextContrast {
+			t.Errorf("theme %q: blink label %v on %v is %.1f:1, want %.0f:1", name, label, f, cr, minTextContrast)
+		}
+	}
+}
+
+// keyColors: Super blinking (also while armed, as when a hold follows a tap),
+// under the cursor armed, armed away from the cursor, plain; a blinking Space
+// keeps the cursor look; a borderless theme outlines the blink in its fill.
+func TestKeyColors(t *testing.T) {
+	th := Themes["sand"]
+	kb := NewKeyboardState(LayoutQWERTY)
+	cursorOn(t, kb, "Super")
+	super := kb.CurrentKey()
+	cursorOn(t, kb, "Space")
+	space := kb.CurrentKey()
+	cursorText := readableText(c(255, 255, 255), th.HighlightBg)
+	flashText := readableText(cursorText, flashColor(th))
+	for _, tc := range []struct {
+		name              string
+		key               KeyDef
+		armed, cur, flash bool
+		bg, border, text  Color
+	}{
+		{"Super blinking", super, false, true, true, flashColor(th), th.HighlightBorder, flashText},
+		{"Super blinking while armed", super, true, true, true, flashColor(th), th.HighlightBorder, flashText},
+		{"Super armed under the cursor", super, true, true, false, th.HighlightBg, th.HighlightBorder, cursorText},
+		{"Super armed away from the cursor", super, true, false, false, th.ModifierActiveBg, th.HighlightBorder, th.ModifierActiveText},
+		{"Super plain", super, false, false, false, th.ModifierBg, th.KeyBorder, th.KeyText},
+		{"Space blinking", space, false, false, true, th.HighlightBg, th.HighlightBorder, cursorText},
+	} {
+		kb.MetaActive = tc.armed
+		bg, border, text := keyColors(th, cursorText, tc.key, kb, tc.cur, tc.flash)
+		if bg != tc.bg || border != tc.border || text != tc.text {
+			t.Errorf("%s: fill %v border %v label %v, want %v %v %v", tc.name, bg, border, text, tc.bg, tc.border, tc.text)
+		}
+	}
+	light := Themes["light"]
+	if !light.Borderless {
+		t.Fatal("light is not borderless; the borderless check needs a theme that is")
+	}
+	kb.MetaActive = false
+	if bg, border, _ := keyColors(light, cursorText, super, kb, true, true); border != bg {
+		t.Errorf("light, Super blinking: border %v, want the fill %v (borderless)", border, bg)
+	}
+}
