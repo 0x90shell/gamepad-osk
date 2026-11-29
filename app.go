@@ -107,6 +107,7 @@ func (app *App) Run() error {
 	// Build dynamic glyph map from button config
 	KeyGlyphs = BuildKeyGlyphs(cfg.Gamepad)
 	PopupHint = BuildPopupHint(cfg.Gamepad)
+	SuperHint = BuildSuperHint(cfg.Gamepad)
 
 	// Prefer native Wayland over XWayland when running in a Wayland session,
 	// unless the compositor has no layer-shell (GNOME): a Wayland window
@@ -281,6 +282,7 @@ func (app *App) Run() error {
 	// Rebuild glyphs after gamepad open (swap_xy may have been auto-detected)
 	KeyGlyphs = BuildKeyGlyphs(gamepad.config.Gamepad)
 	PopupHint = BuildPopupHint(gamepad.config.Gamepad)
+	SuperHint = BuildSuperHint(gamepad.config.Gamepad)
 
 	// Init IPC
 	ipc := NewIPCServer(func(cmd string) {
@@ -379,11 +381,15 @@ func (app *App) handleAction(a Action, kb *KeyboardState, inj *Injector, rend sc
 		kb.CancelLongPress()
 	case ActionPressStart:
 		key := kb.CurrentKey()
-		if len(key.Accents) > 0 && kb.ShiftActive {
+		switch {
+		case len(key.Accents) > 0 && kb.ShiftActive:
 			// Shift(LT)+hold on vowel - accent popup
 			kb.StartLongPress()
-		} else if !key.IsModifier && key.Label != themeKeyLabel && key.Label != "Paste" &&
-			len(key.Combo) == 0 && key.ShiftCode == 0 && key.Label != "Esc" {
+		case key.ModifierType == "meta":
+			// Super: a tap arms it on release, a hold sends it alone
+			kb.StartLongPress()
+		case !key.IsModifier && key.Label != themeKeyLabel && key.Label != "Paste" &&
+			len(key.Combo) == 0 && key.ShiftCode == 0 && key.Label != "Esc":
 			// Repeatable key - fire immediately and start repeat
 			kb.PressCurrent(inj)
 			app.startRepeat(ActionPressRepeat)
