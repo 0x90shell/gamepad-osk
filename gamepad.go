@@ -100,6 +100,41 @@ type NavAxis struct {
 	Direction int
 	HeldSince time.Time
 	LastMove  time.Time
+	Tilt      float64 // stick only: deflection past the deadzone, 0..1
+}
+
+// stickTilt maps a stick deflection m (0..1) to how far it is past the
+// deadzone: 0 at the deadzone edge, 1 at full tilt.
+func stickTilt(m, dz float64) float64 {
+	if dz >= 1 {
+		return 0
+	}
+	return math.Min(1, math.Max(0, (m-dz)/(1-dz)))
+}
+
+// mouseCurve shapes the mouse stick deflection m: curve 0 is linear, higher
+// values blend in a cubic ramp from the deadzone edge. Full tilt is unchanged.
+func mouseCurve(m, dz float64, curve int) float64 {
+	c := math.Min(1, math.Max(0, float64(curve)/100))
+	t := stickTilt(m, dz)
+	return (1-c)*m + c*t*t*t
+}
+
+// navInterval is the repeat interval of a nav axis: nav_curve slows the
+// stick on a small tilt, never the d-pad.
+func (gp *GamepadReader) navInterval(n *NavAxis, stick bool) time.Duration {
+	interval := n.RepeatInterval()
+	if stick {
+		interval = time.Duration(float64(interval) / navCurveFactor(n.Tilt, gp.config.Gamepad.NavCurve))
+	}
+	return interval
+}
+
+// navCurveFactor is the nav stick repeat speed factor: 1 at full tilt (and
+// for curve 0), down to 0.2 for a small tilt.
+func navCurveFactor(tilt float64, curve int) float64 {
+	c := math.Min(1, math.Max(0, float64(curve)/100))
+	return math.Max(0.2, (1-c)+c*tilt*tilt)
 }
 
 func (n *NavAxis) RepeatInterval() time.Duration {
@@ -680,13 +715,14 @@ func (gp *GamepadReader) ReadEvents() []Action {
 	// Adaptive repeat (stick + d-pad independently)
 	now := time.Now()
 	for _, pair := range []struct {
-		nav *NavAxis
-		isX bool
+		nav   *NavAxis
+		isX   bool
+		stick bool
 	}{
-		{&gp.navX, true}, {&gp.navY, false},
-		{&gp.dpadX, true}, {&gp.dpadY, false},
+		{&gp.navX, true, true}, {&gp.navY, false, true},
+		{&gp.dpadX, true, false}, {&gp.dpadY, false, false},
 	} {
-		if pair.nav.Direction != 0 && now.Sub(pair.nav.LastMove) >= pair.nav.RepeatInterval() {
+		if pair.nav.Direction != 0 && now.Sub(pair.nav.LastMove) >= gp.navInterval(pair.nav, pair.stick) {
 			pair.nav.LastMove = now
 			if pair.isX {
 				actions = append(actions, Action{Type: ActionNavigate, DX: pair.nav.Direction})
@@ -705,6 +741,10 @@ func (gp *GamepadReader) ReadEvents() []Action {
 		}
 		gp.mouseLast = t
 		s := float64(gp.config.Mouse.Sensitivity) * steps
+		// Fine control: shape the deflection, keep the direction
+		if m := math.Hypot(gp.mouseX, gp.mouseY); m > 0 {
+			s *= mouseCurve(m, gp.config.Gamepad.Deadzone, gp.config.Mouse.Curve) / m
+		}
 		fx, fy := gp.mouseX*s+gp.mouseRemX, gp.mouseY*s+gp.mouseRemY
 		dx, dy := int(fx), int(fy)
 		gp.mouseRemX, gp.mouseRemY = fx-float64(dx), fy-float64(dy)
@@ -814,8 +854,10 @@ func (gp *GamepadReader) handleAxis(code uint16, value int32) Action {
 
 	switch code {
 	case gp.navAxisX: // Nav stick X
+		gp.navX.Tilt = stickTilt(math.Abs(norm), dz)
 		return gp.updateNav(&gp.navX, applyDeadzone(norm, dz), true, "Stick X")
 	case gp.navAxisY: // Nav stick Y
+		gp.navY.Tilt = stickTilt(math.Abs(norm), dz)
 		return gp.updateNav(&gp.navY, applyDeadzone(norm, dz), false, "Stick Y")
 	case ABS_HAT0X: // D-pad - separate axis to avoid stick jitter interference
 		return gp.updateNav(&gp.dpadX, int(value), true, "D-pad X")
