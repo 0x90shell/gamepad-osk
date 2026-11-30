@@ -51,10 +51,16 @@ func buttonTable(swapXY bool) map[string]ButtonInfo {
 	}
 }
 
-// padTable is buttonTable with the pad's swaps: swap_xy fixes the driver's
-// codes, swap_ab is the user's choice and moves the glyph with the code.
+// padTable is buttonTable with the pad's swaps: swap_xy and abByLabel fix
+// the driver's codes, swap_ab is the user's choice and moves the glyph with
+// the code.
 func padTable(cfg GamepadConfig) map[string]ButtonInfo {
 	table := buttonTable(isSwapXY(cfg))
+	if cfg.abByLabel {
+		a, b := table["a"], table["b"]
+		a.EvdevBtn, b.EvdevBtn = b.EvdevBtn, a.EvdevBtn
+		table["a"], table["b"] = a, b
+	}
 	if cfg.SwapAB {
 		table["a"], table["b"] = table["b"], table["a"]
 	}
@@ -254,15 +260,19 @@ func BuildSuperHint(cfg GamepadConfig) []HintItem {
 // comboButtonTable returns the full set of buttons available for toggle combos.
 // This is separate from buttonTable because combos need d-pad and guide which
 // aren't assignable to OSK actions, and need dual-input info (axis + button codes).
-// swapXY swaps x and y as buttonTable does.
-func comboButtonTable(swapXY bool) map[string]ComboButton {
+// swapXY swaps x and y as buttonTable does, abByLabel a and b as padTable does.
+func comboButtonTable(swapXY, abByLabel bool) map[string]ComboButton {
 	xBtn, yBtn := uint16(BTN_WEST), uint16(BTN_NORTH)
 	if swapXY {
 		xBtn, yBtn = yBtn, xBtn
 	}
+	aBtn, bBtn := uint16(BTN_SOUTH), uint16(BTN_EAST)
+	if abByLabel {
+		aBtn, bBtn = bBtn, aBtn
+	}
 	return map[string]ComboButton{
-		"a":          {Name: "a", BtnCodes: []uint16{BTN_SOUTH}},
-		"b":          {Name: "b", BtnCodes: []uint16{BTN_EAST}},
+		"a":          {Name: "a", BtnCodes: []uint16{aBtn}},
+		"b":          {Name: "b", BtnCodes: []uint16{bBtn}},
 		"x":          {Name: "x", BtnCodes: []uint16{xBtn}},
 		"y":          {Name: "y", BtnCodes: []uint16{yBtn}},
 		"lb":         {Name: "lb", BtnCodes: []uint16{BTN_TL}},
@@ -290,17 +300,17 @@ func comboButtonTable(swapXY bool) map[string]ComboButton {
 // Returns nil, nil if the string is empty (combo disabled).
 // Returns error if the string is invalid (unknown button, <2 or >4 buttons, duplicates).
 func parseComboString(combo string) ([]ComboButton, error) {
-	return parseComboSwap(combo, false)
+	return parseComboSwap(combo, false, false)
 }
 
-// parseComboSwap is parseComboString for a pad with swap_xy in effect.
-func parseComboSwap(combo string, swapXY bool) ([]ComboButton, error) {
+// parseComboSwap is parseComboString for a pad with swap_xy or abByLabel in effect.
+func parseComboSwap(combo string, swapXY, abByLabel bool) ([]ComboButton, error) {
 	combo = strings.TrimSpace(combo)
 	if combo == "" {
 		return nil, nil
 	}
 
-	table := comboButtonTable(swapXY)
+	table := comboButtonTable(swapXY, abByLabel)
 	parts := strings.Split(combo, "+")
 
 	if len(parts) < 2 {

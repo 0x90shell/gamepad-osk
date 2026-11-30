@@ -894,8 +894,8 @@ func TestShiftOnButtonLeavesLTAxisAlone(t *testing.T) {
 }
 
 var (
-	xpadPad   = deviceInfo{Name: "Microsoft X-Box 360 pad", Driver: "xpad", Vendor: "045e"}
-	ds3Pad    = deviceInfo{Name: "Sony PLAYSTATION(R)3 Controller", Driver: "sony", Vendor: "054c"}
+	xpadPad   = deviceInfo{Name: "Microsoft X-Box 360 pad", Driver: "xpad", Vendor: "045e", Product: "028e"}
+	ds3Pad    = deviceInfo{Name: "Sony PLAYSTATION(R)3 Controller", Driver: "sony", Vendor: "054c", Product: "0268"}
 	uinputBox = deviceInfo{Name: "Microsoft X-Box 360 pad 0"} // Sunshine/Steam: no driver
 )
 
@@ -1463,7 +1463,7 @@ func uinputPad(t *testing.T, lt int32) *os.File {
 		_    uint16
 		info [6]int32 // value, minimum, maximum, fuzz, flat, resolution
 	}{code: ABS_Z, info: [6]int32{0, 0, 255}}
-	setup := uinputSetup{bustype: busUSB, vendor: 0x1234, product: 0x5679, version: 1}
+	setup := uinputSetup{bustype: busUSB, vendor: 0x1234, product: 0x0abc, version: 1}
 	copy(setup.name[:], "gamepad-osk test pad")
 	for _, step := range []error{
 		ioctl(fd, uiSetEvbit, evdevEV_KEY), ioctl(fd, uiSetKeybit, BTN_SOUTH),
@@ -1500,6 +1500,18 @@ func uinputPad(t *testing.T, lt int32) *os.File {
 	}
 	t.Fatalf("pad node not readable: %v", err)
 	return nil
+}
+
+// The name and IDs a profile is detected from, as the table writes them (four
+// hex digits, lower case). A uinput pad has no driver. Skips without access to
+// /dev/uinput.
+func TestReadDeviceInfo(t *testing.T) {
+	f := uinputPad(t, 0)
+	defer func() { _ = f.Close() }()
+	want := deviceInfo{Name: "gamepad-osk test pad", Vendor: "1234", Product: "0abc"}
+	if got := readDeviceInfo(f.Name()); got != want {
+		t.Errorf("readDeviceInfo = %+v, want %+v", got, want)
+	}
 }
 
 func TestOpenStateAndGrabLogged(t *testing.T) {

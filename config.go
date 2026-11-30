@@ -77,6 +77,7 @@ type GamepadConfig struct {
 	LongPressMs   int
 	SwapXY        string // "auto", "true", "false"
 	SwapAB        bool   // a and b trade places: actions and hints follow, combos do not
+	abByLabel     bool   // not a key: the open pad's driver reports A and B by label (Switch 2)
 	Controller    string // auto, xbox, playstation, nintendo, 8bitdo, generic (button names)
 	MouseStick    string // "left" or "right" (nav uses the other stick)
 	ToggleCombo   string // e.g. "select+start", empty = disabled
@@ -415,7 +416,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString(line(kvf("long_press_ms", cfg.Gamepad.LongPressMs), "ms to hold for the accent popup or a lone Super (100-5000)"))
 	b.WriteString(line(kv("swap_xy", cfg.Gamepad.SwapXY), "auto = detect xpad/xpadneo/xone for each pad (default), true = force swap, false = off"))
 	b.WriteString(line(kvf("swap_ab", cfg.Gamepad.SwapAB), "true = a and b trade places (confirm on the right button); combos stay as printed"))
-	b.WriteString(line(kv("controller", cfg.Gamepad.Controller), "auto, xbox, playstation, nintendo, 8bitdo or generic - button names shown"))
+	b.WriteString(line(kv("controller", cfg.Gamepad.Controller), "button names: auto (first-party pads by ID, else generic), xbox, playstation, nintendo, 8bitdo, generic"))
 	b.WriteString(line(kv("mouse_stick", cfg.Gamepad.MouseStick), "left or right - nav uses the other stick"))
 	b.WriteString(line(kv("toggle_combo", cfg.Gamepad.ToggleCombo), "built-in show/hide combo (empty = disabled, use --toggle/evsieve)"))
 	b.WriteString("                             # format: button+button (2-4 buttons, + separated)\n")
