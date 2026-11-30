@@ -22,10 +22,14 @@ type fakePad struct {
 	reconnects  int
 	sensitivity int
 	events      []Action
-	loseOnRead  bool // the next ReadEvents finds the pad gone (fd -1)
+	loseOnRead  bool   // the next ReadEvents finds the pad gone (fd -1)
+	onRead      func() // called by each ReadEvents
 }
 
 func (p *fakePad) ReadEvents() []Action {
+	if p.onRead != nil {
+		p.onRead()
+	}
 	ev := p.events
 	p.events = nil
 	if p.loseOnRead {

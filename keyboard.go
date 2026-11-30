@@ -13,6 +13,7 @@ type KeyboardState struct {
 	ShiftActive     bool
 	ShiftHeld       bool // true when held via gamepad trigger (not auto-released)
 	CapsActive      bool
+	KeyboardLock    bool // a physical keyboard's Caps Lock is on: plain letters go out with Shift flipped
 	CtrlActive      bool
 	AltActive       bool
 	MetaActive      bool
@@ -257,13 +258,14 @@ func (kb *KeyboardState) PressCurrent(inj *Injector) {
 	}
 
 	code := key.Code
+	armed := kb.armedMods()
 
 	var mods []int
 	// No Shift on Esc and Delete: Shift+Delete deletes past the trash in file managers.
-	if shiftOn && code != KEY_ESC && code != KEY_DELETE {
+	if kb.sendShift(key, shiftOn, len(armed) > 0) && code != KEY_ESC && code != KEY_DELETE {
 		mods = append(mods, KEY_LEFTSHIFT)
 	}
-	mods = append(mods, kb.armedMods()...)
+	mods = append(mods, armed...)
 
 	if !kb.blockRisky(code) && inj != nil {
 		inj.PressKey(code, mods)
@@ -273,6 +275,17 @@ func (kb *KeyboardState) PressCurrent(inj *Injector) {
 		kb.ShiftActive = false
 	}
 	kb.clearArmed()
+}
+
+// sendShift reports whether key goes out with Shift. With a physical Caps Lock
+// on, the desktop flips the case of every letter, so a plain letter goes out
+// with Shift flipped and arrives as shown. A shortcut (Ctrl, Alt or Super
+// armed) goes out as is.
+func (kb *KeyboardState) sendShift(key KeyDef, shiftOn, armed bool) bool {
+	if kb.KeyboardLock && isLetter(key) && !armed {
+		return !shiftOn
+	}
+	return shiftOn
 }
 
 // riskyCombos are the keys that, with Ctrl+Alt, can leave a couch user stuck

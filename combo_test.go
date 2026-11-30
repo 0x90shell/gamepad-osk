@@ -67,6 +67,12 @@ func keyNames() map[uint16]string {
 // stays armed: "+Ctrl +v -v -Ctrl | armed: ctrl".
 func comboRow(t *testing.T, names map[uint16]string, st int, label string) string {
 	t.Helper()
+	return comboRowLock(t, names, st, label, false)
+}
+
+// comboRowLock is comboRow with a physical keyboard's Caps Lock on or off.
+func comboRowLock(t *testing.T, names map[uint16]string, st int, label string, lock bool) string {
+	t.Helper()
 	s := comboStates[st]
 	pr, pw, err := os.Pipe()
 	if err != nil {
@@ -82,6 +88,7 @@ func comboRow(t *testing.T, names map[uint16]string, st int, label string) strin
 	kb.OnSensitivityDown = func() { calls = append(calls, "speed-") }
 	kb.ShiftActive, kb.ShiftHeld, kb.CapsActive = s.shift, s.held, s.caps
 	kb.CtrlActive, kb.AltActive, kb.MetaActive = s.ctrl, s.alt, s.meta
+	kb.KeyboardLock = lock
 	cursorOn(t, kb, label)
 	kb.PressCurrent(inj)
 	kb.ReleaseAltTab(inj) // close an Alt+Tab hold so its Alt release is in the row

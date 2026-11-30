@@ -62,6 +62,11 @@ type App struct {
 	layerClosedAt time.Time // last time the compositor closed the layer surface
 	followedAt    time.Time // last check for a program started while shown
 
+	// The physical keyboards' Caps Lock light, read while shown (checkCapsLock)
+	capsOn    func(now time.Time) bool // nil: not read
+	capsAt    time.Time                // last read
+	capsKnown bool                     // read since the last show
+
 	// What the loop works on, set by Run (fakes in tests)
 	kb   *KeyboardState
 	inj  *Injector
@@ -305,6 +310,7 @@ func (app *App) Run() error {
 
 	kb := NewKeyboardState(layout)
 	app.kb, app.inj, app.rend, app.pad = kb, inj, rend, gamepad
+	app.capsOn = capsSource(app.config)
 	app.win = &sdlWindow{app: app, window: window, rend: rend, width: width, height: height}
 
 	// Find current theme index for cycling
