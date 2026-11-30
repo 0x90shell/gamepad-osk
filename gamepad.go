@@ -248,7 +248,7 @@ func (gp *GamepadReader) initCombo() bool {
 	if gp.config.Gamepad.ToggleCombo == "" {
 		return true
 	}
-	buttons, err := parseComboSwap(gp.config.Gamepad.ToggleCombo, isSwapXY(gp.config.Gamepad))
+	buttons, err := parseComboSwap(gp.config.Gamepad.ToggleCombo, isSwapXY(gp.config.Gamepad), gp.config.Gamepad.abByLabel)
 	if err != nil {
 		log.Printf("Warning: invalid toggle_combo: %v", err)
 		return false
@@ -401,6 +401,11 @@ func (gp *GamepadReader) applyDevice(info deviceInfo) {
 		}
 	}
 
+	gp.config.Gamepad.abByLabel = reportsABByLabel(info)
+	if gp.config.Gamepad.abByLabel {
+		log.Printf("Driver reports A and B by label: a and b follow the buttons' places")
+	}
+
 	gp.profile = gp.config.Gamepad.Controller
 	if gp.profile == "" || gp.profile == ProfileAuto {
 		gp.profile = detectProfile(info)
@@ -413,12 +418,13 @@ func (gp *GamepadReader) applyDevice(info deviceInfo) {
 
 // deviceInfo is what sysfs knows about an evdev node.
 type deviceInfo struct {
-	Name   string
-	Driver string // kernel driver of the parent device, empty for uinput pads
-	Vendor string // USB vendor ID, lower-case hex
+	Name    string
+	Driver  string // kernel driver of the parent device, empty for uinput pads
+	Vendor  string // USB vendor ID, lower-case hex
+	Product string // USB product ID, lower-case hex
 }
 
-// readDeviceInfo reads name, driver and vendor of an evdev node such as
+// readDeviceInfo reads name, driver, vendor and product of an evdev node such as
 // /dev/input/event5. Missing entries stay empty.
 func readDeviceInfo(devPath string) deviceInfo {
 	base := filepath.Join("/sys/class/input", filepath.Base(devPath), "device")
@@ -430,8 +436,9 @@ func readDeviceInfo(devPath string) deviceInfo {
 		return strings.TrimSpace(string(b))
 	}
 	info := deviceInfo{
-		Name:   read("name"),
-		Vendor: strings.ToLower(read("id/vendor")),
+		Name:    read("name"),
+		Vendor:  strings.ToLower(read("id/vendor")),
+		Product: strings.ToLower(read("id/product")),
 	}
 	if link, err := os.Readlink(filepath.Join(base, "device", "driver")); err == nil {
 		info.Driver = filepath.Base(link)

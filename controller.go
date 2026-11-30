@@ -104,37 +104,54 @@ func GetControllerProfile(id string) ControllerProfile {
 	return ControllerProfiles[ProfileGeneric]
 }
 
-// detectProfile guesses the controller family from driver, vendor ID and
-// name. The Xbox rule is the one swap_xy uses, so the two always agree:
-// a pad that is not Xbox by that rule and not otherwise known is generic.
+// knownPads maps vendor:product IDs of first-party pads to their family. A
+// pad is named only when its ID is here; anything else is generic, since a
+// name, a vendor or a driver alone does not say what the buttons print.
+// controller = in the config overrides it.
+var knownPads = map[string]string{
+	// Microsoft: original Xbox, 360 (wired, wireless, receivers), One,
+	// Elite, Adaptive and Series, over USB and Bluetooth.
+	"045e:0202": ProfileXbox, "045e:0285": ProfileXbox, "045e:0287": ProfileXbox,
+	"045e:0288": ProfileXbox, "045e:0289": ProfileXbox, "045e:028e": ProfileXbox,
+	"045e:028f": ProfileXbox, "045e:0291": ProfileXbox, "045e:02a1": ProfileXbox,
+	"045e:02a9": ProfileXbox, "045e:02d1": ProfileXbox, "045e:02dd": ProfileXbox,
+	"045e:02e0": ProfileXbox, "045e:02e3": ProfileXbox, "045e:02ea": ProfileXbox,
+	"045e:02fd": ProfileXbox, "045e:02ff": ProfileXbox, "045e:0719": ProfileXbox,
+	"045e:0b00": ProfileXbox, "045e:0b05": ProfileXbox, "045e:0b0a": ProfileXbox,
+	"045e:0b0c": ProfileXbox, "045e:0b12": ProfileXbox, "045e:0b13": ProfileXbox,
+	"045e:0b20": ProfileXbox, "045e:0b21": ProfileXbox, "045e:0b22": ProfileXbox,
+	// Sony: PS3, PS4 (and its dongle), DualSense, DualSense Edge.
+	"054c:0268": ProfilePlayStation, "054c:05c4": ProfilePlayStation,
+	"054c:09cc": ProfilePlayStation, "054c:0ba0": ProfilePlayStation,
+	"054c:0ce6": ProfilePlayStation, "054c:0df2": ProfilePlayStation,
+	// Nintendo Switch 1: Joy-Con, Pro, charging grip, SNES. The Switch 2 Pro
+	// is in labelABPads.
+	"057e:2006": ProfileNintendo, "057e:2007": ProfileNintendo,
+	"057e:2009": ProfileNintendo, "057e:200e": ProfileNintendo,
+	"057e:2017": ProfileNintendo,
+}
+
+// labelABPads report A as BTN_SOUTH and B as BTN_EAST, by the printed letter,
+// though A sits on the right: the Switch 2 Pro Controller on hid-nintendo
+// (its ns2 tables, kernel 7.4 on). The Joy-Con 2 halves report alike but are
+// not full pads; on another driver the codes are unknown. Both stay generic.
+var labelABPads = map[string]bool{"057e:2069": true}
+
+// reportsABByLabel reports whether a and b must trade codes so that they stay
+// the bottom and right buttons, as for every other pad.
+func reportsABByLabel(info deviceInfo) bool {
+	return info.Driver == "nintendo" && labelABPads[info.Vendor+":"+info.Product]
+}
+
+// detectProfile names the controller family from the pad's vendor and
+// product ID. swap_xy keeps its own, wider rule (driver or name): it changes
+// input, and the profile changes only what is shown.
 func detectProfile(info deviceInfo) string {
-	if isXpadDriver(info.Driver) || isXboxName(info.Name) {
-		return ProfileXbox
-	}
-	switch info.Driver {
-	case "playstation", "sony":
-		return ProfilePlayStation
-	case "nintendo":
+	if reportsABByLabel(info) {
 		return ProfileNintendo
 	}
-	switch info.Vendor {
-	case "054c": // Sony
-		return ProfilePlayStation
-	case "057e": // Nintendo
-		return ProfileNintendo
-	case "2dc8": // 8BitDo (in Xbox mode it uses xpad and is caught above)
-		return Profile8BitDo
-	}
-	name := strings.ToLower(info.Name)
-	switch {
-	case strings.Contains(name, "dualsense") || strings.Contains(name, "dualshock") ||
-		strings.Contains(name, "playstation"):
-		return ProfilePlayStation
-	case strings.Contains(name, "pro controller") || strings.Contains(name, "joy-con") ||
-		strings.Contains(name, "nintendo"):
-		return ProfileNintendo
-	case strings.Contains(name, "8bitdo"):
-		return Profile8BitDo
+	if p, ok := knownPads[info.Vendor+":"+info.Product]; ok {
+		return p
 	}
 	return ProfileGeneric
 }

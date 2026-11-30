@@ -12,22 +12,37 @@ func TestDetectProfile(t *testing.T) {
 		info deviceInfo
 		want string
 	}{
-		{"xpad driver", deviceInfo{Name: "Generic X-Box pad", Driver: "xpad", Vendor: "045e"}, ProfileXbox},
-		{"xpadneo", deviceInfo{Name: "Xbox Wireless Controller", Driver: "xpadneo"}, ProfileXbox},
-		{"xone", deviceInfo{Driver: "xone"}, ProfileXbox},
-		{"8bitdo in xinput mode", deviceInfo{Name: "8BitDo Ultimate", Driver: "xpad", Vendor: "2dc8"}, ProfileXbox},
-		{"uinput xbox by name", deviceInfo{Name: "Microsoft X-Box 360 pad"}, ProfileXbox},
-		{"dualsense driver", deviceInfo{Name: "Sony Interactive Entertainment DualSense Wireless Controller", Driver: "playstation", Vendor: "054c"}, ProfilePlayStation},
-		{"ds3 hid-sony", deviceInfo{Name: "Sony PLAYSTATION(R)3 Controller", Driver: "sony"}, ProfilePlayStation},
-		{"sony vendor only", deviceInfo{Name: "Wireless Controller", Vendor: "054c"}, ProfilePlayStation},
-		{"uinput dualshock by name", deviceInfo{Name: "DualShock 4 (virtual)"}, ProfilePlayStation},
-		{"switch pro driver", deviceInfo{Name: "Nintendo Switch Pro Controller", Driver: "nintendo"}, ProfileNintendo},
-		{"nintendo vendor", deviceInfo{Name: "Some pad", Vendor: "057e"}, ProfileNintendo},
-		{"joy-con by name", deviceInfo{Name: "Joy-Con (L)"}, ProfileNintendo},
-		{"8bitdo bluetooth dinput", deviceInfo{Name: "8BitDo Pro 2", Driver: "hid-generic", Vendor: "2dc8"}, Profile8BitDo},
-		{"8bitdo by name", deviceInfo{Name: "8BitDo SN30 Pro"}, Profile8BitDo},
-		{"microsoft vendor without xpad", deviceInfo{Name: "Controller", Driver: "microsoft", Vendor: "045e"}, ProfileGeneric},
-		{"unknown hid-generic", deviceInfo{Name: "USB Gamepad", Driver: "hid-generic", Vendor: "0079"}, ProfileGeneric},
+		{"xbox 360 on xpad", deviceInfo{Name: "Microsoft X-Box 360 pad", Driver: "xpad", Vendor: "045e", Product: "028e"}, ProfileXbox},
+		{"xbox 360 receiver", deviceInfo{Name: "Xbox 360 Wireless Receiver", Driver: "xpad", Vendor: "045e", Product: "0719"}, ProfileXbox},
+		{"xbox series bluetooth", deviceInfo{Name: "Xbox Wireless Controller", Driver: "microsoft", Vendor: "045e", Product: "0b13"}, ProfileXbox},
+		{"sunshine xbox", deviceInfo{Name: "Sunshine X-Box One (virtual) pad", Vendor: "045e", Product: "02ea"}, ProfileXbox},
+		{"dualsense", deviceInfo{Name: "DualSense Wireless Controller", Driver: "playstation", Vendor: "054c", Product: "0ce6"}, ProfilePlayStation},
+		{"ds3 on hid-sony", deviceInfo{Name: "Sony PLAYSTATION(R)3 Controller", Driver: "sony", Vendor: "054c", Product: "0268"}, ProfilePlayStation},
+		{"sunshine ds5", deviceInfo{Name: "Wireless Controller", Vendor: "054c", Product: "0ce6"}, ProfilePlayStation},
+		{"switch pro", deviceInfo{Name: "Nintendo Switch Pro Controller", Driver: "nintendo", Vendor: "057e", Product: "2009"}, ProfileNintendo},
+		{"snes", deviceInfo{Name: "SNES Controller", Driver: "nintendo", Vendor: "057e", Product: "2017"}, ProfileNintendo},
+
+		// Not certain: generic.
+		{"xpad, unknown id", deviceInfo{Name: "Generic X-Box pad", Driver: "xpad", Vendor: "0e6f", Product: "0213"}, ProfileGeneric},
+		{"8bitdo on xpad", deviceInfo{Name: "8BitDo Ultimate Wireless", Driver: "xpad", Vendor: "2dc8", Product: "3106"}, ProfileGeneric},
+		{"8bitdo bluetooth", deviceInfo{Name: "8BitDo Pro 2", Driver: "hid-generic", Vendor: "2dc8", Product: "6006"}, ProfileGeneric},
+		{"horipad s, switch print on xpad", deviceInfo{Name: "HORIPAD S", Driver: "xpad", Vendor: "0f0d", Product: "00dc"}, ProfileGeneric},
+		{"hori licensed pad on hid-nintendo", deviceInfo{Name: "HORI Pad", Driver: "nintendo", Vendor: "0f0d", Product: "00f6"}, ProfileGeneric},
+		{"pdp by name", deviceInfo{Name: "PDP Faceoff Wired Pro Controller", Driver: "hid-generic", Vendor: "0e6f", Product: "0180"}, ProfileGeneric},
+		{"xbox by name only", deviceInfo{Name: "Microsoft X-Box 360 pad 0"}, ProfileGeneric},
+		{"sony vendor, not a pad", deviceInfo{Name: "Navigation Controller", Driver: "sony", Vendor: "054c", Product: "042f"}, ProfileGeneric},
+		{"sony vendor, third-party", deviceInfo{Name: "STRIKEPAD", Vendor: "054c", Product: "05c5"}, ProfileGeneric},
+		{"n64 on hid-nintendo", deviceInfo{Name: "N64 Controller", Driver: "nintendo", Vendor: "057e", Product: "2019"}, ProfileGeneric},
+		{"gamecube switch 2", deviceInfo{Name: "GameCube Controller", Driver: "nintendo", Vendor: "057e", Product: "2073"}, ProfileGeneric},
+		{"switch 2 pro on hid-nintendo", deviceInfo{Name: "Nintendo Switch 2 Pro Controller", Driver: "nintendo", Vendor: "057e", Product: "2069"}, ProfileNintendo},
+		{"switch 2 pro on hid-generic", deviceInfo{Name: "Nintendo Switch 2 Pro Controller", Driver: "hid-generic", Vendor: "057e", Product: "2069"}, ProfileGeneric},
+		{"switch 2 pro, uinput", deviceInfo{Name: "Nintendo Switch 2 Pro Controller", Vendor: "057e", Product: "2069"}, ProfileGeneric},
+		{"joy-con 2 right on hid-nintendo", deviceInfo{Name: "Nintendo Joy-Con 2 (R)", Driver: "nintendo", Vendor: "057e", Product: "2066"}, ProfileGeneric},
+		{"sdl virtual joy-con pair", deviceInfo{Vendor: "057e", Product: "2008"}, ProfileGeneric},
+		{"steam virtual pad", deviceInfo{Name: "Steam Virtual Gamepad", Vendor: "28de", Product: "11ff"}, ProfileGeneric},
+		{"sunshine generic", deviceInfo{Name: "Sunshine (libvirtualhid) Generic Controller", Vendor: "1209", Product: "0001"}, ProfileGeneric},
+		{"vendor only", deviceInfo{Vendor: "045e"}, ProfileGeneric},
+		{"product only", deviceInfo{Product: "028e"}, ProfileGeneric},
 		{"nothing known", deviceInfo{}, ProfileGeneric},
 	}
 	for _, tt := range tests {
@@ -39,18 +54,136 @@ func TestDetectProfile(t *testing.T) {
 	}
 }
 
-// The profile is Xbox exactly when the swap_xy auto rule fires.
-func TestDetectProfileAgreesWithSwapXY(t *testing.T) {
-	infos := []deviceInfo{
-		{Driver: "xpad"}, {Driver: "xpadneo"}, {Driver: "xone"},
-		{Name: "Xbox Wireless Controller"}, {Name: "Microsoft X-Box One pad"},
-		{Driver: "playstation"}, {Vendor: "045e"}, {Name: "USB Gamepad"}, {},
+// The known-ID table holds exactly the first-party IDs of the research
+// (tier A), less the SDL-only Joy-Con pairs and the Switch 2 pads (the Pro is
+// named only on its driver: labelABPads).
+func TestKnownPads(t *testing.T) {
+	want := map[string][]string{
+		ProfileXbox: {
+			"0202", "0285", "0287", "0288", "0289", "028e", "028f", "0291", "02a1",
+			"02a9", "02d1", "02dd", "02e0", "02e3", "02ea", "02fd", "02ff", "0719",
+			"0b00", "0b05", "0b0a", "0b0c", "0b12", "0b13", "0b20", "0b21", "0b22",
+		},
+		ProfilePlayStation: {"0268", "05c4", "09cc", "0ba0", "0ce6", "0df2"},
+		ProfileNintendo:    {"2006", "2007", "2009", "200e", "2017"},
 	}
-	for _, info := range infos {
-		swap := isXpadDriver(info.Driver) || isXboxName(info.Name)
-		if xbox := detectProfile(info) == ProfileXbox; xbox != swap {
-			t.Errorf("%+v: profile xbox = %v, swap_xy rule = %v", info, xbox, swap)
+	vendor := map[string]string{ProfileXbox: "045e", ProfilePlayStation: "054c", ProfileNintendo: "057e"}
+	n := 0
+	for family, products := range want {
+		for _, p := range products {
+			n++
+			id := vendor[family] + ":" + p
+			if got := knownPads[id]; got != family {
+				t.Errorf("knownPads[%s] = %q, want %q", id, got, family)
+			}
 		}
+	}
+	if len(knownPads) != n {
+		t.Errorf("knownPads has %d IDs, want %d", len(knownPads), n)
+	}
+}
+
+// Each pad that connects gets its own profile with controller = auto, and a
+// set controller wins over detection.
+func TestApplyDeviceProfile(t *testing.T) {
+	unknown := deviceInfo{Name: "Generic X-Box pad", Driver: "xpad", Vendor: "0e6f", Product: "0213"}
+	for _, tt := range []struct {
+		setting string
+		pads    []deviceInfo
+		want    []string
+	}{
+		{"auto", []deviceInfo{xpadPad, ds3Pad, unknown}, []string{ProfileXbox, ProfilePlayStation, ProfileGeneric}},
+		{"", []deviceInfo{ds3Pad}, []string{ProfilePlayStation}},
+		{"nintendo", []deviceInfo{xpadPad, ds3Pad}, []string{ProfileNintendo, ProfileNintendo}},
+	} {
+		cfg := DefaultConfig()
+		cfg.Gamepad.Controller = tt.setting
+		gp := NewGamepadReader(cfg)
+		for i, pad := range tt.pads {
+			gp.applyDevice(pad)
+			if got := gp.Profile().ID; got != tt.want[i] {
+				t.Errorf("controller=%q, pad %d (%s): profile %q, want %q", tt.setting, i+1, pad.Name, got, tt.want[i])
+			}
+		}
+	}
+}
+
+// swap_xy auto keeps its own rule (xpad-family driver, or an Xbox name), wider
+// than the profile's: an xpad pad with an unknown ID is swapped and generic.
+func TestSwapXYRule(t *testing.T) {
+	for _, tt := range []struct {
+		info deviceInfo
+		swap bool
+	}{
+		{deviceInfo{Driver: "xpad"}, true},
+		{deviceInfo{Driver: "xpadneo"}, true},
+		{deviceInfo{Driver: "xone"}, true},
+		{deviceInfo{Name: "Xbox Wireless Controller"}, true},
+		{deviceInfo{Name: "Microsoft X-Box 360 pad"}, true},
+		{deviceInfo{Name: "Wireless Controller", Driver: "playstation", Vendor: "054c", Product: "05c4"}, false},
+		{deviceInfo{Name: "USB Gamepad", Driver: "hid-generic"}, false},
+	} {
+		if got := isXpadDriver(tt.info.Driver) || isXboxName(tt.info.Name); got != tt.swap {
+			t.Errorf("%+v: swap_xy rule %v, want %v", tt.info, got, tt.swap)
+		}
+	}
+	gp := NewGamepadReader(DefaultConfig())
+	gp.applyDevice(deviceInfo{Name: "Generic X-Box pad", Driver: "xpad", Vendor: "0e6f", Product: "0213"})
+	if gp.config.Gamepad.SwapXY != "true" || gp.Profile().ID != ProfileGeneric {
+		t.Errorf("xpad pad, unknown ID: swap_xy %q, profile %q; want true, generic", gp.config.Gamepad.SwapXY, gp.Profile().ID)
+	}
+}
+
+// The Switch 2 Pro on hid-nintendo sends A (right) as BTN_SOUTH and B (bottom)
+// as BTN_EAST. a and b trade codes so they stay the bottom and right buttons
+// in actions, combos and the press button; the glyphs stay with the places;
+// swap_ab still applies on top, except to combos; the next pad starts clean.
+func TestSwitch2ABByLabel(t *testing.T) {
+	ns2 := deviceInfo{Name: "Nintendo Switch 2 Pro Controller", Driver: "nintendo", Vendor: "057e", Product: "2069"}
+	for _, tt := range []struct {
+		name   string
+		info   deviceInfo
+		swapAB bool
+		a, b   uint16 // codes of config a and b
+		comboA uint16 // code of a in a combo (swap_ab leaves combos as printed)
+	}{
+		{"switch 2 pro", ns2, false, BTN_EAST, BTN_SOUTH, BTN_EAST},
+		{"switch 2 pro, swap_ab", ns2, true, BTN_SOUTH, BTN_EAST, BTN_EAST},
+		{"switch 2 pro, no driver", deviceInfo{Name: ns2.Name, Vendor: "057e", Product: "2069"}, false, BTN_SOUTH, BTN_EAST, BTN_SOUTH},
+		{"joy-con 2 right", deviceInfo{Name: "Nintendo Joy-Con 2 (R)", Driver: "nintendo", Vendor: "057e", Product: "2066"}, false, BTN_SOUTH, BTN_EAST, BTN_SOUTH},
+		{"switch 1 pro", deviceInfo{Name: "Nintendo Switch Pro Controller", Driver: "nintendo", Vendor: "057e", Product: "2009"}, false, BTN_SOUTH, BTN_EAST, BTN_SOUTH},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := DefaultConfig()
+			cfg.Gamepad.SwapAB = tt.swapAB
+			cfg.Gamepad.ToggleCombo = "a+start"
+			cfg.Gamepad.Buttons.Press = "a"
+			cfg.Gamepad.Buttons.Close = "b"
+			gp := NewGamepadReader(cfg)
+			gp.applyDevice(tt.info)
+			table := padTable(gp.config.Gamepad)
+			if table["a"].EvdevBtn != tt.a || table["b"].EvdevBtn != tt.b {
+				t.Errorf("a on %#x, b on %#x; want %#x, %#x", table["a"].EvdevBtn, table["b"].EvdevBtn, tt.a, tt.b)
+			}
+			if !tt.swapAB && (table["a"].Glyph != "\u21a7" || table["b"].Glyph != "\u21a6") {
+				t.Errorf("glyphs a %q, b %q; want the bottom and right glyphs", table["a"].Glyph, table["b"].Glyph)
+			}
+			if gp.pressBtn != tt.a {
+				t.Errorf("press button %#x, want %#x", gp.pressBtn, tt.a)
+			}
+			if got := gp.actionMap.BtnPress[tt.b]; got != ActionClose {
+				t.Errorf("code %#x does %v, want close", tt.b, got)
+			}
+			if len(gp.comboButtons) == 0 || gp.comboButtons[0].BtnCodes[0] != tt.comboA {
+				t.Errorf("combo a on %v, want %#x", gp.comboButtons, tt.comboA)
+			}
+		})
+	}
+	gp := NewGamepadReader(DefaultConfig())
+	gp.applyDevice(ns2)
+	gp.applyDevice(xpadPad)
+	if table := padTable(gp.config.Gamepad); table["a"].EvdevBtn != BTN_SOUTH {
+		t.Errorf("after the Switch 2 pad, an Xbox pad has a on %#x, want BTN_SOUTH", table["a"].EvdevBtn)
 	}
 }
 

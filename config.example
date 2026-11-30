@@ -27,7 +27,7 @@ nav_curve = 0                # 0-100, a small nav stick tilt repeats slower (0 =
 long_press_ms = 500          # ms to hold for accent popup (100-5000)
 swap_xy = auto               # auto = detect xpad/xpadneo/xone for each pad (default), true = force swap, false = off
 swap_ab = false              # true = a and b trade places (confirm on the right button); combos stay as printed
-controller = auto            # auto, xbox, playstation, nintendo, 8bitdo or generic - button names shown
+controller = auto            # button names: auto (first-party pads by ID, else generic), xbox, playstation, nintendo, 8bitdo, generic
 mouse_stick = right          # left or right - nav uses the other stick
 toggle_combo =               # built-in show/hide combo (empty = disabled, use --toggle/evsieve)
                              # format: button+button (2-4 buttons, + separated)
