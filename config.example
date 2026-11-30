@@ -17,6 +17,7 @@ padding = 4                  # pixels between keys
 scale = 50                   # percentage of screen width (30-100)
 repeat_delay_ms = 400        # ms before key repeat starts (100-2000)
 repeat_rate_ms = 80          # ms between repeats (20-500)
+follow_caps_lock = true      # follow a physical Caps Lock (false = send letters as shown)
 
 [gamepad]
 device =                     # empty = auto-detect, or /dev/input/eventX

@@ -293,6 +293,13 @@ func TestIdleWait(t *testing.T) {
 			app.kb.FlashCode, app.kb.FlashUntil = KEY_A, now.Add(300*time.Millisecond)
 			app.grabPending, app.grabPendingUntil = true, now.Add(150*time.Millisecond)
 		}, 150 * time.Millisecond},
+		{"caps lock light", func(app *App, _ *fakePad) {
+			app.capsOn, app.capsAt = func(time.Time) bool { return false }, now.Add(-100*time.Millisecond)
+		}, capsEvery - 100*time.Millisecond},
+		{"caps lock light hidden", func(app *App, _ *fakePad) {
+			app.visible = false
+			app.capsOn, app.capsAt = func(time.Time) bool { return false }, now
+		}, maxIdleWait},
 		{"grab pending", func(app *App, _ *fakePad) {
 			app.grabPending, app.grabPendingUntil = true, now.Add(300*time.Millisecond)
 		}, 300 * time.Millisecond},

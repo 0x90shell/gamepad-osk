@@ -45,6 +45,7 @@ type screen interface {
 type uiSink interface {
 	screen
 	FlashGlyph(glyph, text string)
+	Notice(text string, end time.Time)
 	SetTheme(t Theme)
 	Later(job func()) // window, SDL and file work: runs on the main thread
 }
@@ -52,11 +53,12 @@ type uiSink interface {
 // directUI runs everything at once on the calling goroutine.
 type directUI struct{ app *App }
 
-func (u directUI) MarkDirty()                    { u.app.rend.MarkDirty() }
-func (u directUI) Flash(text string)             { u.app.rend.Flash(text) }
-func (u directUI) FlashGlyph(glyph, text string) { u.app.rend.FlashGlyph(glyph, text) }
-func (u directUI) SetTheme(t Theme)              { u.app.rend.SetTheme(t); u.app.rend.MarkDirty() }
-func (u directUI) Later(job func())              { job() }
+func (u directUI) MarkDirty()                        { u.app.rend.MarkDirty() }
+func (u directUI) Flash(text string)                 { u.app.rend.Flash(text) }
+func (u directUI) FlashGlyph(glyph, text string)     { u.app.rend.FlashGlyph(glyph, text) }
+func (u directUI) Notice(text string, end time.Time) { u.app.rend.Notice(text, end) }
+func (u directUI) SetTheme(t Theme)                  { u.app.rend.SetTheme(t); u.app.rend.MarkDirty() }
+func (u directUI) Later(job func())                  { job() }
 
 // queuedUI publishes a new frame for main to draw, and queues window, renderer
 // and file work for main to run, in order. It never blocks the input side.
@@ -71,6 +73,10 @@ func (u queuedUI) Flash(text string) {
 
 func (u queuedUI) FlashGlyph(glyph, text string) {
 	u.Later(func() { u.app.rend.FlashGlyph(glyph, text) })
+}
+
+func (u queuedUI) Notice(text string, end time.Time) {
+	u.Later(func() { u.app.rend.Notice(text, end) })
 }
 
 func (u queuedUI) SetTheme(t Theme) {
@@ -263,6 +269,7 @@ func (app *App) runThreaded() {
 func (app *App) inputLoop() {
 	for app.running.Load() {
 		app.applyToggle()
+		app.checkCapsLock() // before the pad: a press uses the light read in this pass
 		app.pollPad()
 		app.checkGrab()
 		app.checkReconnect()
@@ -340,6 +347,7 @@ func (app *App) noteShown(drew bool) {
 func (app *App) loop() {
 	for app.running.Load() {
 		app.applyToggle()
+		app.checkCapsLock()
 		app.pollWindow()
 		app.pollPad()
 		app.checkGrab()
@@ -370,6 +378,7 @@ func (app *App) applyToggle() {
 			app.grabPending = true
 			app.grabPendingUntil = app.clock().Add(500 * time.Millisecond)
 		}
+		app.capsKnown = false // read the light again; say "on" if it is
 		app.out().MarkDirty()
 		app.out().Later(func() { app.shown, app.showFrom = true, time.Time{}; app.win.show() }) // noteShown logs this show
 		return
@@ -379,7 +388,7 @@ func (app *App) applyToggle() {
 	app.grabPending = false
 	app.pad.Ungrab()
 	app.out().MarkDirty()
-	app.out().Later(func() { app.shown = false; app.win.hide() })
+	app.out().Later(func() { app.shown, app.rend.notice = false, ""; app.win.hide() }) // a lock notice is stale at the next show
 }
 
 // releaseHeld clears every modifier and lets go of every key and mouse
@@ -519,19 +528,49 @@ func (app *App) checkTimers() {
 	}
 }
 
+// checkCapsLock reads the physical keyboards' Caps Lock light while shown,
+// every capsEvery, and says in the status bar when it changes. The first
+// read after a show says only "on".
+func (app *App) checkCapsLock() {
+	if app.capsOn == nil || !app.visible {
+		return
+	}
+	now := app.clock()
+	if app.capsKnown && now.Sub(app.capsAt) < capsEvery {
+		return
+	}
+	app.capsAt = now
+	on := app.capsOn(now)
+	first := !app.capsKnown
+	if !first && on == app.kb.KeyboardLock {
+		return
+	}
+	app.capsKnown = true
+	app.kb.KeyboardLock = on
+	Debugf("Keyboard Caps Lock %s", onOff(on))
+	if first && !on {
+		return
+	}
+	app.out().Notice("Keyboard Caps Lock "+onOff(on), now.Add(capsNoticeTime))
+}
+
 // expireFlash triggers the final redraw when a flash message or key flash ends.
 func (app *App) expireFlash() {
 	app.expireTextFlash()
 	app.expireKeyFlash()
 }
 
-// expireTextFlash ends the status bar message (main thread: the renderer).
+// expireTextFlash ends the status bar flash and notice (main thread: the renderer).
 func (app *App) expireTextFlash() {
 	rend := app.rend
 	if app.shown && rend.flashText != "" && app.clock().After(rend.flashEnd) {
 		rend.MarkDirty()
 		rend.flashText = ""
 		rend.flashGlyphText = ""
+	}
+	if app.shown && rend.notice != "" && app.clock().After(rend.noticeEnd) {
+		rend.MarkDirty()
+		rend.notice = ""
 	}
 }
 
@@ -584,7 +623,8 @@ func (app *App) waitInput() {
 }
 
 // idleWait is how long the input side may wait for a pad event: until the
-// next timer (long press, Alt+Tab release, key flash, grab, reconnect), at
+// next timer (long press, Alt+Tab release, key flash, Caps Lock light, grab,
+// reconnect), at
 // most maxIdleWait. A stick off center or a key repeat polls as before.
 func (app *App) idleWait() time.Duration {
 	if app.pad.NeedsPolling() || app.repeatAction != ActionNone {
@@ -606,6 +646,9 @@ func (app *App) idleWait() time.Duration {
 	}
 	if app.visible && kb.FlashCode != 0 {
 		until(kb.FlashUntil.Sub(now))
+	}
+	if app.visible && app.capsOn != nil {
+		until(app.capsAt.Add(capsEvery).Sub(now))
 	}
 	if app.grabPending {
 		until(app.grabPendingUntil.Sub(app.clock()))

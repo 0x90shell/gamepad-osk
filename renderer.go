@@ -32,6 +32,8 @@ type Renderer struct {
 	flashText      string
 	flashGlyphText string // rendered with Promptfont, placed before flashText
 	flashEnd       time.Time
+	notice         string // a longer message (Caps Lock); a flash covers it while it lasts
+	noticeEnd      time.Time
 	texCache       map[texCacheKey]texCacheEntry
 	dirtyFrames    int                    // redraw counter for double/triple buffering
 	keyShadow      bool                   // draw a drop shadow under keys and the accent popup
@@ -302,14 +304,14 @@ func (r *Renderer) drawModifierBar(kb *KeyboardState) int32 {
 		x += tw + 10 + 6
 	}
 
-	// Status flash (right-aligned, 2 seconds)
-	if (r.flashText != "" || r.flashGlyphText != "") && time.Now().Before(r.flashEnd) {
+	// Status flash or notice (right-aligned)
+	if glyphText, text := r.statusMessage(time.Now()); glyphText != "" || text != "" {
 		sw, _ := SDL3GetRenderOutputSize(r.renderer)
 		rightEdge := float32(sw - r.pad)
 
 		// Render text part (right-aligned)
-		if r.flashText != "" {
-			entry := r.cachedText(r.fontSmall, r.flashText, r.theme.KeyText)
+		if text != "" {
+			entry := r.cachedText(r.fontSmall, text, r.theme.KeyText)
 			if entry.tex != nil {
 				dst := FRect{X: rightEdge - entry.w, Y: float32(r.pad + 2), W: entry.w, H: entry.h}
 				SDL3RenderTexture(r.renderer, entry.tex, nil, &dst)
@@ -318,8 +320,8 @@ func (r *Renderer) drawModifierBar(kb *KeyboardState) int32 {
 		}
 
 		// Render glyph part (Promptfont, left of text)
-		if r.flashGlyphText != "" {
-			entry := r.cachedText(r.fontGlyph, r.drawable(r.fontGlyph, r.flashGlyphText), r.theme.KeyText)
+		if glyphText != "" {
+			entry := r.cachedText(r.fontGlyph, r.drawable(r.fontGlyph, glyphText), r.theme.KeyText)
 			if entry.tex != nil {
 				dst := FRect{X: rightEdge - entry.w, Y: float32(r.pad + 2), W: entry.w, H: entry.h}
 				SDL3RenderTexture(r.renderer, entry.tex, nil, &dst)
@@ -608,6 +610,26 @@ func (r *Renderer) Flash(text string) {
 	r.flashGlyphText = ""
 	r.flashEnd = time.Now().Add(2 * time.Second)
 	r.MarkDirty()
+}
+
+// Notice shows text until end. A flash covers it while the flash lasts; the
+// notice then comes back for the rest of its time.
+func (r *Renderer) Notice(text string, end time.Time) {
+	r.notice = text
+	r.noticeEnd = end
+	r.MarkDirty()
+}
+
+// statusMessage is the message the status bar shows at now: the flash, else
+// the notice, else nothing.
+func (r *Renderer) statusMessage(now time.Time) (glyphText, text string) {
+	if (r.flashText != "" || r.flashGlyphText != "") && now.Before(r.flashEnd) {
+		return r.flashGlyphText, r.flashText
+	}
+	if r.notice != "" && now.Before(r.noticeEnd) {
+		return "", r.notice
+	}
+	return "", ""
 }
 
 // FlashGlyph renders a Promptfont glyph followed by text in the normal font.

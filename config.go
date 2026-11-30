@@ -52,6 +52,9 @@ type KeysConfig struct {
 	Scale         int // percentage of screen width (30-100, default 50)
 	RepeatDelayMs int // ms before key repeat starts (default 400)
 	RepeatRateMs  int // ms between repeats (default 80)
+	// FollowCapsLock: a physical keyboard's Caps Lock flips the case of
+	// our letters too, so they are sent with Shift flipped (default true)
+	FollowCapsLock bool
 }
 
 type ButtonsConfig struct {
@@ -91,7 +94,7 @@ func DefaultConfig() Config {
 	return Config{
 		Theme:  ThemeConfig{Name: "matrix", KeyStyle: "square", KeyShadow: true},
 		Window: WindowConfig{Position: "bottom", Margin: 0, Opacity: 0.95, PanelAvoid: true},
-		Keys:   KeysConfig{UnitSize: 0, Padding: 4, Scale: 50, RepeatDelayMs: 400, RepeatRateMs: 80},
+		Keys:   KeysConfig{UnitSize: 0, Padding: 4, Scale: 50, RepeatDelayMs: 400, RepeatRateMs: 80, FollowCapsLock: true},
 		Gamepad: GamepadConfig{
 			Grab:          true,
 			Deadzone:      0.25,
@@ -300,6 +303,8 @@ func parseINIKeys(r io.Reader, cfg *Config) ([]iniNote, error) {
 				setInt(&cfg.Keys.RepeatDelayMs)
 			case "repeat_rate_ms":
 				setInt(&cfg.Keys.RepeatRateMs)
+			case "follow_caps_lock":
+				setBool(&cfg.Keys.FollowCapsLock)
 			default:
 				skip()
 			}
@@ -399,6 +404,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString(line(kvf("scale", cfg.Keys.Scale), "percentage of screen width (30-100)"))
 	b.WriteString(line(kvf("repeat_delay_ms", cfg.Keys.RepeatDelayMs), "ms before key repeat starts (100-2000)"))
 	b.WriteString(line(kvf("repeat_rate_ms", cfg.Keys.RepeatRateMs), "ms between repeats (20-500)"))
+	b.WriteString(line(kvf("follow_caps_lock", cfg.Keys.FollowCapsLock), "follow a physical Caps Lock (false = send letters as shown)"))
 	b.WriteString("\n")
 
 	b.WriteString("[gamepad]\n")
