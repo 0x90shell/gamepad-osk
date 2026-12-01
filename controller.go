@@ -51,7 +51,7 @@ var ControllerProfiles = map[string]ControllerProfile{
 	},
 	Profile8BitDo: {
 		// 8BitDo Ultimate family: Xbox positions (A bottom, B right),
-		// Nintendo-style − + and Home. Retro pads with Nintendo print: swap_ab.
+		// Nintendo-style − + and Home. Confirm on the right: press = b, close = a.
 		ID: Profile8BitDo, Name: "8BitDo",
 		Labels: map[string]string{
 			"a": "A", "b": "B", "x": "X", "y": "Y",
@@ -137,8 +137,8 @@ var knownPads = map[string]string{
 // not full pads; on another driver the codes are unknown. Both stay generic.
 var labelABPads = map[string]bool{"057e:2069": true}
 
-// reportsABByLabel reports whether a and b must trade codes so that they stay
-// the bottom and right buttons, as for every other pad.
+// reportsABByLabel is swap_ab's auto rule: a and b must trade codes so that
+// they stay the bottom and right buttons, as for every other pad.
 func reportsABByLabel(info deviceInfo) bool {
 	return info.Driver == "nintendo" && labelABPads[info.Vendor+":"+info.Product]
 }

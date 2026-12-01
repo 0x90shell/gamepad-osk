@@ -1227,6 +1227,35 @@ func TestConfigNotes(t *testing.T) {
 	}
 }
 
+// [gamepad] opens with the driver fix, apart from the user's choices, in the
+// shipped example and in a freshly written default file alike.
+func TestGamepadSectionGroups(t *testing.T) {
+	example, err := os.ReadFile("config.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var written strings.Builder
+	if err := writeINI(&written, DefaultConfig()); err != nil {
+		t.Fatal(err)
+	}
+	for src, text := range map[string]string{"example": string(example), "written": written.String()} {
+		i := strings.Index(text, "[gamepad]\n")
+		if i < 0 {
+			t.Fatalf("%s: no [gamepad]", src)
+		}
+		lines := strings.SplitN(text[i:], "\n", 6)
+		if !strings.HasPrefix(lines[1], "# driver fixes") || !strings.HasPrefix(lines[2], "swap_xy =") ||
+			!strings.HasPrefix(lines[3], "swap_ab =") || lines[4] != "# your choices" {
+			t.Errorf("%s: [gamepad] opens with %q, want the driver fixes header, swap_xy, swap_ab, then # your choices", src, lines[1:5])
+		}
+		for _, k := range []string{"swap_xy", "swap_ab"} {
+			if n := strings.Count(text, "\n"+k+" ="); n != 1 {
+				t.Errorf("%s: %s appears %d times", src, k, n)
+			}
+		}
+	}
+}
+
 // The shipped example and a freshly written default file both load to
 // exactly DefaultConfig() and raise no issues.
 func TestExampleMatchesDefaults(t *testing.T) {
@@ -1786,6 +1815,8 @@ func TestConfigRules(t *testing.T) {
 			func(c Config) string { return strconv.Itoa(c.Gamepad.LongPressMs) }, "500"},
 		{"swap_xy", func(c *Config) { c.Gamepad.SwapXY = "True" }, func(c *Config) { c.Gamepad.SwapXY = "false" },
 			func(c Config) string { return c.Gamepad.SwapXY }, "auto"},
+		{"swap_ab", func(c *Config) { c.Gamepad.SwapAB = "yes" }, func(c *Config) { c.Gamepad.SwapAB = "true" },
+			func(c Config) string { return c.Gamepad.SwapAB }, "auto"},
 		{"controller", func(c *Config) { c.Gamepad.Controller = "sega" }, func(c *Config) { c.Gamepad.Controller = "xbox" },
 			func(c Config) string { return c.Gamepad.Controller }, "auto"},
 		{"mouse_stick", func(c *Config) { c.Gamepad.MouseStick = "both" }, func(c *Config) { c.Gamepad.MouseStick = "left" },
@@ -2090,4 +2121,61 @@ func TestWriteConfigFile(t *testing.T) {
 			t.Errorf("lchown calls %v, want [%s] (the old file's owner)", calls, want)
 		}
 	})
+}
+
+// The shipped example is the file the app writes for a default config, so
+// their comments cannot drift apart.
+func TestExampleIsWrittenDefault(t *testing.T) {
+	example, err := os.ReadFile("config.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var written strings.Builder
+	if err := writeINI(&written, DefaultConfig()); err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Split(written.String(), "\n")
+	for i, l := range strings.Split(string(example), "\n") {
+		if i >= len(want) || l != want[i] {
+			t.Fatalf("config.example line %d differs from the written default:\n got  %q\n want %q", i+1, l, want[min(i, len(want)-1)])
+		}
+	}
+	if n := strings.Count(string(example), "\n"); n != strings.Count(written.String(), "\n") {
+		t.Errorf("config.example has %d lines, the written default %d", n, strings.Count(written.String(), "\n"))
+	}
+}
+
+// Values from a fixed list are read in any case: Auto, TRUE, Right.
+func TestFixedValuesAnyCase(t *testing.T) {
+	ini := "[theme]\nname = Matrix\nkey_style = Rounded\n[window]\nposition = TOP\n" +
+		"[gamepad]\nswap_xy = True\nswap_ab = FALSE\ncontroller = Xbox\nmouse_stick = Left\ndevice = /dev/input/Event3\n" +
+		"[gamepad.buttons]\npress = B\nclose = A\nbackspace = X\nspace = Y\nshift = LT\nenter = RT\n" +
+		"left_click = RB\nright_click = LB\nposition_toggle = Select\n"
+	cfg := DefaultConfig()
+	if err := parseINI(strings.NewReader(ini), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	b := cfg.Gamepad.Buttons
+	got := []string{cfg.Theme.Name, cfg.Theme.KeyStyle, cfg.Window.Position, cfg.Gamepad.SwapXY, cfg.Gamepad.SwapAB,
+		cfg.Gamepad.Controller, cfg.Gamepad.MouseStick, b.Press, b.Close, b.Backspace, b.Space, b.Shift, b.Enter,
+		b.LeftClick, b.RightClick, b.PositionToggle}
+	want := []string{"matrix", "rounded", "top", "true", "false", "xbox", "left", "b", "a", "x", "y", "lt", "rt", "rb", "lb", "select"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("parsed %q, want %q", got, want)
+	}
+	if cfg.Gamepad.Device != "/dev/input/Event3" {
+		t.Errorf("device %q: a path keeps its case", cfg.Gamepad.Device)
+	}
+	if issues := checkConfig(cfg); len(issues) != 0 {
+		t.Errorf("issues after parsing mixed case: %q", issues)
+	}
+}
+
+// An empty driver fix means auto: no issue, nothing reset.
+func TestSwapEmptyIsAuto(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Gamepad.SwapXY, cfg.Gamepad.SwapAB = "", ""
+	if issues := checkConfig(cfg); len(issues) != 0 {
+		t.Errorf("empty swap_xy and swap_ab: issues %q, want none", issues)
+	}
 }

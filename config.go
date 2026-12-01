@@ -75,9 +75,8 @@ type GamepadConfig struct {
 	Deadzone      float64
 	NavCurve      int // 0-100: a small nav stick tilt repeats slower, 0 = off
 	LongPressMs   int
-	SwapXY        string // "auto", "true", "false"
-	SwapAB        bool   // a and b trade places: actions and hints follow, combos do not
-	abByLabel     bool   // not a key: the open pad's driver reports A and B by label (Switch 2)
+	SwapXY        string // "auto", "true", "false": x and y trade codes (Xbox driver fix)
+	SwapAB        string // "auto", "true", "false": a and b trade codes (Switch 2 Pro driver fix)
 	Controller    string // auto, xbox, playstation, nintendo, 8bitdo, generic (button names)
 	MouseStick    string // "left" or "right" (nav uses the other stick)
 	ToggleCombo   string // e.g. "select+start", empty = disabled
@@ -101,6 +100,7 @@ func DefaultConfig() Config {
 			Deadzone:      0.25,
 			LongPressMs:   500,
 			SwapXY:        "auto",
+			SwapAB:        "auto",
 			Controller:    ProfileAuto,
 			MouseStick:    "right",
 			ComboPeriodMs: 200,
@@ -207,6 +207,8 @@ func parseINIKeys(r io.Reader, cfg *Config) ([]iniNote, error) {
 			bad("a number (use a dot: 0.8)", *dst)
 		}
 	}
+	// setWord takes a value from a fixed list (names, auto, true, ...) in any case
+	setWord := func(dst *string) { *dst = strings.ToLower(val) }
 	setBool := func(dst *bool) {
 		if b, err := strconv.ParseBool(val); err == nil {
 			*dst = b
@@ -269,9 +271,9 @@ func parseINIKeys(r io.Reader, cfg *Config) ([]iniNote, error) {
 		case "theme":
 			switch key {
 			case "name":
-				cfg.Theme.Name = val
+				setWord(&cfg.Theme.Name)
 			case "key_style":
-				cfg.Theme.KeyStyle = val
+				setWord(&cfg.Theme.KeyStyle)
 			case "key_shadow":
 				setBool(&cfg.Theme.KeyShadow)
 			default:
@@ -280,7 +282,7 @@ func parseINIKeys(r io.Reader, cfg *Config) ([]iniNote, error) {
 		case "window":
 			switch key {
 			case "position":
-				cfg.Window.Position = val
+				setWord(&cfg.Window.Position)
 			case "margin":
 				setInt(&cfg.Window.Margin)
 			case "bottom_margin":
@@ -322,13 +324,13 @@ func parseINIKeys(r io.Reader, cfg *Config) ([]iniNote, error) {
 			case "long_press_ms":
 				setInt(&cfg.Gamepad.LongPressMs)
 			case "swap_xy":
-				cfg.Gamepad.SwapXY = val
+				setWord(&cfg.Gamepad.SwapXY)
 			case "swap_ab":
-				setBool(&cfg.Gamepad.SwapAB)
+				setWord(&cfg.Gamepad.SwapAB)
 			case "controller":
-				cfg.Gamepad.Controller = strings.ToLower(val)
+				setWord(&cfg.Gamepad.Controller)
 			case "mouse_stick":
-				cfg.Gamepad.MouseStick = val
+				setWord(&cfg.Gamepad.MouseStick)
 			case "toggle_combo":
 				cfg.Gamepad.ToggleCombo = val
 			case "combo_period_ms":
@@ -339,23 +341,23 @@ func parseINIKeys(r io.Reader, cfg *Config) ([]iniNote, error) {
 		case "gamepad.buttons":
 			switch key {
 			case "press":
-				cfg.Gamepad.Buttons.Press = val
+				setWord(&cfg.Gamepad.Buttons.Press)
 			case "close":
-				cfg.Gamepad.Buttons.Close = val
+				setWord(&cfg.Gamepad.Buttons.Close)
 			case "backspace":
-				cfg.Gamepad.Buttons.Backspace = val
+				setWord(&cfg.Gamepad.Buttons.Backspace)
 			case "space":
-				cfg.Gamepad.Buttons.Space = val
+				setWord(&cfg.Gamepad.Buttons.Space)
 			case "shift":
-				cfg.Gamepad.Buttons.Shift = val
+				setWord(&cfg.Gamepad.Buttons.Shift)
 			case "enter":
-				cfg.Gamepad.Buttons.Enter = val
+				setWord(&cfg.Gamepad.Buttons.Enter)
 			case "left_click":
-				cfg.Gamepad.Buttons.LeftClick = val
+				setWord(&cfg.Gamepad.Buttons.LeftClick)
 			case "right_click":
-				cfg.Gamepad.Buttons.RightClick = val
+				setWord(&cfg.Gamepad.Buttons.RightClick)
 			case "position_toggle":
-				cfg.Gamepad.Buttons.PositionToggle = val
+				setWord(&cfg.Gamepad.Buttons.PositionToggle)
 			default:
 				skip()
 			}
@@ -387,21 +389,21 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString("# gamepad-osk configuration\n\n")
 
 	b.WriteString("[theme]\n")
-	b.WriteString(line(kv("name", cfg.Theme.Name), "see --help for full list (62 themes)"))
+	b.WriteString(line(kv("name", cfg.Theme.Name), "see --help for the list (saved when changed on the keyboard)"))
 	b.WriteString(line(kv("key_style", cfg.Theme.KeyStyle), "square or rounded"))
 	b.WriteString(line(kv("key_shadow", strconv.FormatBool(cfg.Theme.KeyShadow)), "drop shadow under keys"))
 	b.WriteString("\n")
 
 	b.WriteString("[window]\n")
-	b.WriteString(line(kv("position", cfg.Window.Position), "bottom or top"))
-	b.WriteString(line(kvf("margin", cfg.Window.Margin), "pixels from screen edge"))
+	b.WriteString(line(kv("position", cfg.Window.Position), "bottom or top (saved when changed on the keyboard)"))
+	b.WriteString(line(kvf("margin", cfg.Window.Margin), "pixels from screen edge (0-10000)"))
 	b.WriteString(line(kv("opacity", strconv.FormatFloat(cfg.Window.Opacity, 'f', -1, 64)), "0.2-1.0 (1.0 = fully opaque)"))
 	b.WriteString(line(kv("panel_avoid", strconv.FormatBool(cfg.Window.PanelAvoid)), "Wayland: respect panel spacing (false = always screen edge)"))
 	b.WriteString("\n")
 
 	b.WriteString("[keys]\n")
-	b.WriteString(line(kvf("unit_size", cfg.Keys.UnitSize), "0 = auto-scale, or fixed pixel size"))
-	b.WriteString(line(kvf("padding", cfg.Keys.Padding), "pixels between keys"))
+	b.WriteString(line(kvf("unit_size", cfg.Keys.UnitSize), "0 = auto-scale, or fixed pixel size (0-1000)"))
+	b.WriteString(line(kvf("padding", cfg.Keys.Padding), "pixels between keys (0-100)"))
 	b.WriteString(line(kvf("scale", cfg.Keys.Scale), "percentage of screen width (30-100)"))
 	b.WriteString(line(kvf("repeat_delay_ms", cfg.Keys.RepeatDelayMs), "ms before key repeat starts (100-2000)"))
 	b.WriteString(line(kvf("repeat_rate_ms", cfg.Keys.RepeatRateMs), "ms between repeats (20-500)"))
@@ -409,13 +411,15 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString("\n")
 
 	b.WriteString("[gamepad]\n")
+	b.WriteString("# driver fixes, decided for each pad that connects: auto suits almost every pad\n")
+	b.WriteString(line(kv("swap_xy", cfg.Gamepad.SwapXY), "auto = trade x and y on Xbox pads (xpad, xpadneo, xone or an Xbox name), true = always, false = never"))
+	b.WriteString(line(kv("swap_ab", cfg.Gamepad.SwapAB), "auto = trade a and b on the Switch 2 Pro (hid-nintendo), true = always, false = never; not for confirm on the right"))
+	b.WriteString("# your choices\n")
 	b.WriteString(line(kv("device", cfg.Gamepad.Device), "empty = auto-detect, or /dev/input/eventX"))
 	b.WriteString(line(kvf("grab", cfg.Gamepad.Grab), "grab device when visible (prevents input bleed to game)"))
 	b.WriteString(line(kv("deadzone", strconv.FormatFloat(cfg.Gamepad.Deadzone, 'f', -1, 64)), "stick deadzone (0.0-1.0)"))
 	b.WriteString(line(kvf("nav_curve", cfg.Gamepad.NavCurve), "0-100, a small nav stick tilt repeats slower (0 = off)"))
 	b.WriteString(line(kvf("long_press_ms", cfg.Gamepad.LongPressMs), "ms to hold for the accent popup or a lone Super (100-5000)"))
-	b.WriteString(line(kv("swap_xy", cfg.Gamepad.SwapXY), "auto = detect xpad/xpadneo/xone for each pad (default), true = force swap, false = off"))
-	b.WriteString(line(kvf("swap_ab", cfg.Gamepad.SwapAB), "true = a and b trade places (confirm on the right button); combos stay as printed"))
 	b.WriteString(line(kv("controller", cfg.Gamepad.Controller), "button names: auto (first-party pads by ID, else generic), xbox, playstation, nintendo, 8bitdo, generic"))
 	b.WriteString(line(kv("mouse_stick", cfg.Gamepad.MouseStick), "left or right - nav uses the other stick"))
 	b.WriteString(line(kv("toggle_combo", cfg.Gamepad.ToggleCombo), "built-in show/hide combo (empty = disabled, use --toggle/evsieve)"))
@@ -427,14 +431,15 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString("\n")
 
 	b.WriteString("[gamepad.buttons]\n")
-	b.WriteString("# button names: a, b, x, y, lb, rb, lt, rt, l3, r3, start, select\n")
+	b.WriteString("# button names: a, b, x, y, lb, rb, lt, rt, start, select\n")
+	b.WriteString("# a, b, x, y are places: bottom, right, left, top. Confirm on the right: press = b, close = a\n")
 	b.WriteString("# one action per button: if two actions share a button, all buttons use the defaults\n")
 	b.WriteString(line(kv("press", cfg.Gamepad.Buttons.Press), "press highlighted key"))
 	b.WriteString(line(kv("close", cfg.Gamepad.Buttons.Close), "close keyboard (daemon mode: hides instead)"))
 	b.WriteString(line(kv("backspace", cfg.Gamepad.Buttons.Backspace), "backspace"))
 	b.WriteString(line(kv("space", cfg.Gamepad.Buttons.Space), "space"))
 	b.WriteString(line(kv("shift", cfg.Gamepad.Buttons.Shift), "shift (hold)"))
-	b.WriteString("# caps lock and mouse click are auto-assigned to stick clicks based on mouse_stick\n")
+	b.WriteString("# stick clicks: the mouse stick's click is left click, the other is Caps Lock (they follow mouse_stick); l3 and r3 are not used here\n")
 	b.WriteString(line(kv("enter", cfg.Gamepad.Buttons.Enter), "enter"))
 	b.WriteString(line(kv("left_click", cfg.Gamepad.Buttons.LeftClick), "left mouse button (hold to drag)"))
 	b.WriteString(line(kv("right_click", cfg.Gamepad.Buttons.RightClick), "right mouse button"))
@@ -442,8 +447,8 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString("\n")
 
 	b.WriteString("[mouse]\n")
-	b.WriteString(line(kvf("enabled", cfg.Mouse.Enabled), "enable mouse cursor via right stick"))
-	b.WriteString(line(kvf("sensitivity", cfg.Mouse.Sensitivity), "1-50, higher = faster cursor (Shift+up/down to adjust live)"))
+	b.WriteString(line(kvf("enabled", cfg.Mouse.Enabled), "enable the mouse cursor (on mouse_stick)"))
+	b.WriteString(line(kvf("sensitivity", cfg.Mouse.Sensitivity), "1-50, higher = faster cursor (Shift+up/down adjusts live and saves)"))
 	b.WriteString(line(kvf("curve", cfg.Mouse.Curve), "0-100, a small tilt moves the cursor slower, full tilt unchanged (0 = off)"))
 
 	_, err := io.WriteString(w, b.String())
@@ -1066,6 +1071,20 @@ func rangeRule(name string, lo, hi int, get func(*Config) *int) configRule {
 	}
 }
 
+// swapRule checks a driver fix: auto, true or false (empty means auto).
+func swapRule(name string, get func(*Config) *string) configRule {
+	return configRule{
+		bad: func(c Config) bool {
+			s := *get(&c)
+			return s != "" && s != "auto" && s != "true" && s != "false"
+		},
+		msg: func(c Config) string {
+			return fmt.Sprintf("%s %q is not valid (use auto, true, or false)", name, *get(&c))
+		},
+		fix: func(c *Config, def Config) string { *get(c) = *get(&def); return *get(c) },
+	}
+}
+
 // buttonRule checks a [gamepad.buttons] name. Empty is allowed only where
 // it means "disabled".
 func buttonRule(name string, emptyOK bool, get func(*Config) *string) configRule {
@@ -1079,7 +1098,7 @@ func buttonRule(name string, emptyOK bool, get func(*Config) *string) configRule
 			return !ok
 		},
 		msg: func(c Config) string {
-			return fmt.Sprintf("%s = %q is not a button (use a, b, x, y, lb, rb, lt, rt, l3, r3, start, select)", name, *get(&c))
+			return fmt.Sprintf("%s = %q is not a button (use a, b, x, y, lb, rb, lt, rt, start, select)", name, *get(&c))
 		},
 		fix: func(c *Config, def Config) string { *get(c) = *get(&def); return *get(c) },
 	}
@@ -1131,16 +1150,8 @@ var configRules = []configRule{
 		},
 	},
 	rangeRule("long_press_ms", 100, 5000, func(c *Config) *int { return &c.Gamepad.LongPressMs }),
-	{
-		bad: func(c Config) bool {
-			s := c.Gamepad.SwapXY
-			return s != "" && s != "auto" && s != "true" && s != "false"
-		},
-		msg: func(c Config) string {
-			return fmt.Sprintf("swap_xy %q is not valid (use auto, true, or false)", c.Gamepad.SwapXY)
-		},
-		fix: func(c *Config, def Config) string { c.Gamepad.SwapXY = def.Gamepad.SwapXY; return c.Gamepad.SwapXY },
-	},
+	swapRule("swap_xy", func(c *Config) *string { return &c.Gamepad.SwapXY }),
+	swapRule("swap_ab", func(c *Config) *string { return &c.Gamepad.SwapAB }),
 	{
 		bad: func(c Config) bool { return !validController(c.Gamepad.Controller) },
 		msg: func(c Config) string {

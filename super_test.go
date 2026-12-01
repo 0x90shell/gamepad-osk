@@ -103,9 +103,9 @@ func TestSuperHintFollowsPress(t *testing.T) {
 		t.Errorf("press = x: hint %+v", h)
 	}
 	cfg = DefaultConfig()
-	cfg.Gamepad.SwapAB = true
-	if h = BuildSuperHint(cfg.Gamepad); h[0].Glyph != buttonTable(false)["b"].Glyph {
-		t.Errorf("swap_ab: hint glyph %q, want the right button's %q", h[0].Glyph, buttonTable(false)["b"].Glyph)
+	cfg.Gamepad.SwapAB = "true" // a driver fix: the code moves, the glyph stays with the place
+	if h = BuildSuperHint(cfg.Gamepad); h[0].Glyph != south {
+		t.Errorf("swap_ab: hint glyph %q, want the bottom button's %q", h[0].Glyph, south)
 	}
 }
 

@@ -135,27 +135,31 @@ func TestSwapXYRule(t *testing.T) {
 }
 
 // The Switch 2 Pro on hid-nintendo sends A (right) as BTN_SOUTH and B (bottom)
-// as BTN_EAST. a and b trade codes so they stay the bottom and right buttons
-// in actions, combos and the press button; the glyphs stay with the places;
-// swap_ab still applies on top, except to combos; the next pad starts clean.
-func TestSwitch2ABByLabel(t *testing.T) {
+// as BTN_EAST. swap_ab = auto trades the codes of a and b on that pad only, so
+// they stay the bottom and right buttons in actions, combos and the press
+// button; the glyphs stay with the places; true and false force it on any
+// pad; the next pad starts from the setting again.
+func TestSwapABRule(t *testing.T) {
 	ns2 := deviceInfo{Name: "Nintendo Switch 2 Pro Controller", Driver: "nintendo", Vendor: "057e", Product: "2069"}
+	ns1 := deviceInfo{Name: "Nintendo Switch Pro Controller", Driver: "nintendo", Vendor: "057e", Product: "2009"}
 	for _, tt := range []struct {
-		name   string
-		info   deviceInfo
-		swapAB bool
-		a, b   uint16 // codes of config a and b
-		comboA uint16 // code of a in a combo (swap_ab leaves combos as printed)
+		name    string
+		info    deviceInfo
+		setting string
+		a, b    uint16 // codes of config a and b, in actions and combos
 	}{
-		{"switch 2 pro", ns2, false, BTN_EAST, BTN_SOUTH, BTN_EAST},
-		{"switch 2 pro, swap_ab", ns2, true, BTN_SOUTH, BTN_EAST, BTN_EAST},
-		{"switch 2 pro, no driver", deviceInfo{Name: ns2.Name, Vendor: "057e", Product: "2069"}, false, BTN_SOUTH, BTN_EAST, BTN_SOUTH},
-		{"joy-con 2 right", deviceInfo{Name: "Nintendo Joy-Con 2 (R)", Driver: "nintendo", Vendor: "057e", Product: "2066"}, false, BTN_SOUTH, BTN_EAST, BTN_SOUTH},
-		{"switch 1 pro", deviceInfo{Name: "Nintendo Switch Pro Controller", Driver: "nintendo", Vendor: "057e", Product: "2009"}, false, BTN_SOUTH, BTN_EAST, BTN_SOUTH},
+		{"switch 2 pro", ns2, "auto", BTN_EAST, BTN_SOUTH},
+		{"switch 2 pro, empty", ns2, "", BTN_EAST, BTN_SOUTH},
+		{"switch 2 pro, false", ns2, "false", BTN_SOUTH, BTN_EAST},
+		{"switch 2 pro, no driver", deviceInfo{Name: ns2.Name, Vendor: "057e", Product: "2069"}, "auto", BTN_SOUTH, BTN_EAST},
+		{"joy-con 2 right", deviceInfo{Name: "Nintendo Joy-Con 2 (R)", Driver: "nintendo", Vendor: "057e", Product: "2066"}, "auto", BTN_SOUTH, BTN_EAST},
+		{"switch 1 pro", ns1, "auto", BTN_SOUTH, BTN_EAST},
+		{"switch 1 pro, true", ns1, "true", BTN_EAST, BTN_SOUTH},
+		{"xbox, true", xpadPad, "true", BTN_EAST, BTN_SOUTH},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := DefaultConfig()
-			cfg.Gamepad.SwapAB = tt.swapAB
+			cfg.Gamepad.SwapAB = tt.setting
 			cfg.Gamepad.ToggleCombo = "a+start"
 			cfg.Gamepad.Buttons.Press = "a"
 			cfg.Gamepad.Buttons.Close = "b"
@@ -165,7 +169,7 @@ func TestSwitch2ABByLabel(t *testing.T) {
 			if table["a"].EvdevBtn != tt.a || table["b"].EvdevBtn != tt.b {
 				t.Errorf("a on %#x, b on %#x; want %#x, %#x", table["a"].EvdevBtn, table["b"].EvdevBtn, tt.a, tt.b)
 			}
-			if !tt.swapAB && (table["a"].Glyph != "\u21a7" || table["b"].Glyph != "\u21a6") {
+			if table["a"].Glyph != "\u21a7" || table["b"].Glyph != "\u21a6" {
 				t.Errorf("glyphs a %q, b %q; want the bottom and right glyphs", table["a"].Glyph, table["b"].Glyph)
 			}
 			if gp.pressBtn != tt.a {
@@ -174,16 +178,17 @@ func TestSwitch2ABByLabel(t *testing.T) {
 			if got := gp.actionMap.BtnPress[tt.b]; got != ActionClose {
 				t.Errorf("code %#x does %v, want close", tt.b, got)
 			}
-			if len(gp.comboButtons) == 0 || gp.comboButtons[0].BtnCodes[0] != tt.comboA {
-				t.Errorf("combo a on %v, want %#x", gp.comboButtons, tt.comboA)
+			if len(gp.comboButtons) == 0 || gp.comboButtons[0].BtnCodes[0] != tt.a {
+				t.Errorf("combo a on %v, want %#x", gp.comboButtons, tt.a)
 			}
 		})
 	}
 	gp := NewGamepadReader(DefaultConfig())
 	gp.applyDevice(ns2)
 	gp.applyDevice(xpadPad)
-	if table := padTable(gp.config.Gamepad); table["a"].EvdevBtn != BTN_SOUTH {
-		t.Errorf("after the Switch 2 pad, an Xbox pad has a on %#x, want BTN_SOUTH", table["a"].EvdevBtn)
+	if table := padTable(gp.config.Gamepad); table["a"].EvdevBtn != BTN_SOUTH || gp.config.Gamepad.SwapAB != "auto" {
+		t.Errorf("after the Switch 2 pad, an Xbox pad has a on %#x, swap_ab %q; want BTN_SOUTH, auto",
+			table["a"].EvdevBtn, gp.config.Gamepad.SwapAB)
 	}
 }
 
