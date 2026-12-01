@@ -23,12 +23,18 @@ type ComboButton struct {
 	AxisVal  int32    // axis value that satisfies (-1 for dpad_up, 1 for dpad_down)
 }
 
-// buttonTable returns the mapping from button name to evdev info.
-// swap_xy swaps evdev codes for "x" and "y" (Xbox 360 Linux driver quirk).
+// isSwapXY: swap_xy trades the codes of "x" and "y" (xpad driver quirk).
 func isSwapXY(cfg GamepadConfig) bool {
 	return cfg.SwapXY == "true"
 }
 
+// isSwapAB: swap_ab trades the codes of "a" and "b" (Switch 2 Pro driver quirk).
+func isSwapAB(cfg GamepadConfig) bool {
+	return cfg.SwapAB == "true"
+}
+
+// buttonTable returns the mapping from button name to evdev info, with x
+// and y trading codes when swapXY is set.
 func buttonTable(swapXY bool) map[string]ButtonInfo {
 	xBtn := uint16(BTN_WEST)
 	yBtn := uint16(BTN_NORTH)
@@ -51,18 +57,14 @@ func buttonTable(swapXY bool) map[string]ButtonInfo {
 	}
 }
 
-// padTable is buttonTable with the pad's swaps: swap_xy and abByLabel fix
-// the driver's codes, swap_ab is the user's choice and moves the glyph with
-// the code.
+// padTable is buttonTable with both driver fixes: swap_xy and swap_ab trade
+// codes only, so the glyphs stay with the buttons' places.
 func padTable(cfg GamepadConfig) map[string]ButtonInfo {
 	table := buttonTable(isSwapXY(cfg))
-	if cfg.abByLabel {
+	if isSwapAB(cfg) {
 		a, b := table["a"], table["b"]
 		a.EvdevBtn, b.EvdevBtn = b.EvdevBtn, a.EvdevBtn
 		table["a"], table["b"] = a, b
-	}
-	if cfg.SwapAB {
-		table["a"], table["b"] = table["b"], table["a"]
 	}
 	return table
 }
@@ -260,14 +262,14 @@ func BuildSuperHint(cfg GamepadConfig) []HintItem {
 // comboButtonTable returns the full set of buttons available for toggle combos.
 // This is separate from buttonTable because combos need d-pad and guide which
 // aren't assignable to OSK actions, and need dual-input info (axis + button codes).
-// swapXY swaps x and y as buttonTable does, abByLabel a and b as padTable does.
-func comboButtonTable(swapXY, abByLabel bool) map[string]ComboButton {
+// swapXY and swapAB trade codes as padTable does.
+func comboButtonTable(swapXY, swapAB bool) map[string]ComboButton {
 	xBtn, yBtn := uint16(BTN_WEST), uint16(BTN_NORTH)
 	if swapXY {
 		xBtn, yBtn = yBtn, xBtn
 	}
 	aBtn, bBtn := uint16(BTN_SOUTH), uint16(BTN_EAST)
-	if abByLabel {
+	if swapAB {
 		aBtn, bBtn = bBtn, aBtn
 	}
 	return map[string]ComboButton{
@@ -303,14 +305,14 @@ func parseComboString(combo string) ([]ComboButton, error) {
 	return parseComboSwap(combo, false, false)
 }
 
-// parseComboSwap is parseComboString for a pad with swap_xy or abByLabel in effect.
-func parseComboSwap(combo string, swapXY, abByLabel bool) ([]ComboButton, error) {
+// parseComboSwap is parseComboString for a pad with swap_xy or swap_ab in effect.
+func parseComboSwap(combo string, swapXY, swapAB bool) ([]ComboButton, error) {
 	combo = strings.TrimSpace(combo)
 	if combo == "" {
 		return nil, nil
 	}
 
-	table := comboButtonTable(swapXY, abByLabel)
+	table := comboButtonTable(swapXY, swapAB)
 	parts := strings.Split(combo, "+")
 
 	if len(parts) < 2 {

@@ -34,12 +34,12 @@ No Steam dependency. Works on X11 and Wayland (key injection via uinput).
 - Full QWERTY keyboard with shortcuts row (Undo, Redo, Cut, Select All, Alt+Tab, etc.)
 - Native Wayland overlay via wlr-layer-shell (Sway, Hyprland, KDE, COSMIC - no compositor rules needed)
 - Evdev gamepad input (works with any controller)
-- Xbox pad auto-detection (swap_xy for xpad/xpadneo/xone drivers, decided again for each pad that connects)
+- Corrects drivers that report face buttons swapped (Xbox X and Y: `swap_xy`; Switch 2 Pro A and B: `swap_ab`), decided again for each pad that connects
 - DInput pads such as 8BitDo over Bluetooth: right stick on Z/RZ and digital triggers are detected automatically
-- 62 color themes (cycle live with the Theme key, or set via config/flag)
+- Color themes (cycle live with the Theme key, or set via config/flag)
 - Square or rounded keys, with an optional shadow
 - Promptfont controller-agnostic button glyphs on mapped keys
-- Mouse cursor via right stick + R3/RB click (hold to drag)
+- Mouse cursor on either stick (`mouse_stick`), with its stick click or RB as left click (hold to drag)
 - Live mouse sensitivity adjustment (Shift + up/down arrow keys, saved to config)
 - Auto-reconnect on controller disconnect (timeout, power-off, unplug)
 - Key repeat on hold (configurable delay and rate)
@@ -98,7 +98,7 @@ gamepad-osk --device /dev/input/X    # use specific device
 gamepad-osk --theme synthwave        # start with theme
 gamepad-osk --config /path/to/config  # use specific config file
 gamepad-osk --toggle                 # toggle running instance
-gamepad-osk --daemon                 # start hidden, B hides instead of exiting
+gamepad-osk --daemon                 # start hidden, close (B by default) hides instead of exiting
 gamepad-osk --help                   # show all options
 ```
 
@@ -302,7 +302,7 @@ See `config.example` for all options including button remapping, toggle combo, m
 
 ## Themes
 
-62 built-in themes. Cycle live with the Theme key on the keyboard (Shift+Theme = reverse).
+Built-in themes (`--help` lists them). Cycle live with the Theme key on the keyboard (Shift+Theme = reverse).
 
 `ayu_dark` `candy` `catppuccin` `catppuccin_frappe` `cga` `chalk` `cobalt` `copper` `coral` `cyberpunk` `dark` `dracula` `ember` `everforest` `fjord` `forest` `gameboy` `gold` `gotham` `gruvbox` `high_contrast` `horizon` `ice` `kanagawa` `lavender` `light` `material` `matrix` `mellow` `midnight` `monokai` `moss` `navy` `neon` `night` `nightfox` `nord` `ocean` `olive` `onedark` `oxocarbon` `palenight` `paper` `plum` `retro` `rose_pine` `sakura` `sand` `slate` `solarized` `solarized_light` `steam_green` `sunset` `synthwave` `teal` `terminal` `tokyo_night` `tokyo_storm` `vapor` `virtualboy` `wine` `zx_spectrum`
 
@@ -356,9 +356,9 @@ toggle_combo = guide+a       # or l3+r3, select+start, etc.
 combo_period_ms = 200        # timing window (ms)
 ```
 
-Available buttons: `a`, `b`, `x`, `y`, `lb`, `rb`, `lt`, `rt`, `l3`, `r3`, `start`, `select`, `guide`, `dpad_up`, `dpad_down`, `dpad_left`, `dpad_right`. Requires 2-4 buttons. `x` and `y` are the buttons printed X and Y on your pad: on Xbox pads the app corrects the driver's swapped codes (`swap_xy`), and combos follow the same correction. `swap_ab` does not apply to combos: there `a` is always the bottom button and `b` the right one.
+Available buttons: `a`, `b`, `x`, `y`, `lb`, `rb`, `lt`, `rt`, `l3`, `r3`, `start`, `select`, `guide`, `dpad_up`, `dpad_down`, `dpad_left`, `dpad_right`. Requires 2-4 buttons. `a`, `b`, `x` and `y` are places: bottom, right, left and top, named as on an Xbox pad. Where a driver reports two of them swapped (X and Y on Xbox pads, A and B on the Switch 2 Pro Controller), the app corrects the codes (`swap_xy` and `swap_ab`), and combos follow the same correction. For confirm on the right button (Nintendo style), set `press = b` and `close = a` in `[gamepad.buttons]`; combos keep naming places.
 
-Works in both normal and daemon mode. Pair with `--daemon` to keep the OSK running as a service (B hides instead of exiting). The internal combo handler runs in the same process that performs the grab, so there is no event-state race with other readers. Prefer this over evsieve hooks when it suffices.
+Works in both normal and daemon mode. Pair with `--daemon` to keep the OSK running as a service (the close button, B by default, hides instead of exiting). The internal combo handler runs in the same process that performs the grab, so there is no event-state race with other readers. Prefer this over evsieve hooks when it suffices.
 
 `--toggle` / evsieve works independently of this setting. Leave `toggle_combo` empty to rely on those methods alone (default).
 

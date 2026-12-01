@@ -176,9 +176,9 @@ type GamepadReader struct {
 	deviceName string // currently unused; stored for future logging/diagnostics
 	profile    string // controller profile ID, detected on every Open unless set in config
 
-	// swap_xy as configured (auto, true, false). config.Gamepad.SwapXY holds
-	// the value in effect for the open pad, decided again on every Open.
-	swapXYSetting string
+	// swap_xy and swap_ab as configured (auto, true, false). config.Gamepad
+	// holds the values in effect for the open pad, decided again on every Open.
+	swapXYSetting, swapABSetting string
 
 	// DInput/HID-generic layout (e.g. 8BitDo over Bluetooth): right stick on
 	// ABS_Z/ABS_RZ, no ABS_RX/ABS_RY, triggers digital (BTN_TL2/BTN_TR2).
@@ -228,6 +228,7 @@ func NewGamepadReader(config Config) *GamepadReader {
 		comboSwallow: make(map[uint16]bool),
 
 		swapXYSetting: config.Gamepad.SwapXY,
+		swapABSetting: config.Gamepad.SwapAB,
 		clock:         time.Now,
 		watch:         newPadWatch(),
 	}
@@ -240,15 +241,15 @@ func NewGamepadReader(config Config) *GamepadReader {
 	return gp
 }
 
-// initCombo parses toggle_combo for the swap_xy in effect, so x and y in a
-// combo are the buttons printed X and Y on the pad, as in the action map.
+// initCombo parses toggle_combo for the driver fixes in effect, so a, b, x
+// and y in a combo are the same places as in the action map.
 // It returns false if the combo is invalid (combo disabled).
 func (gp *GamepadReader) initCombo() bool {
 	gp.comboButtons = nil
 	if gp.config.Gamepad.ToggleCombo == "" {
 		return true
 	}
-	buttons, err := parseComboSwap(gp.config.Gamepad.ToggleCombo, isSwapXY(gp.config.Gamepad), gp.config.Gamepad.abByLabel)
+	buttons, err := parseComboSwap(gp.config.Gamepad.ToggleCombo, isSwapXY(gp.config.Gamepad), isSwapAB(gp.config.Gamepad))
 	if err != nil {
 		log.Printf("Warning: invalid toggle_combo: %v", err)
 		return false
@@ -380,7 +381,7 @@ func (gp *GamepadReader) Open(devicePath string) bool {
 }
 
 // applyDevice sets up everything that depends on which pad is open:
-// swap_xy (when auto), the profile, the button map and the combo. Open
+// swap_xy and swap_ab (when auto), the profile, the button map and the combo. Open
 // calls it for every pad, so a reconnect to a different pad starts from
 // the configured values, not from the last pad's.
 func (gp *GamepadReader) applyDevice(info deviceInfo) {
@@ -401,9 +402,12 @@ func (gp *GamepadReader) applyDevice(info deviceInfo) {
 		}
 	}
 
-	gp.config.Gamepad.abByLabel = reportsABByLabel(info)
-	if gp.config.Gamepad.abByLabel {
-		log.Printf("Driver reports A and B by label: a and b follow the buttons' places")
+	gp.config.Gamepad.SwapAB = gp.swapABSetting
+	if gp.swapABSetting == "auto" || gp.swapABSetting == "" {
+		if reportsABByLabel(info) {
+			log.Printf("Auto-detected Switch 2 Pro on hid-nintendo, enabling swap_ab")
+			gp.config.Gamepad.SwapAB = "true"
+		}
 	}
 
 	gp.profile = gp.config.Gamepad.Controller

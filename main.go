@@ -98,6 +98,7 @@ func parseArgs(args []string) (options, error) {
 			o.device, err = value(&i, "--device", "a path")
 		case "--theme", "-t":
 			o.theme, err = value(&i, "--theme", "a name")
+			o.theme = strings.ToLower(o.theme) // any case, as in the config
 		case "--config", "-c":
 			o.config, err = value(&i, "--config", "a path")
 		default:

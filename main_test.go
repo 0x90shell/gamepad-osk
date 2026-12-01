@@ -27,6 +27,7 @@ func TestParseArgs(t *testing.T) {
 		{"bare path is device", []string{"/dev/input/event7"}, options{device: "/dev/input/event7"}},
 		{"theme", []string{"--theme", "nord"}, options{theme: "nord"}},
 		{"theme short", []string{"-t", "nord"}, options{theme: "nord"}},
+		{"theme any case", []string{"--theme", "Nord"}, options{theme: "nord"}},
 		{"config", []string{"--config", "/tmp/c"}, options{config: "/tmp/c"}},
 		{"config short", []string{"-c", "/tmp/c"}, options{config: "/tmp/c"}},
 		{"value may start with a dash", []string{"-t", "-v"}, options{theme: "-v"}},
