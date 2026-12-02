@@ -309,6 +309,7 @@ func (app *App) Run() error {
 	defer ipc.Stop()
 
 	kb := NewKeyboardState(layout)
+	kb.Badges = BuildKeyBadges(gamepad.config.Gamepad, cfg.Theme.KeyHints, gamepad.Profile())
 	app.kb, app.inj, app.rend, app.pad = kb, inj, rend, gamepad
 	app.capsOn = capsSource(app.config)
 	app.win = &sdlWindow{app: app, window: window, rend: rend, width: width, height: height}

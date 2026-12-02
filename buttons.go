@@ -188,29 +188,10 @@ func BuildActionMap(cfg GamepadConfig) ActionMap {
 // controller button triggers that action.
 func BuildKeyGlyphs(cfg GamepadConfig) map[int]HintItem {
 	table := padTable(cfg)
-	b := cfg.Buttons
 	glyphs := make(map[int]HintItem)
-
-	mappings := []struct {
-		keyCode    int
-		buttonName string
-	}{
-		{KEY_BACKSPACE, b.Backspace},
-		{KEY_SPACE, b.Space},
-		{KEY_ENTER, b.Enter},
-		{KEY_LEFTSHIFT, b.Shift},
-		{KEY_RIGHTSHIFT, b.Shift},
-		{KEY_CAPSLOCK, func() string {
-			if cfg.MouseStick == "left" {
-				return "r3"
-			}
-			return "l3"
-		}()},
-	}
-
-	for _, m := range mappings {
-		if info, ok := table[m.buttonName]; ok {
-			glyphs[m.keyCode] = HintItem{Glyph: info.Glyph, Text: strings.ToUpper(m.buttonName)}
+	for _, k := range keyButtons(cfg) {
+		if info, ok := table[k.button]; ok {
+			glyphs[k.code] = HintItem{Glyph: info.Glyph, Text: strings.ToUpper(k.button)}
 		}
 	}
 
@@ -221,11 +202,37 @@ func BuildKeyGlyphs(cfg GamepadConfig) map[int]HintItem {
 	return glyphs
 }
 
+// keyButton is a key that a button of its own types.
+type keyButton struct {
+	code   int
+	button string
+}
+
+// keyButtons lists the keys that have a button of their own: Backspace,
+// Space, Enter, both Shifts, and Caps on the click of the stick that does
+// not move the mouse.
+func keyButtons(cfg GamepadConfig) []keyButton {
+	b := cfg.Buttons
+	caps := "l3"
+	if cfg.MouseStick == "left" {
+		caps = "r3"
+	}
+	return []keyButton{
+		{KEY_BACKSPACE, b.Backspace},
+		{KEY_SPACE, b.Space},
+		{KEY_ENTER, b.Enter},
+		{KEY_LEFTSHIFT, b.Shift},
+		{KEY_RIGHTSHIFT, b.Shift},
+		{KEY_CAPSLOCK, caps},
+	}
+}
+
 // BuildKeyHints is what the keys show for their buttons: the glyphs, or with
-// key_hints = off only the Theme key's gear.
+// key_hints = off or badge only the Theme key's gear (a key shows a glyph
+// or a badge, never both).
 func BuildKeyHints(cfg GamepadConfig, hints string) map[int]HintItem {
 	glyphs := BuildKeyGlyphs(cfg)
-	if hints == "off" {
+	if hints == "off" || hints == "badge" {
 		return map[int]HintItem{0: glyphs[0]}
 	}
 	return glyphs

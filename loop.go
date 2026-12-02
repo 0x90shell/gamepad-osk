@@ -18,6 +18,7 @@ type padDevice interface {
 	Reconnect() bool
 	NeedsPolling() bool
 	SetSensitivity(value int)
+	Profile() ControllerProfile
 }
 
 // windowOps is what the main loop asks of the window: SDL, layer-shell and
@@ -487,6 +488,9 @@ func (app *App) checkReconnect() {
 	}
 	app.reconnectLast = now
 	if app.pad.Reconnect() {
+		// another pad may print other names: a new frame carries them
+		app.kb.Badges = BuildKeyBadges(app.config.Gamepad, app.config.Theme.KeyHints, app.pad.Profile())
+		app.out().MarkDirty()
 		app.out().Flash("Controller connected")
 		if app.visible && app.config.Gamepad.Grab {
 			app.pad.Grab()

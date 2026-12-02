@@ -50,6 +50,12 @@ func (s *syncPad) AnyButtonHeld() bool {
 	return s.p.AnyButtonHeld()
 }
 
+func (s *syncPad) Profile() ControllerProfile {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.p.Profile()
+}
+
 func (s *syncPad) Grab() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

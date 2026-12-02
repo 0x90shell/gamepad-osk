@@ -96,6 +96,29 @@ func (p ControllerProfile) Label(button string) string {
 	return strings.ToUpper(button)
 }
 
+// KeyBadge is a button's chip on a key (key_hints = badge): the name the
+// pad prints, and its colour on Xbox and PlayStation pads.
+type KeyBadge struct {
+	Label string
+	Color Color // zero: a neutral chip
+}
+
+// BuildKeyBadges maps the keys that have a button of their own to that
+// button's badge in profile p, for key_hints = badge (nil otherwise). Config
+// names are places, so swap_xy and swap_ab do not move a badge.
+func BuildKeyBadges(cfg GamepadConfig, hints string, p ControllerProfile) map[int]KeyBadge {
+	if hints != "badge" {
+		return nil
+	}
+	badges := make(map[int]KeyBadge)
+	for _, k := range keyButtons(cfg) {
+		if k.button != "" {
+			badges[k.code] = KeyBadge{Label: p.Label(k.button), Color: p.Colors[k.button]}
+		}
+	}
+	return badges
+}
+
 // GetControllerProfile returns the profile for id, falling back to generic.
 func GetControllerProfile(id string) ControllerProfile {
 	if p, ok := ControllerProfiles[strings.ToLower(id)]; ok {
