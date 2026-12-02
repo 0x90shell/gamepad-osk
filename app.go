@@ -110,7 +110,7 @@ func (app *App) Run() error {
 	theme := GetTheme(cfg.Theme.Name)
 
 	// Build dynamic glyph map from button config
-	KeyGlyphs = BuildKeyGlyphs(cfg.Gamepad)
+	KeyGlyphs = BuildKeyHints(cfg.Gamepad, cfg.Theme.KeyHints)
 	PopupHint = BuildPopupHint(cfg.Gamepad)
 	SuperHint = BuildSuperHint(cfg.Gamepad)
 
@@ -285,7 +285,7 @@ func (app *App) Run() error {
 	}
 
 	// Rebuild glyphs after gamepad open (swap_xy may have been auto-detected)
-	KeyGlyphs = BuildKeyGlyphs(gamepad.config.Gamepad)
+	KeyGlyphs = BuildKeyHints(gamepad.config.Gamepad, cfg.Theme.KeyHints)
 	PopupHint = BuildPopupHint(gamepad.config.Gamepad)
 	SuperHint = BuildSuperHint(gamepad.config.Gamepad)
 

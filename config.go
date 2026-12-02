@@ -36,6 +36,7 @@ type ThemeConfig struct {
 	Name      string
 	KeyStyle  string // "square" or "rounded"
 	KeyShadow bool
+	KeyHints  string // "glyph" or "off": button hints on the keys
 }
 
 type WindowConfig struct {
@@ -92,7 +93,7 @@ type MouseConfig struct {
 
 func DefaultConfig() Config {
 	return Config{
-		Theme:  ThemeConfig{Name: "matrix", KeyStyle: "square", KeyShadow: true},
+		Theme:  ThemeConfig{Name: "matrix", KeyStyle: "square", KeyShadow: true, KeyHints: "glyph"},
 		Window: WindowConfig{Position: "bottom", Margin: 0, Opacity: 0.95, PanelAvoid: true},
 		Keys:   KeysConfig{UnitSize: 0, Padding: 4, Scale: 50, RepeatDelayMs: 400, RepeatRateMs: 80, FollowCapsLock: true},
 		Gamepad: GamepadConfig{
@@ -276,6 +277,8 @@ func parseINIKeys(r io.Reader, cfg *Config) ([]iniNote, error) {
 				setWord(&cfg.Theme.KeyStyle)
 			case "key_shadow":
 				setBool(&cfg.Theme.KeyShadow)
+			case "key_hints":
+				setWord(&cfg.Theme.KeyHints)
 			default:
 				skip()
 			}
@@ -392,6 +395,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString(line(kv("name", cfg.Theme.Name), "see --help for the list (saved when changed on the keyboard)"))
 	b.WriteString(line(kv("key_style", cfg.Theme.KeyStyle), "square or rounded"))
 	b.WriteString(line(kv("key_shadow", strconv.FormatBool(cfg.Theme.KeyShadow)), "drop shadow under keys"))
+	b.WriteString(line(kv("key_hints", cfg.Theme.KeyHints), "button hint on Backspace, Space, Enter, Shift and Caps: glyph or off"))
 	b.WriteString("\n")
 
 	b.WriteString("[window]\n")
@@ -1116,6 +1120,13 @@ var configRules = []configRule{
 			return fmt.Sprintf("key_style %q is not valid (use square or rounded)", c.Theme.KeyStyle)
 		},
 		fix: func(c *Config, def Config) string { c.Theme.KeyStyle = def.Theme.KeyStyle; return c.Theme.KeyStyle },
+	},
+	{
+		bad: func(c Config) bool { return c.Theme.KeyHints != "glyph" && c.Theme.KeyHints != "off" },
+		msg: func(c Config) string {
+			return fmt.Sprintf("key_hints %q is not valid (use glyph or off)", c.Theme.KeyHints)
+		},
+		fix: func(c *Config, def Config) string { c.Theme.KeyHints = def.Theme.KeyHints; return c.Theme.KeyHints },
 	},
 	{
 		bad: func(c Config) bool { return c.Window.Position != "bottom" && c.Window.Position != "top" },

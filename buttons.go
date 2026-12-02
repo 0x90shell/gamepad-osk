@@ -221,6 +221,16 @@ func BuildKeyGlyphs(cfg GamepadConfig) map[int]HintItem {
 	return glyphs
 }
 
+// BuildKeyHints is what the keys show for their buttons: the glyphs, or with
+// key_hints = off only the Theme key's gear.
+func BuildKeyHints(cfg GamepadConfig, hints string) map[int]HintItem {
+	glyphs := BuildKeyGlyphs(cfg)
+	if hints == "off" {
+		return map[int]HintItem{0: glyphs[0]}
+	}
+	return glyphs
+}
+
 // HintItem is one control in a status bar hint, such as "↧ cancel".
 type HintItem struct {
 	Glyph string // Promptfont characters
