@@ -426,3 +426,5 @@ Uses wlr-layer-shell for native overlay support - no compositor rules needed. Th
 ## License
 
 MIT
+
+PromptFont by Shinmera (Yukari Hafner), available at https://shinmera.com/promptfont
