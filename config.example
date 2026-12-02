@@ -4,6 +4,7 @@
 name = matrix                # see --help for the list (saved when changed on the keyboard)
 key_style = square           # square or rounded
 key_shadow = true            # drop shadow under keys
+key_hints = glyph            # button hint on Backspace, Space, Enter, Shift and Caps: glyph or off
 
 [window]
 position = bottom            # bottom or top (saved when changed on the keyboard)

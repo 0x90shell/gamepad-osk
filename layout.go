@@ -217,7 +217,7 @@ var LayoutQWERTY = [][]KeyDef{
 	},
 }
 
-// KeyGlyphs is built at runtime from config via BuildKeyGlyphs()
+// KeyGlyphs is built at runtime from config via BuildKeyHints()
 var KeyGlyphs map[int]HintItem
 
 // PopupHint is built at runtime from config via BuildPopupHint()

@@ -312,6 +312,7 @@ Built-in themes (`--help` lists them). Cycle live with the Theme key on the keyb
 [theme]
 key_style = square   # or rounded
 key_shadow = true    # false for flat keys
+key_hints = glyph    # off hides the button hints on Backspace, Space, Enter, Shift and Caps
 ```
 
 Themes where a dark shadow would not show use a colored glow instead.

@@ -1793,6 +1793,8 @@ func TestConfigRules(t *testing.T) {
 			func(c Config) string { return c.Theme.Name }, def.Theme.Name},
 		{"key_style", func(c *Config) { c.Theme.KeyStyle = "round" }, func(c *Config) { c.Theme.KeyStyle = "rounded" },
 			func(c Config) string { return c.Theme.KeyStyle }, def.Theme.KeyStyle},
+		{"key_hints", func(c *Config) { c.Theme.KeyHints = "glyphs" }, func(c *Config) { c.Theme.KeyHints = "off" },
+			func(c Config) string { return c.Theme.KeyHints }, def.Theme.KeyHints},
 		{"position", func(c *Config) { c.Window.Position = "middle" }, func(c *Config) { c.Window.Position = "top" },
 			func(c Config) string { return c.Window.Position }, def.Window.Position},
 		{"margin", func(c *Config) { c.Window.Margin = -5 }, func(c *Config) { c.Window.Margin = 30 },
@@ -2147,7 +2149,7 @@ func TestExampleIsWrittenDefault(t *testing.T) {
 
 // Values from a fixed list are read in any case: Auto, TRUE, Right.
 func TestFixedValuesAnyCase(t *testing.T) {
-	ini := "[theme]\nname = Matrix\nkey_style = Rounded\n[window]\nposition = TOP\n" +
+	ini := "[theme]\nname = Matrix\nkey_style = Rounded\nkey_hints = Off\n[window]\nposition = TOP\n" +
 		"[gamepad]\nswap_xy = True\nswap_ab = FALSE\ncontroller = Xbox\nmouse_stick = Left\ndevice = /dev/input/Event3\n" +
 		"[gamepad.buttons]\npress = B\nclose = A\nbackspace = X\nspace = Y\nshift = LT\nenter = RT\n" +
 		"left_click = RB\nright_click = LB\nposition_toggle = Select\n"
@@ -2156,10 +2158,10 @@ func TestFixedValuesAnyCase(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := cfg.Gamepad.Buttons
-	got := []string{cfg.Theme.Name, cfg.Theme.KeyStyle, cfg.Window.Position, cfg.Gamepad.SwapXY, cfg.Gamepad.SwapAB,
+	got := []string{cfg.Theme.Name, cfg.Theme.KeyStyle, cfg.Theme.KeyHints, cfg.Window.Position, cfg.Gamepad.SwapXY, cfg.Gamepad.SwapAB,
 		cfg.Gamepad.Controller, cfg.Gamepad.MouseStick, b.Press, b.Close, b.Backspace, b.Space, b.Shift, b.Enter,
 		b.LeftClick, b.RightClick, b.PositionToggle}
-	want := []string{"matrix", "rounded", "top", "true", "false", "xbox", "left", "b", "a", "x", "y", "lt", "rt", "rb", "lb", "select"}
+	want := []string{"matrix", "rounded", "off", "top", "true", "false", "xbox", "left", "b", "a", "x", "y", "lt", "rt", "rb", "lb", "select"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("parsed %q, want %q", got, want)
 	}
