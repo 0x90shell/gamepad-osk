@@ -28,7 +28,8 @@ type Renderer struct {
 	font           *Font
 	fontSmall      *Font
 	fontGlyph      *Font
-	hasPromptfont  bool // fontGlyph is Promptfont, not the label font fallback
+	fontBadge      *Font // bold, small: button badges on keys
+	hasPromptfont  bool  // fontGlyph is Promptfont, not the label font fallback
 	flashText      string
 	flashGlyphText string // rendered with Promptfont, placed before flashText
 	flashEnd       time.Time
@@ -176,6 +177,12 @@ func NewRenderer(r *SDLRenderer, theme Theme, unitSize, padding int32) (*Rendere
 		fontGlyph, _ = TTF3OpenFont(fontPath, float32(max32(10, fontSize-6)))
 	}
 
+	fontBadge, err := TTF3OpenFont(fontPath, float32(max32(9, (fontSize-4)*4/5)))
+	if err != nil {
+		return nil, err
+	}
+	TTF3SetBold(fontBadge)
+
 	rend := &Renderer{
 		renderer:      r,
 		theme:         theme,
@@ -185,6 +192,7 @@ func NewRenderer(r *SDLRenderer, theme Theme, unitSize, padding int32) (*Rendere
 		font:          font,
 		fontSmall:     fontSmall,
 		fontGlyph:     fontGlyph,
+		fontBadge:     fontBadge,
 		hasPromptfont: hasPromptfont,
 		texCache:      make(map[texCacheKey]texCacheEntry),
 		shapeTex:      make(map[shapeSpec]*Texture),
@@ -429,6 +437,11 @@ func (r *Renderer) drawKey(key KeyDef, x, y int32, isCursor bool, kb *KeyboardSt
 		}
 	}
 
+	// Button badge (top-left), for key_hints = badge
+	if b, ok := kb.Badges[key.Code]; ok {
+		r.drawKeyBadge(b, x, y, bg)
+	}
+
 	// Controller glyph (bottom-right)
 	if g, ok := KeyGlyphs[key.Code]; ok && r.fontGlyph != nil {
 		// Without Promptfont, fontGlyph is the label font: show the button name
@@ -439,6 +452,50 @@ func (r *Renderer) drawKey(key KeyDef, x, y int32, isCursor bool, kb *KeyboardSt
 		r.renderText(r.fontGlyph, glyph, t.GlyphColor,
 			FRect{X: float32(x), Y: float32(y), W: float32(w - 3), H: float32(h - 2)}, AlignBottomRight)
 	}
+}
+
+// drawKeyBadge draws a button's chip into the top-left corner of a key whose
+// fill is keyBg (cursor, blink and armed modifier included).
+func (r *Renderer) drawKeyBadge(b KeyBadge, x, y int32, keyBg Color) {
+	label := r.drawable(r.fontBadge, b.Label)
+	tw, th := TTF3GetStringSize(r.fontBadge, label)
+	h := th + 2
+	cw := max32(h, tw+h/2+2)
+	inset := max32(3, r.unit/14)
+	rect := FRect{X: float32(x + inset), Y: float32(y + inset), W: float32(cw), H: float32(h)}
+	chip, text, outline := badgeColors(b, keyBg, r.theme)
+	if outline.A > 0 {
+		ring := FRect{X: rect.X - 1, Y: rect.Y - 1, W: rect.W + 2, H: rect.H + 2}
+		r.fillShape(ring, ring.H/2, outline)
+	}
+	r.fillShape(rect, float32(h)/2, chip)
+	r.renderText(r.fontBadge, label, text, rect, AlignCenter)
+}
+
+// badgeMinContrast is how far a chip must stand out from its key; below it
+// a brand chip gets an outline.
+const badgeMinContrast = 1.3
+
+// badgeColors picks a badge's chip, text and outline (zero: none) on a key
+// filled with keyBg. A brand chip keeps its colour; a neutral one takes the
+// theme's key or modifier fill, whichever stands out more, or the key text
+// colour when neither does.
+func badgeColors(b KeyBadge, keyBg Color, t Theme) (chip, text, outline Color) {
+	if b.Color.A > 0 {
+		chip = b.Color
+		if contrastRatio(chip, keyBg) < badgeMinContrast {
+			outline = readableText(w, keyBg)
+		}
+		return chip, readableText(w, chip), outline
+	}
+	chip = t.KeyBg
+	if contrastRatio(t.ModifierBg, keyBg) > contrastRatio(chip, keyBg) {
+		chip = t.ModifierBg
+	}
+	if contrastRatio(chip, keyBg) < badgeMinContrast {
+		chip = readableText(t.KeyText, keyBg)
+	}
+	return chip, readableText(t.KeyText, chip), Color{}
 }
 
 // popupDim is the alpha of the Bg layer drawn over the keyboard while the
@@ -653,6 +710,9 @@ func (r *Renderer) Destroy() {
 	if r.fontGlyph != nil {
 		TTF3CloseFont(r.fontGlyph)
 	}
+	if r.fontBadge != nil {
+		TTF3CloseFont(r.fontBadge)
+	}
 }
 
 func CalcUnitSize(layout [][]KeyDef, screenWidth int32, cfg Config) int32 {
@@ -723,6 +783,11 @@ func isModActive(key KeyDef, kb *KeyboardState) bool {
 // Promptfont, fontGlyph is the label font, and fonts such as Liberation Sans
 // or Noto Sans have none of these. "" means draw nothing.
 var asciiFallback = map[string]string{
+	"\u2715":       "X", // PlayStation badges: cross, circle, square, triangle
+	"\u25cb":       "O",
+	"\u25a1":       "[]",
+	"\u25b3":       "/\\",
+	"\u2212":       "-",   // minus: select on Nintendo and 8BitDo pads
 	"\u25c0\u25b6": "< >", // popup hint: d-pad left and right
 	"\u27F9":       "M+",  // mouse speed up (Shift+Up)
 	"\u27FE":       "M-",  // mouse speed down (Shift+Down)

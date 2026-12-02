@@ -34,6 +34,11 @@ func TTF3CloseFont(f *Font) {
 	}
 }
 
+// TTF3SetBold draws the font's text in bold.
+func TTF3SetBold(f *Font) {
+	C.TTF_SetFontStyle((*C.TTF_Font)(f.ptr), C.TTF_STYLE_BOLD)
+}
+
 // TTF3RenderTextBlended renders text to a new surface with blended (anti-aliased) quality.
 func TTF3RenderTextBlended(f *Font, text string, color Color) (*Surface, error) {
 	ct := C.CString(text)

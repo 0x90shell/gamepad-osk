@@ -1795,6 +1795,8 @@ func TestConfigRules(t *testing.T) {
 			func(c Config) string { return c.Theme.KeyStyle }, def.Theme.KeyStyle},
 		{"key_hints", func(c *Config) { c.Theme.KeyHints = "glyphs" }, func(c *Config) { c.Theme.KeyHints = "off" },
 			func(c Config) string { return c.Theme.KeyHints }, def.Theme.KeyHints},
+		{"key_hints", func(c *Config) { c.Theme.KeyHints = "badges" }, func(c *Config) { c.Theme.KeyHints = "badge" },
+			func(c Config) string { return c.Theme.KeyHints }, def.Theme.KeyHints},
 		{"position", func(c *Config) { c.Window.Position = "middle" }, func(c *Config) { c.Window.Position = "top" },
 			func(c Config) string { return c.Window.Position }, def.Window.Position},
 		{"margin", func(c *Config) { c.Window.Margin = -5 }, func(c *Config) { c.Window.Margin = 30 },

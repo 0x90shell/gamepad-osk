@@ -30,6 +30,11 @@ type KeyboardState struct {
 	AltTabHeld    bool
 	AltTabLastTab time.Time // last Tab press, for auto-release timeout
 
+	// Badges: the button chips on keys (key_hints = badge), from the pad's
+	// profile. Replaced whole on a reconnect, never changed in place, so a
+	// published copy can read it.
+	Badges map[int]KeyBadge
+
 	// Visual flash for shortcut keys
 	FlashCode  int
 	FlashUntil time.Time
