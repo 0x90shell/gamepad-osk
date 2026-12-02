@@ -36,7 +36,7 @@ type ThemeConfig struct {
 	Name      string
 	KeyStyle  string // "square" or "rounded"
 	KeyShadow bool
-	KeyHints  string // "glyph", "badge" or "off": button hints on the keys
+	KeyHints  string // "pad", "pad_color", "generic", "text" or "off": button hints on the keys
 }
 
 type WindowConfig struct {
@@ -93,7 +93,7 @@ type MouseConfig struct {
 
 func DefaultConfig() Config {
 	return Config{
-		Theme:  ThemeConfig{Name: "matrix", KeyStyle: "square", KeyShadow: true, KeyHints: "glyph"},
+		Theme:  ThemeConfig{Name: "matrix", KeyStyle: "square", KeyShadow: true, KeyHints: "pad"},
 		Window: WindowConfig{Position: "bottom", Margin: 0, Opacity: 0.95, PanelAvoid: true},
 		Keys:   KeysConfig{UnitSize: 0, Padding: 4, Scale: 50, RepeatDelayMs: 400, RepeatRateMs: 80, FollowCapsLock: true},
 		Gamepad: GamepadConfig{
@@ -395,7 +395,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString(line(kv("name", cfg.Theme.Name), "see --help for the list (saved when changed on the keyboard)"))
 	b.WriteString(line(kv("key_style", cfg.Theme.KeyStyle), "square or rounded"))
 	b.WriteString(line(kv("key_shadow", strconv.FormatBool(cfg.Theme.KeyShadow)), "drop shadow under keys"))
-	b.WriteString(line(kv("key_hints", cfg.Theme.KeyHints), "button hint on Backspace, Space, Enter, Shift and Caps: glyph, badge (the pad's names) or off"))
+	b.WriteString(line(kv("key_hints", cfg.Theme.KeyHints), "button hint on Backspace, Space, Enter, Shift and Caps: pad (its own icons), pad_color, generic, text (its names) or off"))
 	b.WriteString("\n")
 
 	b.WriteString("[window]\n")
@@ -1122,9 +1122,12 @@ var configRules = []configRule{
 		fix: func(c *Config, def Config) string { c.Theme.KeyStyle = def.Theme.KeyStyle; return c.Theme.KeyStyle },
 	},
 	{
-		bad: func(c Config) bool { h := c.Theme.KeyHints; return h != "glyph" && h != "badge" && h != "off" },
+		bad: func(c Config) bool {
+			h := c.Theme.KeyHints
+			return h != "pad" && h != "pad_color" && h != "generic" && h != "text" && h != "off"
+		},
 		msg: func(c Config) string {
-			return fmt.Sprintf("key_hints %q is not valid (use glyph, badge or off)", c.Theme.KeyHints)
+			return fmt.Sprintf("key_hints %q is not valid (use pad, pad_color, generic, text or off)", c.Theme.KeyHints)
 		},
 		fix: func(c *Config, def Config) string { c.Theme.KeyHints = def.Theme.KeyHints; return c.Theme.KeyHints },
 	},

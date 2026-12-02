@@ -312,10 +312,18 @@ Built-in themes (`--help` lists them). Cycle live with the Theme key on the keyb
 [theme]
 key_style = square   # or rounded
 key_shadow = true    # false for flat keys
-key_hints = glyph    # badge or off: the button hints on Backspace, Space, Enter, Shift and Caps
+key_hints = pad      # the button hints on Backspace, Space, Enter, Shift and Caps
 ```
 
-With `key_hints = badge` those keys show the button the pad prints, in its colour on Xbox and PlayStation pads. A pad that is not recognised shows generic names; `controller` in `[gamepad]` sets the names by hand.
+`key_hints` picks what those keys show for their buttons:
+
+- `pad`: the pad's own icons (✕ and □ on PlayStation, LB and RT on Xbox), in the theme's colours.
+- `pad_color`: the same icons in the pad's colours, where it has them.
+- `generic`: plain icons that show only the button's place, the same on every pad.
+- `text`: the names the pad prints, written on the key.
+- `off`: nothing.
+
+A pad that is not recognised gets the generic icons; `controller` in `[gamepad]` sets the pad by hand. Without Promptfont, `pad` and `pad_color` write the names instead.
 
 Themes where a dark shadow would not show use a colored glow instead.
 

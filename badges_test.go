@@ -5,32 +5,79 @@ import (
 	"testing"
 )
 
-// key_hints = badge: each key with a button of its own shows the name the
-// pad prints for that place, in the brand colour where the profile has one.
-func TestKeyBadgesPerProfile(t *testing.T) {
-	g := DefaultConfig().Gamepad // backspace = x, space = y, enter = rt, shift = lt, caps on l3
-	want := map[string]map[int]KeyBadge{
-		ProfileXbox: {
-			KEY_BACKSPACE: {"X", c(0, 110, 220)}, KEY_SPACE: {"Y", c(232, 170, 0)}, KEY_ENTER: {"RT", Color{}},
-			KEY_LEFTSHIFT: {"LT", Color{}}, KEY_RIGHTSHIFT: {"LT", Color{}}, KEY_CAPSLOCK: {"LS", Color{}},
-		},
-		ProfilePlayStation: {
-			KEY_BACKSPACE: {"□", c(210, 90, 190)}, KEY_SPACE: {"△", c(30, 170, 140)}, KEY_ENTER: {"R2", Color{}},
-			KEY_LEFTSHIFT: {"L2", Color{}}, KEY_RIGHTSHIFT: {"L2", Color{}}, KEY_CAPSLOCK: {"L3", Color{}},
-		},
-		// Nintendo prints Y on the left and X on top
-		ProfileNintendo: {
-			KEY_BACKSPACE: {"Y", Color{}}, KEY_SPACE: {"X", Color{}}, KEY_ENTER: {"ZR", Color{}},
-			KEY_LEFTSHIFT: {"ZL", Color{}}, KEY_RIGHTSHIFT: {"ZL", Color{}}, KEY_CAPSLOCK: {"LS", Color{}},
-		},
-		ProfileGeneric: {
-			KEY_BACKSPACE: {"X", Color{}}, KEY_SPACE: {"Y", Color{}}, KEY_ENTER: {"RT", Color{}},
-			KEY_LEFTSHIFT: {"LT", Color{}}, KEY_RIGHTSHIFT: {"LT", Color{}}, KEY_CAPSLOCK: {"L3", Color{}},
-		},
+// key_hints = text: each key with a button of its own shows the name the
+// pad prints for that place, in the theme's colours.
+func TestKeyTextPerProfile(t *testing.T) {
+	g := DefaultConfig().Gamepad  // backspace = x, space = y, enter = rt, shift = lt, caps on l3
+	want := map[string][6]string{ // Backspace, Space, Enter, left and right Shift, Caps
+		ProfileXbox:        {"X", "Y", "RT", "LT", "LT", "LS"},
+		ProfilePlayStation: {"□", "△", "R2", "L2", "L2", "L3"},
+		ProfileNintendo:    {"Y", "X", "ZR", "ZL", "ZL", "LS"}, // Y on the left, X on top
+		ProfileGeneric:     {"X", "Y", "RT", "LT", "LT", "L3"},
 	}
 	for id, w := range want {
-		if got := BuildKeyBadges(g, "badge", ControllerProfiles[id]); !reflect.DeepEqual(got, w) {
-			t.Errorf("%s: %v, want %v", id, got, w)
+		got := BuildKeyBadges(g, "text", ControllerProfiles[id])
+		for i, code := range []int{KEY_BACKSPACE, KEY_SPACE, KEY_ENTER, KEY_LEFTSHIFT, KEY_RIGHTSHIFT, KEY_CAPSLOCK} {
+			if got[code] != (KeyBadge{Label: w[i]}) {
+				t.Errorf("%s key %d: %+v, want the name %q in theme colours", id, code, got[code], w[i])
+			}
+		}
+	}
+}
+
+// key_hints = pad_color: the pad's own icons, in brand colours where it has
+// them; a pad without a known ID gets the generic glyphs. pad is the same in
+// the theme's glyph colour.
+func TestKeyPadIcons(t *testing.T) {
+	g := DefaultConfig().Gamepad
+	gen := BuildKeyGlyphs(g)
+	type ic struct {
+		icon  string
+		color Color
+	}
+	want := map[string][6]ic{ // Backspace, Space, Enter, left and right Shift, Caps
+		ProfileXbox: {{"\u21d0", c(0, 110, 220)}, {"\u21d1", c(232, 170, 0)}, {"\u21dd", Color{}},
+			{"\u21dc", Color{}}, {"\u21dc", Color{}}, {"\u21ba", Color{}}},
+		ProfilePlayStation: {{"\u21e0", c(210, 90, 190)}, {"\u21e1", c(30, 170, 140)}, {"\u21b3", Color{}},
+			{"\u21b2", Color{}}, {"\u21b2", Color{}}, {"\u21ef", Color{}}},
+		ProfileNintendo: {{"\u21d1", Color{}}, {"\u21d0", Color{}}, {"\u219b", Color{}},
+			{"\u219a", Color{}}, {"\u219a", Color{}}, {"\u21ba", Color{}}},
+		ProfileGeneric: {{gen[KEY_BACKSPACE].Glyph, Color{}}, {gen[KEY_SPACE].Glyph, Color{}}, {gen[KEY_ENTER].Glyph, Color{}},
+			{gen[KEY_LEFTSHIFT].Glyph, Color{}}, {gen[KEY_RIGHTSHIFT].Glyph, Color{}}, {gen[KEY_CAPSLOCK].Glyph, Color{}}},
+	}
+	for id, w := range want {
+		got := BuildKeyBadges(g, "pad_color", ControllerProfiles[id])
+		plain := BuildKeyBadges(g, "pad", ControllerProfiles[id])
+		for i, code := range []int{KEY_BACKSPACE, KEY_SPACE, KEY_ENTER, KEY_LEFTSHIFT, KEY_RIGHTSHIFT, KEY_CAPSLOCK} {
+			if got[code].Icon != w[i].icon || got[code].Color != w[i].color {
+				t.Errorf("%s key %d: icon %q colour %v, want %q %v", id, code, got[code].Icon, got[code].Color, w[i].icon, w[i].color)
+			}
+			if plain[code] != (KeyBadge{Label: got[code].Label, Icon: got[code].Icon}) {
+				t.Errorf("%s key %d: pad %+v, want pad_color's icon with no colour", id, code, plain[code])
+			}
+			if got[code].Label == "" {
+				t.Errorf("%s key %d: no name for the chip drawn without Promptfont", id, code)
+			}
+		}
+	}
+	// every name a known pad prints has an icon
+	for _, id := range []string{ProfileXbox, ProfilePlayStation, ProfileNintendo, Profile8BitDo} {
+		for button, label := range ControllerProfiles[id].Labels {
+			if _, ok := padIcons[label]; !ok {
+				t.Errorf("%s: no icon for %s (%q)", id, button, label)
+			}
+		}
+	}
+	// a key on the d-pad or the guide button still gets an icon, not a chip
+	d := DefaultConfig().Gamepad
+	d.Buttons.Backspace, d.Buttons.Space = "dpad_left", "guide"
+	for _, id := range []string{ProfileXbox, ProfilePlayStation, ProfileNintendo, ProfileGeneric} {
+		got := BuildKeyBadges(d, "pad", ControllerProfiles[id])
+		if got[KEY_BACKSPACE].Icon != "\u219e" {
+			t.Errorf("%s: Backspace on dpad_left shows %q, want the d-pad icon", id, got[KEY_BACKSPACE].Icon)
+		}
+		if id != ProfileGeneric && got[KEY_SPACE].Icon == "" {
+			t.Errorf("%s: Space on guide has no icon", id)
 		}
 	}
 }
@@ -43,34 +90,40 @@ func TestKeyBadgesFollowRemapNotSwap(t *testing.T) {
 	xbox := ControllerProfiles[ProfileXbox]
 	want := map[int]string{KEY_BACKSPACE: "LB", KEY_SPACE: "RB", KEY_ENTER: "View",
 		KEY_LEFTSHIFT: "Y", KEY_RIGHTSHIFT: "Y", KEY_CAPSLOCK: "RS"}
-	base := BuildKeyBadges(cfg.Gamepad, "badge", xbox)
-	for code, label := range want {
-		if base[code].Label != label {
-			t.Errorf("key %d: %q, want %q", code, base[code].Label, label)
+	for _, h := range []string{"pad", "pad_color", "text"} {
+		base := BuildKeyBadges(cfg.Gamepad, h, xbox)
+		for code, label := range want {
+			if base[code].Label != label {
+				t.Errorf("%s key %d: %q, want %q", h, code, base[code].Label, label)
+			}
 		}
-	}
-	// the driver fixes trade codes; a badge names a place and stays
-	cfg.Gamepad.SwapXY, cfg.Gamepad.SwapAB = "true", "true"
-	if got := BuildKeyBadges(cfg.Gamepad, "badge", xbox); !reflect.DeepEqual(got, base) {
-		t.Errorf("swap_xy and swap_ab moved the badges: %v, want %v", got, base)
+		// the driver fixes trade codes; a badge names a place and stays
+		swapped := cfg
+		swapped.Gamepad.SwapXY, swapped.Gamepad.SwapAB = "true", "true"
+		if got := BuildKeyBadges(swapped.Gamepad, h, xbox); !reflect.DeepEqual(got, base) {
+			t.Errorf("%s: swap_xy and swap_ab moved the badges: %v, want %v", h, got, base)
+		}
 	}
 }
 
-// A key shows a glyph or a badge, never both: badge leaves the glyphs only the gear.
+// A key shows a generic glyph or a badge, never both: pad and text leave the
+// glyphs only the gear, and generic and off have no badges.
 func TestKeyHintsBadgeOrGlyph(t *testing.T) {
 	g := DefaultConfig().Gamepad
 	xbox := ControllerProfiles[ProfileXbox]
-	for _, h := range []string{"glyph", "off"} {
+	for _, h := range []string{"generic", "off"} {
 		if b := BuildKeyBadges(g, h, xbox); b != nil {
 			t.Errorf("%s: badges %v, want none", h, b)
 		}
 	}
-	glyphs := BuildKeyHints(g, "badge")
-	if len(glyphs) != 1 || glyphs[0].Glyph != "⚙" {
-		t.Errorf("badge: glyphs %+v, want only the gear", glyphs)
-	}
-	if len(BuildKeyBadges(g, "badge", xbox)) != 6 {
-		t.Error("badge: want six badges")
+	for _, h := range []string{"pad", "pad_color", "text"} {
+		glyphs := BuildKeyHints(g, h)
+		if len(glyphs) != 1 || glyphs[0].Glyph != "⚙" {
+			t.Errorf("%s: glyphs %+v, want only the gear", h, glyphs)
+		}
+		if len(BuildKeyBadges(g, h, xbox)) != 6 {
+			t.Errorf("%s: want six badges", h)
+		}
 	}
 }
 
@@ -78,8 +131,8 @@ func TestKeyHintsBadgeOrGlyph(t *testing.T) {
 func TestReconnectRenamesBadges(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
-	app.config.Theme.KeyHints = "badge"
-	app.kb.Badges = BuildKeyBadges(app.config.Gamepad, "badge", ControllerProfiles[ProfileXbox])
+	app.config.Theme.KeyHints = "pad_color"
+	app.kb.Badges = BuildKeyBadges(app.config.Gamepad, "pad_color", ControllerProfiles[ProfileXbox])
 	l.pad.fd, l.pad.reconnectOK, l.pad.profile = -1, true, ProfilePlayStation
 	app.ui = queuedUI{app} // as when running: a flash alone publishes no frame
 	l.advance(2000)
@@ -87,8 +140,28 @@ func TestReconnectRenamesBadges(t *testing.T) {
 	if !app.frameDirty {
 		t.Error("no new frame after the reconnect: main keeps drawing the old names")
 	}
-	if got := app.kb.Badges[KEY_BACKSPACE].Label; got != "□" {
+	if got := app.kb.Badges[KEY_BACKSPACE].Icon; got != "\u21e0" {
 		t.Errorf("after a reconnect to a PlayStation pad, Backspace shows %q, want the square", got)
+	}
+}
+
+// A pad icon keeps its brand colour where it stands out from the key, and
+// otherwise takes the theme's glyph colour like a generic glyph.
+func TestIconColor(t *testing.T) {
+	for name, th := range Themes {
+		for _, keyBg := range []Color{th.KeyBg, th.ModifierBg, th.ModifierActiveBg, th.HighlightBg, flashColor(th)} {
+			if got := iconColor(KeyBadge{Icon: "x"}, keyBg, th); got != th.GlyphColor {
+				t.Errorf("%s: icon without a brand colour is %v, want the glyph colour", name, got)
+			}
+			for _, p := range ControllerProfiles {
+				for _, col := range p.Colors {
+					got := iconColor(KeyBadge{Icon: "x", Color: col}, keyBg, th)
+					if stands := contrastRatio(col, keyBg) >= iconMinContrast; stands && got != col || !stands && got != th.GlyphColor {
+						t.Errorf("%s: brand %v on key %v drawn %v", name, col, keyBg, got)
+					}
+				}
+			}
+		}
 	}
 }
 

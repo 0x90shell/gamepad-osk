@@ -437,9 +437,15 @@ func (r *Renderer) drawKey(key KeyDef, x, y int32, isCursor bool, kb *KeyboardSt
 		}
 	}
 
-	// Button badge (top-left), for key_hints = badge
+	// key_hints = pad: the pad's icon where the glyph goes; text, or pad
+	// without Promptfont: a chip with the name (top-left)
 	if b, ok := kb.Badges[key.Code]; ok {
-		r.drawKeyBadge(b, x, y, w, bg)
+		if b.Icon != "" && r.hasPromptfont {
+			r.renderText(r.fontGlyph, b.Icon, iconColor(b, bg, t),
+				FRect{X: float32(x), Y: float32(y), W: float32(w - 3), H: float32(h - 2)}, AlignBottomRight)
+		} else {
+			r.drawKeyBadge(b, x, y, w, bg)
+		}
 	}
 
 	// Controller glyph (bottom-right)
@@ -482,6 +488,18 @@ func (r *Renderer) drawKeyBadge(b KeyBadge, x, y, w int32, keyBg Color) {
 func fitBadge(tw, h, maxW int32) (int32, bool) {
 	cw := max32(h, tw+h/2+2)
 	return cw, cw <= maxW
+}
+
+// iconMinContrast is how far a pad icon in its brand colour must stand out
+// from its key; below it the icon takes the theme's glyph colour.
+const iconMinContrast = 2.0
+
+// iconColor picks a pad icon's colour on a key filled with keyBg.
+func iconColor(b KeyBadge, keyBg Color, t Theme) Color {
+	if b.Color.A > 0 && contrastRatio(b.Color, keyBg) >= iconMinContrast {
+		return b.Color
+	}
+	return t.GlyphColor
 }
 
 // badgeMinContrast is how far a chip must stand out from its key; below it
