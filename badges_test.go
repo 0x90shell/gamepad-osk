@@ -129,3 +129,20 @@ func TestBadgeColorsReadable(t *testing.T) {
 		}
 	}
 }
+
+// A chip never runs past its key, and a name is shown whole or not at all.
+func TestFitBadge(t *testing.T) {
+	for _, c := range []struct {
+		tw, h, maxW, want int32
+		ok                bool
+	}{
+		{20, 16, 100, 30, true}, // text + h/2+2 padding
+		{10, 30, 100, 30, true}, // a short name gets a round chip, as wide as high
+		{50, 16, 60, 60, true},  // fits exactly
+		{50, 16, 59, 60, false}, // one pixel short: no chip, not a cut name
+	} {
+		if w, ok := fitBadge(c.tw, c.h, c.maxW); w != c.want || ok != c.ok {
+			t.Errorf("fitBadge(%d, %d, %d) = %d, %v; want %d, %v", c.tw, c.h, c.maxW, w, ok, c.want, c.ok)
+		}
+	}
+}
