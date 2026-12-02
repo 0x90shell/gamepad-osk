@@ -227,12 +227,12 @@ func keyButtons(cfg GamepadConfig) []keyButton {
 	}
 }
 
-// BuildKeyHints is what the keys show for their buttons: the glyphs, or with
-// key_hints = off or badge only the Theme key's gear (a key shows a glyph
-// or a badge, never both).
+// BuildKeyHints is what the keys show for their buttons with key_hints =
+// generic: the glyphs. Any other value leaves only the Theme key's gear
+// (pad and text draw from KeyboardState.Badges instead).
 func BuildKeyHints(cfg GamepadConfig, hints string) map[int]HintItem {
 	glyphs := BuildKeyGlyphs(cfg)
-	if hints == "off" || hints == "badge" {
+	if hints != "generic" {
 		return map[int]HintItem{0: glyphs[0]}
 	}
 	return glyphs

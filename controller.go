@@ -96,25 +96,54 @@ func (p ControllerProfile) Label(button string) string {
 	return strings.ToUpper(button)
 }
 
-// KeyBadge is a button's chip on a key (key_hints = badge): the name the
-// pad prints, and its colour on Xbox and PlayStation pads.
+// KeyBadge is what a key shows for its button with key_hints = pad or text:
+// the pad's own icon, or a chip with the name the pad prints.
 type KeyBadge struct {
 	Label string
-	Color Color // zero: a neutral chip
+	Icon  string // Promptfont icon (pad); empty: a chip with Label
+	Color Color  // the button's colour on Xbox and PlayStation pads (pad_color)
 }
 
-// BuildKeyBadges maps the keys that have a button of their own to that
-// button's badge in profile p, for key_hints = badge (nil otherwise). Config
-// names are places, so swap_xy and swap_ab do not move a badge.
+// padIcons are Promptfont's first-party icons, by the name a pad prints.
+var padIcons = map[string]string{
+	"A": "\u21d3", "B": "\u21d2", "X": "\u21d0", "Y": "\u21d1",
+	"✕": "\u21e3", "○": "\u21e2", "□": "\u21e0", "△": "\u21e1",
+	"LB": "\u2198", "RB": "\u2199", "LT": "\u21dc", "RT": "\u21dd",
+	"L1": "\u21b0", "R1": "\u21b1", "L2": "\u21b2", "R2": "\u21b3",
+	"L": "\u219c", "R": "\u219d", "ZL": "\u219a", "ZR": "\u219b",
+	"LS": "\u21ba", "RS": "\u21bb", "L3": "\u21ef", "R3": "\u21f0",
+	"View": "\u21fa", "Menu": "\u21fb", "Create": "\u21e6", "Options": "\u21e8",
+	"−": "\u21fd", "+": "\u21fe",
+	"↑": "\u219f", "↓": "\u21a1", "←": "\u219e", "→": "\u21a0",
+	"Xbox": "\ue001", "PS": "\ue000", "Home": "\u21f9",
+}
+
+// BuildKeyBadges maps the keys that have a button of their own to what they
+// show for it in profile p: with key_hints = pad the pad's own icon (the
+// generic one for a pad without a known ID), pad_color the same in the
+// pad's colours, text the name it prints; nil otherwise. Config names are
+// places, so swap_xy and swap_ab do not move a badge.
 func BuildKeyBadges(cfg GamepadConfig, hints string, p ControllerProfile) map[int]KeyBadge {
-	if hints != "badge" {
+	if hints != "pad" && hints != "pad_color" && hints != "text" {
 		return nil
 	}
+	table := padTable(cfg)
 	badges := make(map[int]KeyBadge)
 	for _, k := range keyButtons(cfg) {
-		if k.button != "" {
-			badges[k.code] = KeyBadge{Label: p.Label(k.button), Color: p.Colors[k.button]}
+		if k.button == "" {
+			continue
 		}
+		b := KeyBadge{Label: p.Label(k.button)}
+		if hints != "text" {
+			b.Icon = padIcons[b.Label]
+			if g := table[k.button].Glyph; g != "" && (b.Icon == "" || p.ID == ProfileGeneric) {
+				b.Icon = g
+			}
+		}
+		if hints == "pad_color" {
+			b.Color = p.Colors[k.button]
+		}
+		badges[k.code] = b
 	}
 	return badges
 }

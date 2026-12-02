@@ -6,17 +6,17 @@ import (
 	"testing"
 )
 
-// key_hints = glyph is the glyphs as before; off leaves only the Theme key's
-// gear, which names no button.
+// key_hints = generic is the glyphs as before; off leaves only the Theme
+// key's gear, which names no button.
 func TestKeyHintsOffLeavesOnlyTheGear(t *testing.T) {
 	g := DefaultConfig().Gamepad
-	glyph := BuildKeyHints(g, "glyph")
+	glyph := BuildKeyHints(g, "generic")
 	if want := BuildKeyGlyphs(g); !reflect.DeepEqual(glyph, want) {
-		t.Errorf("glyph: %+v, want the glyphs %+v", glyph, want)
+		t.Errorf("generic: %+v, want the glyphs %+v", glyph, want)
 	}
 	for _, k := range []int{KEY_BACKSPACE, KEY_SPACE, KEY_ENTER, KEY_LEFTSHIFT, KEY_RIGHTSHIFT, KEY_CAPSLOCK} {
 		if glyph[k].Glyph == "" {
-			t.Errorf("glyph: key %d has no hint", k)
+			t.Errorf("generic: key %d has no hint", k)
 		}
 	}
 	off := BuildKeyHints(g, "off")
@@ -26,8 +26,8 @@ func TestKeyHintsOffLeavesOnlyTheGear(t *testing.T) {
 }
 
 func TestKeyHintsSetting(t *testing.T) {
-	if got := DefaultConfig().Theme.KeyHints; got != "glyph" {
-		t.Fatalf("default key_hints = %q, want glyph", got)
+	if got := DefaultConfig().Theme.KeyHints; got != "pad" {
+		t.Fatalf("default key_hints = %q, want pad", got)
 	}
 	cfg := DefaultConfig()
 	if err := parseINI(strings.NewReader("[theme]\nkey_hints = off\n"), &cfg); err != nil {
