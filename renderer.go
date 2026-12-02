@@ -439,7 +439,7 @@ func (r *Renderer) drawKey(key KeyDef, x, y int32, isCursor bool, kb *KeyboardSt
 
 	// Button badge (top-left), for key_hints = badge
 	if b, ok := kb.Badges[key.Code]; ok {
-		r.drawKeyBadge(b, x, y, bg)
+		r.drawKeyBadge(b, x, y, w, bg)
 	}
 
 	// Controller glyph (bottom-right)
@@ -454,14 +454,18 @@ func (r *Renderer) drawKey(key KeyDef, x, y int32, isCursor bool, kb *KeyboardSt
 	}
 }
 
-// drawKeyBadge draws a button's chip into the top-left corner of a key whose
-// fill is keyBg (cursor, blink and armed modifier included).
-func (r *Renderer) drawKeyBadge(b KeyBadge, x, y int32, keyBg Color) {
-	label := r.drawable(r.fontBadge, b.Label)
-	tw, th := TTF3GetStringSize(r.fontBadge, label)
+// drawKeyBadge draws a button's chip into the top-left corner of a key w
+// wide whose fill is keyBg (cursor, blink and armed modifier included).
+func (r *Renderer) drawKeyBadge(b KeyBadge, x, y, w int32, keyBg Color) {
+	_, th := TTF3GetStringSize(r.fontBadge, "X")
 	h := th + 2
-	cw := max32(h, tw+h/2+2)
 	inset := max32(3, r.unit/14)
+	label := r.drawable(r.fontBadge, b.Label)
+	tw, _ := TTF3GetStringSize(r.fontBadge, label)
+	cw, ok := fitBadge(tw, h, w-2*inset)
+	if !ok {
+		return
+	}
 	rect := FRect{X: float32(x + inset), Y: float32(y + inset), W: float32(cw), H: float32(h)}
 	chip, text, outline := badgeColors(b, keyBg, r.theme)
 	if outline.A > 0 {
@@ -470,6 +474,14 @@ func (r *Renderer) drawKeyBadge(b KeyBadge, x, y int32, keyBg Color) {
 	}
 	r.fillShape(rect, float32(h)/2, chip)
 	r.renderText(r.fontBadge, label, text, rect, AlignCenter)
+}
+
+// fitBadge gives the width of a chip h high around text tw wide, and false
+// when it would not fit in maxW: a cut name could name another button
+// (LT to L), so a name that does not fit shows no chip.
+func fitBadge(tw, h, maxW int32) (int32, bool) {
+	cw := max32(h, tw+h/2+2)
+	return cw, cw <= maxW
 }
 
 // badgeMinContrast is how far a chip must stand out from its key; below it
