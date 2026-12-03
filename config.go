@@ -451,7 +451,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString("\n")
 
 	b.WriteString("[mouse]\n")
-	b.WriteString(line(kvf("enabled", cfg.Mouse.Enabled), "enable the mouse cursor (on mouse_stick)"))
+	b.WriteString(line(kvf("enabled", cfg.Mouse.Enabled), "the mouse: cursor on mouse_stick, and the clicks"))
 	b.WriteString(line(kvf("sensitivity", cfg.Mouse.Sensitivity), "1-50, higher = faster cursor (Shift+up/down adjusts live and saves)"))
 	b.WriteString(line(kvf("curve", cfg.Mouse.Curve), "0-100, a small tilt moves the cursor slower, full tilt unchanged (0 = off)"))
 

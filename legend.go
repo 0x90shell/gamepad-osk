@@ -75,10 +75,9 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool) []L
 	}
 	if cfg.Mouse.Enabled {
 		items = append(items, LegendItem{Chips: []KeyBadge{mouseStick}, Text: "Mouse"})
+		add("Left click", g.Buttons.LeftClick, mouseClick)
+		add("Right click", g.Buttons.RightClick)
 	}
-	// clicks work with the mouse off too: the pointer can be moved by other means
-	add("Left click", g.Buttons.LeftClick, mouseClick)
-	add("Right click", g.Buttons.RightClick)
 	add("Top/Bottom", g.Buttons.PositionToggle)
 	if combo, err := parseComboString(g.ToggleCombo); err == nil && combo != nil {
 		var chips []KeyBadge

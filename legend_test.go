@@ -169,12 +169,9 @@ func TestLegendFollowsConfig(t *testing.T) {
 	cfg = DefaultConfig()
 	cfg.Mouse.Enabled = false
 	got = BuildLegend(cfg, "pad", x, false)
-	if _, ok := legendItem(got, "Mouse"); ok {
-		t.Error("mouse off: still lists the mouse stick")
-	}
-	for _, text := range []string{"Left click", "Right click"} {
-		if _, ok := legendItem(got, text); !ok {
-			t.Errorf("mouse off: %q left out, but the click still works", text)
+	for _, text := range []string{"Mouse", "Left click", "Right click"} {
+		if _, ok := legendItem(got, text); ok {
+			t.Errorf("mouse off: still lists %q", text)
 		}
 	}
 }

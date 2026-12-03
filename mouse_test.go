@@ -292,3 +292,57 @@ func TestMouseRestartIsOneStep(t *testing.T) {
 		t.Errorf("first pass after a new push moved %d px, want one step (10)", dx)
 	}
 }
+
+// [mouse] enabled = false turns off the clicks with the pointer: no button,
+// stick click or trigger clicks; every other action stays.
+func TestMouseOffDropsClicks(t *testing.T) {
+	isClick := func(a ActionType) bool {
+		switch a {
+		case ActionLeftClick, ActionLeftClickRelease, ActionRightClick, ActionRightClickRelease:
+			return true
+		}
+		return false
+	}
+	for _, tc := range []struct {
+		enabled   bool
+		stick     string
+		caps      uint16
+		leftClick string
+	}{
+		{true, "right", BTN_THUMBL, "rb"}, {false, "right", BTN_THUMBL, "rb"},
+		{true, "left", BTN_THUMBR, "rt"}, {false, "left", BTN_THUMBR, "rt"},
+	} {
+		enabled := tc.enabled
+		cfg := DefaultConfig()
+		cfg.Mouse.Enabled = enabled
+		cfg.Gamepad.MouseStick = tc.stick
+		cfg.Gamepad.Buttons.LeftClick = tc.leftClick
+		cfg.Gamepad.Buttons.RightClick = "lt" // a trigger: the axis maps too
+		cfg.Gamepad.Buttons.Shift = "lb"
+		if tc.leftClick == "rt" {
+			cfg.Gamepad.Buttons.Enter = "rb"
+		}
+		gp := NewGamepadReader(cfg)
+		gp.initButtonMap()
+		m := gp.actionMap
+		clicks := 0
+		for _, actions := range []map[uint16]ActionType{m.BtnPress, m.BtnRelease, m.AxisActions, m.AxisRelease} {
+			for _, a := range actions {
+				if isClick(a) {
+					clicks++
+				}
+			}
+		}
+		want := map[bool]int{true: 8, false: 0}[enabled] // a click on a trigger: axis and button
+		if tc.leftClick == "rt" && enabled {
+			want = 10
+		}
+		if clicks != want {
+			t.Errorf("%+v: %d click entries, want %d", tc, clicks, want)
+		}
+		if m.BtnPress[BTN_SOUTH] != ActionPress || m.BtnPress[BTN_EAST] != ActionClose ||
+			m.BtnPress[tc.caps] != ActionCapsToggle || m.BtnPress[BTN_TL] != ActionShiftOn {
+			t.Errorf("enabled = %v: other actions changed: %v", enabled, m.BtnPress)
+		}
+	}
+}
