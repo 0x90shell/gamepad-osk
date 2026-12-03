@@ -154,6 +154,22 @@ func (app *App) Run() error {
 	pad := int32(cfg.Keys.Padding) //nolint:gosec // G115: padding fits in int32
 	statusH := max32(20, int32(float64(unit)*0.4))
 	width, height := CalcWindowSize(layout, unit, pad, statusH)
+	// fonts before the window: the legend's height is measured in them
+	fnt, err := openFonts(unit)
+	if err != nil {
+		return err
+	}
+	fontsOwned := false // the renderer closes them once it has them
+	defer func() {
+		if !fontsOwned {
+			fnt.closeFonts()
+		}
+	}()
+	legendRows, legendH := fnt.legendSpace(cfg, app.daemon, width, unit, pad)
+	height += legendH
+	if legendRows > 0 {
+		Debugf("Legend: %d lines, %d px", legendRows, legendH)
+	}
 	Debugf("Monitor: %dx%d+%d+%d, scale=%d%%, unit=%d, window=%dx%d",
 		mon.W, mon.H, mon.X, mon.Y, cfg.Keys.Scale, unit, width, height)
 
@@ -175,7 +191,6 @@ func (app *App) Run() error {
 	isWayland = SDL3GetCurrentVideoDriver() == "wayland"
 	layerShellMode = isWayland && waylandLayerShell
 	var window *Window
-	var err error
 	switch {
 	case layerShellMode:
 		// Wayland: create roleless surface, attach layer-shell asynchronously
@@ -248,11 +263,10 @@ func (app *App) Run() error {
 		// No RestoreFocus here: window is hidden, SDL init does not steal X11 focus when a WM is present
 	}
 
-	rend, err := NewRenderer(renderer, theme, unit, pad)
-	if err != nil {
-		return err
-	}
+	rend := NewRenderer(renderer, theme, unit, pad, fnt)
+	fontsOwned = true
 	defer rend.Destroy()
+	rend.legendRows = legendRows
 	rend.keyShadow = cfg.Theme.KeyShadow
 	rend.roundKeys = cfg.Theme.KeyStyle == "rounded"
 	if rend.slowDraw = slowDrawSetting(os.Getenv("GAMEPAD_OSK_TEST_SLOW_DRAW_MS")); rend.slowDraw > 0 {
@@ -310,6 +324,9 @@ func (app *App) Run() error {
 
 	kb := NewKeyboardState(layout)
 	kb.Badges = BuildKeyBadges(gamepad.config.Gamepad, cfg.Theme.KeyHints, gamepad.Profile())
+	if cfg.Theme.Legend {
+		kb.Legend = BuildLegend(gamepad.config, cfg.Theme.KeyHints, gamepad.Profile(), app.daemon)
+	}
 	app.kb, app.inj, app.rend, app.pad = kb, inj, rend, gamepad
 	app.capsOn = capsSource(app.config)
 	app.win = &sdlWindow{app: app, window: window, rend: rend, width: width, height: height}
