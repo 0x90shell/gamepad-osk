@@ -233,11 +233,10 @@ func (r *Renderer) Draw(kb *KeyboardState) {
 	// Draw keyboard rows
 	y := r.pad + r.statusH
 	for ri, row := range kb.Layout {
-		x := r.pad
 		for ci, key := range row {
 			isCursor := ri == kb.CursorRow && ci == kb.CursorCol
-			r.drawKey(key, x, y, isCursor, kb)
-			x += int32(key.Width*float64(r.unit)) + r.pad
+			x, w := keySpan(row, ci, r.unit, r.pad)
+			r.drawKey(key, x, y, w, isCursor, kb)
 		}
 		y += r.unit + r.pad
 	}
@@ -416,8 +415,7 @@ func keyColors(t Theme, cursorText Color, key KeyDef, kb *KeyboardState, isCurso
 	return bg, border, text
 }
 
-func (r *Renderer) drawKey(key KeyDef, x, y int32, isCursor bool, kb *KeyboardState) {
-	w := int32(key.Width * float64(r.unit))
+func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *KeyboardState) {
 	h := r.unit
 	rect := FRect{X: float32(x), Y: float32(y), W: float32(w), H: float32(h)}
 	t := r.theme
@@ -563,10 +561,7 @@ func (r *Renderer) drawAccentPopup(kb *KeyboardState, minX int32) {
 	sel := kb.AccentPopup.Selected
 	row := kb.Layout[kb.CursorRow]
 
-	xo := r.pad
-	for i := range kb.CursorCol {
-		xo += int32(row[i].Width*float64(r.unit)) + r.pad
-	}
+	xo, kw := keySpan(row, kb.CursorCol, r.unit, r.pad)
 	ky := r.pad + r.statusH + int32(kb.CursorRow)*(r.unit+r.pad) //nolint:gosec // G115: cursor index fits in int32
 	// Raise the popup to make room for the pointer
 	tailH := max(6, r.unit/6)
@@ -591,7 +586,7 @@ func (r *Renderer) drawAccentPopup(kb *KeyboardState, minX int32) {
 	r.fillBorderedShape(pr, popupR, r.theme.Bg, r.popupBorder, bw, r.keyShadow)
 
 	// Pointer: a triangle from the bottom border down to the cursor key
-	cx := float32(xo) + float32(row[kb.CursorCol].Width*float64(r.unit))/2
+	cx := float32(xo) + float32(kw)/2
 	top := pr.Y + pr.H - float32(bw)
 	setColor(r.renderer, r.popupBorder)
 	for j := range tailH + bw {
@@ -887,16 +882,28 @@ func CalcUnitSize(layout [][]KeyDef, screenWidth int32, cfg Config) int32 {
 	return int32(unit)
 }
 
+// keySpan is the x and width of key i of row. A key w units wide also
+// covers the w-1 gaps inside it, as on a real keyboard, so rows of the
+// same units end at the same x.
+func keySpan(row []KeyDef, i int, unit, pad int32) (int32, int32) {
+	var before float64
+	for _, k := range row[:i] {
+		before += k.Width
+	}
+	pitch := float64(unit + pad)
+	x0 := int32(math.Round(before * pitch))
+	x1 := int32(math.Round((before + row[i].Width) * pitch))
+	return pad + x0, x1 - x0 - pad
+}
+
 func CalcWindowSize(layout [][]KeyDef, unit, pad, statusH int32) (int32, int32) {
 	var maxW int32
 	for _, row := range layout {
-		rw := pad
-		for _, key := range row {
-			rw += int32(key.Width*float64(unit)) + pad
+		if len(row) == 0 {
+			continue
 		}
-		if rw > maxW {
-			maxW = rw
-		}
+		x, w := keySpan(row, len(row)-1, unit, pad)
+		maxW = max(maxW, x+w+pad)
 	}
 	h := pad + statusH + int32(len(layout))*(unit+pad) //nolint:gosec // G115: layout row count fits in int32
 	return maxW, h
