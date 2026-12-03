@@ -183,6 +183,19 @@ func BuildActionMap(cfg GamepadConfig) ActionMap {
 	return ActionMap{BtnPress: press, BtnRelease: release, AxisActions: axes, AxisRelease: axesRelease}
 }
 
+// dropClicks takes the mouse clicks out of m: [mouse] enabled = false turns
+// them off with the pointer. The maps are shared, so m changes in place.
+func (m ActionMap) dropClicks() {
+	for _, actions := range []map[uint16]ActionType{m.BtnPress, m.BtnRelease, m.AxisActions, m.AxisRelease} {
+		for code, a := range actions {
+			switch a {
+			case ActionLeftClick, ActionLeftClickRelease, ActionRightClick, ActionRightClickRelease:
+				delete(actions, code)
+			}
+		}
+	}
+}
+
 // BuildKeyGlyphs maps keyboard evdev codes to Promptfont glyphs, with the
 // button name as text for when Promptfont is missing, based on which
 // controller button triggers that action.

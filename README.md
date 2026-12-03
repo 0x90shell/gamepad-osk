@@ -39,7 +39,7 @@ No Steam dependency. Works on X11 and Wayland (key injection via uinput).
 - Color themes (cycle live with the Theme key, or set via config/flag)
 - Square or rounded keys, with an optional shadow
 - Promptfont controller-agnostic button glyphs on mapped keys
-- Mouse cursor on either stick (`mouse_stick`), with its stick click or RB as left click (hold to drag)
+- Mouse cursor on either stick (`mouse_stick`), with its stick click or RB as left click (hold to drag); `[mouse] enabled = false` turns off the cursor and the clicks
 - Live mouse sensitivity adjustment (Shift + up/down arrow keys, saved to config)
 - Auto-reconnect on controller disconnect (timeout, power-off, unplug)
 - Key repeat on hold (configurable delay and rate)

@@ -55,6 +55,6 @@ right_click = lb             # right mouse button
 position_toggle = start      # toggle keyboard top/bottom (empty = disabled)
 
 [mouse]
-enabled = true               # enable the mouse cursor (on mouse_stick)
+enabled = true               # the mouse: cursor on mouse_stick, and the clicks
 sensitivity = 10             # 1-50, higher = faster cursor (Shift+up/down adjusts live and saves)
 curve = 0                    # 0-100, a small tilt moves the cursor slower, full tilt unchanged (0 = off)
