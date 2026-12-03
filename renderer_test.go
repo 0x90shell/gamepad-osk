@@ -263,3 +263,59 @@ func TestKeyColors(t *testing.T) {
 		t.Errorf("light, Super blinking: border %v, want the fill %v (borderless)", border, bg)
 	}
 }
+
+// Every row ends at the same x, with one gap between keys, at sizes whose
+// pitch splits unevenly (0.75 and 1.25 keys).
+func TestKeySpanRowsEndTogether(t *testing.T) {
+	for _, size := range []struct{ unit, pad int32 }{{60, 4}, {38, 4}, {41, 3}, {30, 0}} {
+		var end int32
+		for ri, row := range LayoutQWERTY {
+			x, _ := keySpan(row, 0, size.unit, size.pad)
+			if x != size.pad {
+				t.Errorf("unit %d row %d: first key at %d, want %d", size.unit, ri, x, size.pad)
+			}
+			for i := range row {
+				x, w := keySpan(row, i, size.unit, size.pad)
+				switch {
+				case i+1 < len(row):
+					if nx, _ := keySpan(row, i+1, size.unit, size.pad); nx-(x+w) != size.pad {
+						t.Errorf("unit %d row %d: gap after key %d is %d, want %d", size.unit, ri, i, nx-(x+w), size.pad)
+					}
+				case ri == 0:
+					end = x + w
+				case x+w != end:
+					t.Errorf("unit %d row %d ends at %d, row 0 at %d", size.unit, ri, x+w, end)
+				}
+			}
+		}
+		if w, _ := CalcWindowSize(LayoutQWERTY, size.unit, size.pad, 20); w != end+size.pad {
+			t.Errorf("unit %d: window %d wide, rows end at %d", size.unit, w, end)
+		}
+	}
+}
+
+// A key w units wide covers the w-1 gaps inside it.
+func TestKeySpanWidths(t *testing.T) {
+	row := []KeyDef{{Width: 1}, {Width: 2}, {Width: 1.5}}
+	for i, want := range []struct{ x, w int32 }{{4, 60}, {68, 124}, {196, 92}} {
+		if x, w := keySpan(row, i, 60, 4); x != want.x || w != want.w {
+			t.Errorf("key %d: x %d w %d, want x %d w %d", i, x, w, want.x, want.w)
+		}
+	}
+	// Pitch 42: 0.75 keys land on half pixels. Edges round half up, so the
+	// first key is a pixel wider than the second.
+	row = []KeyDef{{Width: 0.75}, {Width: 0.75}, {Width: 1}}
+	for i, want := range []struct{ x, w int32 }{{4, 28}, {36, 27}, {67, 38}} {
+		if x, w := keySpan(row, i, 38, 4); x != want.x || w != want.w {
+			t.Errorf("pitch 42 key %d: x %d w %d, want x %d w %d", i, x, w, want.x, want.w)
+		}
+	}
+}
+
+// An empty row does not count towards the window width.
+func TestCalcWindowSizeEmptyRow(t *testing.T) {
+	layout := [][]KeyDef{{}, {{Width: 1}, {Width: 2}}}
+	if w, _ := CalcWindowSize(layout, 60, 4, 20); w != 4+3*64-4+4 {
+		t.Errorf("window %d wide, want %d", w, 4+3*64-4+4)
+	}
+}
