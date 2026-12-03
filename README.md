@@ -313,6 +313,7 @@ Built-in themes (`--help` lists them). Cycle live with the Theme key on the keyb
 key_style = square   # or rounded
 key_shadow = true    # false for flat keys
 key_hints = pad      # the button hints on Backspace, Space, Enter, Shift and Caps
+legend = false       # true: lines under the keys saying what the other buttons do
 ```
 
 `key_hints` picks what those keys show for their buttons:
@@ -324,6 +325,8 @@ key_hints = pad      # the button hints on Backspace, Space, Enter, Shift and Ca
 - `off`: nothing.
 
 Older Xbox and PlayStation pads show the Select and Start they print: Back and Start on a 360, Share on a PS4, Select and Start on a PS3. A pad that is not recognised gets the generic icons; `controller` in `[gamepad]` sets the pad by hand. Without Promptfont, `pad` and `pad_color` write the names instead.
+
+`legend = true` adds lines under the keys for the buttons no key shows: type, choose a key, close, the mouse and its clicks, top/bottom and the toggle combo. They look like the key hints; with `key_hints = off` they use `pad` and also list Backspace, Space, Enter, Shift and Caps. The window keeps room for the pad that needs the most lines, so plugging in another pad never resizes it.
 
 Themes where a dark shadow would not show use a colored glow instead.
 

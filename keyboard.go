@@ -34,6 +34,9 @@ type KeyboardState struct {
 	// pad_color or text), from the pad's profile. Replaced whole on a
 	// reconnect, never changed in place, so a published copy can read it.
 	Badges map[int]KeyBadge
+	// Legend: what the other buttons do (legend = true), replaced whole
+	// with Badges.
+	Legend []LegendItem
 
 	// Visual flash for shortcut keys
 	FlashCode  int

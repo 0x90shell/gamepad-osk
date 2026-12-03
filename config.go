@@ -37,6 +37,7 @@ type ThemeConfig struct {
 	KeyStyle  string // "square" or "rounded"
 	KeyShadow bool
 	KeyHints  string // "pad", "pad_color", "generic", "text" or "off": button hints on the keys
+	Legend    bool   // what the other buttons do, in lines under the keys
 }
 
 type WindowConfig struct {
@@ -279,6 +280,8 @@ func parseINIKeys(r io.Reader, cfg *Config) ([]iniNote, error) {
 				setBool(&cfg.Theme.KeyShadow)
 			case "key_hints":
 				setWord(&cfg.Theme.KeyHints)
+			case "legend":
+				setBool(&cfg.Theme.Legend)
 			default:
 				skip()
 			}
@@ -396,6 +399,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString(line(kv("key_style", cfg.Theme.KeyStyle), "square or rounded"))
 	b.WriteString(line(kv("key_shadow", strconv.FormatBool(cfg.Theme.KeyShadow)), "drop shadow under keys"))
 	b.WriteString(line(kv("key_hints", cfg.Theme.KeyHints), "button hint on Backspace, Space, Enter, Shift and Caps: pad (its own icons), pad_color, generic, text (its names) or off"))
+	b.WriteString(line(kv("legend", strconv.FormatBool(cfg.Theme.Legend)), "lines under the keys saying what the other buttons do, drawn like key_hints"))
 	b.WriteString("\n")
 
 	b.WriteString("[window]\n")

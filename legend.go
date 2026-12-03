@@ -4,7 +4,7 @@ package main
 // what they do.
 type LegendItem struct {
 	Chips []KeyBadge
-	Combo bool // pressed together: drawn with + between the chips
+	Combo bool // pressed together: + between the chips; else any one of them: /
 	Text  string
 }
 
@@ -95,7 +95,7 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool) []L
 type legendMeasure struct {
 	chip    func(KeyBadge) int32 // one button
 	text    func(string) int32
-	chipGap int32 // between the buttons of one item (holds the + of a combo)
+	chipGap int32 // between the buttons of one item (holds a + or a /)
 	textGap int32 // between the last button and the text
 	itemGap int32 // between items on a line
 }
@@ -144,4 +144,27 @@ func legendLines(cfg Config, hints string, daemon bool, maxW int32, m legendMeas
 		n = max(n, len(wrapLegend(BuildLegend(cfg, hints, p, daemon), maxW, m)))
 	}
 	return n
+}
+
+// lineWidth is the width of one wrapped line, as drawn: an item wider than
+// maxW shows its buttons only.
+func lineWidth(line []LegendItem, maxW int32, m legendMeasure) int32 {
+	var w int32
+	for i, it := range line {
+		if i > 0 {
+			w += m.itemGap
+		}
+		iw := m.width(it)
+		if tooWide(it, maxW, m) {
+			iw -= m.textGap + m.text(it.Text)
+		}
+		w += iw
+	}
+	return w
+}
+
+// tooWide says whether it is wider than maxW: it is then drawn without its
+// text.
+func tooWide(it LegendItem, maxW int32, m legendMeasure) bool {
+	return m.width(it) > maxW
 }

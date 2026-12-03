@@ -135,7 +135,9 @@ func TestReconnectRenamesBadges(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
 	app.config.Theme.KeyHints = "pad_color"
+	app.config.Theme.Legend = true
 	app.kb.Badges = BuildKeyBadges(app.config.Gamepad, "pad_color", ControllerProfiles[ProfileXbox])
+	app.kb.Legend = BuildLegend(app.config, "pad_color", ControllerProfiles[ProfileXbox], false)
 	l.pad.fd, l.pad.reconnectOK, l.pad.profile = -1, true, ProfilePlayStation
 	app.ui = queuedUI{app} // as when running: a flash alone publishes no frame
 	l.advance(2000)
@@ -146,13 +148,16 @@ func TestReconnectRenamesBadges(t *testing.T) {
 	if got := app.kb.Badges[KEY_BACKSPACE].Icon; got != "\u21e0" {
 		t.Errorf("after a reconnect to a PlayStation pad, Backspace shows %q, want the square", got)
 	}
+	if it, _ := legendItem(app.kb.Legend, "Type"); it.Chips[0].Label != "✕" {
+		t.Errorf("after a reconnect to a PlayStation pad, the legend types with %+v, want the cross", it.Chips)
+	}
 }
 
 // A pad icon keeps its brand colour where it stands out from the key, and
 // otherwise takes the theme's glyph colour like a generic glyph.
 func TestIconColor(t *testing.T) {
 	for name, th := range Themes {
-		for _, keyBg := range []Color{th.KeyBg, th.ModifierBg, th.ModifierActiveBg, th.HighlightBg, flashColor(th)} {
+		for _, keyBg := range []Color{th.KeyBg, th.ModifierBg, th.ModifierActiveBg, th.HighlightBg, flashColor(th), th.Bg} {
 			if got := iconColor(KeyBadge{Icon: "x"}, keyBg, th); got != th.GlyphColor {
 				t.Errorf("%s: icon without a brand colour is %v, want the glyph colour", name, got)
 			}
@@ -169,7 +174,7 @@ func TestIconColor(t *testing.T) {
 }
 
 // Every theme, every key fill a badge can sit on (plain, modifier, armed,
-// cursor, blink), every chip: the chip stands out from the key or has an
+// cursor, blink; the window behind the legend), every chip: the chip stands out from the key or has an
 // outline that does, and its text is readable on it.
 func TestBadgeColorsReadable(t *testing.T) {
 	var chips []KeyBadge
@@ -180,7 +185,7 @@ func TestBadgeColorsReadable(t *testing.T) {
 		}
 	}
 	for name, th := range Themes {
-		for _, keyBg := range []Color{th.KeyBg, th.ModifierBg, th.ModifierActiveBg, th.HighlightBg, flashColor(th)} {
+		for _, keyBg := range []Color{th.KeyBg, th.ModifierBg, th.ModifierActiveBg, th.HighlightBg, flashColor(th), th.Bg} {
 			for _, b := range chips {
 				chip, text, outline := badgeColors(b, keyBg, th)
 				if b.Color.A > 0 && chip != b.Color {
@@ -251,6 +256,15 @@ func TestGenerationSelectStart(t *testing.T) {
 			if button != "select" && button != "start" && p.Labels[button] != label {
 				t.Errorf("%s: %s prints %q, want %s's %q", c.id, button, p.Labels[button], c.family, label)
 			}
+		}
+	}
+}
+
+// The legend's text, + and / are drawn in KeyText on the window background.
+func TestLegendTextReadable(t *testing.T) {
+	for name, th := range Themes {
+		if r := contrastRatio(th.KeyText, th.Bg); r < minTextContrast {
+			t.Errorf("%s: legend text contrast %.2f, want at least %.1f", name, r, minTextContrast)
 		}
 	}
 }

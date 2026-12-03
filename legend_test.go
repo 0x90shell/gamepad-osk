@@ -299,3 +299,40 @@ func TestLegendLines(t *testing.T) {
 		t.Errorf("wide window: %d lines, want 1", got)
 	}
 }
+
+// A drawn line is its items and the gaps between them; an item too wide
+// for the window shows its buttons only.
+func TestLineWidth(t *testing.T) {
+	a := LegendItem{Chips: []KeyBadge{{}}, Text: "aa"}        // 23
+	wide := LegendItem{Chips: []KeyBadge{{}, {}}, Text: "xx"} // 35, 22 without the text
+	cases := []struct {
+		line []LegendItem
+		maxW int32
+		want int32
+	}{
+		{nil, 100, 0},
+		{[]LegendItem{a}, 100, 23},
+		{[]LegendItem{a, a}, 100, 54},
+		{[]LegendItem{wide}, 30, 22},
+		{[]LegendItem{wide}, 35, 35},
+	}
+	for _, tc := range cases {
+		if got := lineWidth(tc.line, tc.maxW, testMeasure); got != tc.want {
+			t.Errorf("%+v at %d: %d, want %d", tc.line, tc.maxW, got, tc.want)
+		}
+	}
+}
+
+// legend = false keeps no lines; no font is needed to say so.
+func TestLegendSpaceOff(t *testing.T) {
+	if n, h := (fonts{}).legendSpace(DefaultConfig(), false, 1000, 60, 4); n != 0 || h != 0 {
+		t.Errorf("legend off: %d lines, %d px, want none", n, h)
+	}
+}
+
+func TestTooWide(t *testing.T) {
+	it := LegendItem{Chips: []KeyBadge{{}}, Text: "aa"} // 23
+	if tooWide(it, 23, testMeasure) || !tooWide(it, 22, testMeasure) {
+		t.Error("an item 23 px wide: want it to fit 23 px and not 22")
+	}
+}

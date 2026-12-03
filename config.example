@@ -5,6 +5,7 @@ name = matrix                # see --help for the list (saved when changed on th
 key_style = square           # square or rounded
 key_shadow = true            # drop shadow under keys
 key_hints = pad              # button hint on Backspace, Space, Enter, Shift and Caps: pad (its own icons), pad_color, generic, text (its names) or off
+legend = false               # lines under the keys saying what the other buttons do, drawn like key_hints
 
 [window]
 position = bottom            # bottom or top (saved when changed on the keyboard)
