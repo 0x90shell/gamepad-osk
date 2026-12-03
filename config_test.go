@@ -1827,6 +1827,8 @@ func TestConfigRules(t *testing.T) {
 			func(c Config) string { return c.Gamepad.SwapAB }, "auto"},
 		{"controller", func(c *Config) { c.Gamepad.Controller = "sega" }, func(c *Config) { c.Gamepad.Controller = "xbox" },
 			func(c Config) string { return c.Gamepad.Controller }, "auto"},
+		{"controller", func(c *Config) { c.Gamepad.Controller = "ps5" }, func(c *Config) { c.Gamepad.Controller = "ps4" },
+			func(c Config) string { return c.Gamepad.Controller }, "auto"},
 		{"mouse_stick", func(c *Config) { c.Gamepad.MouseStick = "both" }, func(c *Config) { c.Gamepad.MouseStick = "left" },
 			func(c Config) string { return c.Gamepad.MouseStick }, "right"},
 		{"toggle_combo", func(c *Config) { c.Gamepad.ToggleCombo = "a+banana" }, func(c *Config) { c.Gamepad.ToggleCombo = "select+start" },
