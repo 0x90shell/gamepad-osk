@@ -7,7 +7,7 @@ import "strings"
 // Xbox naming: a = bottom face button, b = right, x = left, y = top.
 // A profile changes only what is shown, never the input mapping.
 type ControllerProfile struct {
-	ID   string // config value: xbox, playstation, nintendo, 8bitdo, generic
+	ID   string // config value: xbox, xbox360, playstation, ps4, ps3, nintendo, 8bitdo, generic
 	Name string // human readable, for the log
 
 	// Labels per positional config name.
@@ -19,13 +19,27 @@ type ControllerProfile struct {
 const (
 	ProfileAuto        = "auto"
 	ProfileXbox        = "xbox"
+	ProfileXbox360     = "xbox360"
 	ProfilePlayStation = "playstation"
+	ProfilePS4         = "ps4"
+	ProfilePS3         = "ps3"
 	ProfileNintendo    = "nintendo"
 	Profile8BitDo      = "8bitdo"
 	ProfileGeneric     = "generic"
 )
 
-// ControllerProfiles lists all selectable profiles.
+// Face button colours, the same on every generation of a family.
+var (
+	xboxColors = map[string]Color{
+		"a": c(16, 140, 64), "b": c(214, 40, 40), "x": c(0, 110, 220), "y": c(232, 170, 0),
+	}
+	playStationColors = map[string]Color{
+		"a": c(90, 140, 220), "b": c(225, 75, 85), "x": c(210, 90, 190), "y": c(30, 170, 140),
+	}
+)
+
+// ControllerProfiles lists all selectable profiles. xbox and playstation are
+// the current pads; older generations differ only in Select and Start.
 var ControllerProfiles = map[string]ControllerProfile{
 	ProfileXbox: {
 		ID: ProfileXbox, Name: "Xbox",
@@ -34,20 +48,45 @@ var ControllerProfiles = map[string]ControllerProfile{
 			"lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT",
 			"l3": "LS", "r3": "RS", "select": "View", "start": "Menu", "guide": "Xbox",
 		},
-		Colors: map[string]Color{
-			"a": c(16, 140, 64), "b": c(214, 40, 40), "x": c(0, 110, 220), "y": c(232, 170, 0),
+		Colors: xboxColors,
+	},
+	ProfileXbox360: {
+		// also the original Xbox
+		ID: ProfileXbox360, Name: "Xbox 360",
+		Labels: map[string]string{
+			"a": "A", "b": "B", "x": "X", "y": "Y",
+			"lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT",
+			"l3": "LS", "r3": "RS", "select": "Back", "start": "Start", "guide": "Xbox",
 		},
+		Colors: xboxColors,
 	},
 	ProfilePlayStation: {
+		// DualSense and DualSense Edge
 		ID: ProfilePlayStation, Name: "PlayStation",
 		Labels: map[string]string{
 			"a": "✕", "b": "○", "x": "□", "y": "△",
 			"lb": "L1", "rb": "R1", "lt": "L2", "rt": "R2",
 			"l3": "L3", "r3": "R3", "select": "Create", "start": "Options", "guide": "PS",
 		},
-		Colors: map[string]Color{
-			"a": c(90, 140, 220), "b": c(225, 75, 85), "x": c(210, 90, 190), "y": c(30, 170, 140),
+		Colors: playStationColors,
+	},
+	ProfilePS4: {
+		ID: ProfilePS4, Name: "PlayStation 4",
+		Labels: map[string]string{
+			"a": "✕", "b": "○", "x": "□", "y": "△",
+			"lb": "L1", "rb": "R1", "lt": "L2", "rt": "R2",
+			"l3": "L3", "r3": "R3", "select": "Share", "start": "Options", "guide": "PS",
 		},
+		Colors: playStationColors,
+	},
+	ProfilePS3: {
+		ID: ProfilePS3, Name: "PlayStation 3",
+		Labels: map[string]string{
+			"a": "✕", "b": "○", "x": "□", "y": "△",
+			"lb": "L1", "rb": "R1", "lt": "L2", "rt": "R2",
+			"l3": "L3", "r3": "R3", "select": "Select", "start": "Start", "guide": "PS",
+		},
+		Colors: playStationColors,
 	},
 	Profile8BitDo: {
 		// 8BitDo Ultimate family: Xbox positions (A bottom, B right),
@@ -112,7 +151,8 @@ var padIcons = map[string]string{
 	"L1": "\u21b0", "R1": "\u21b1", "L2": "\u21b2", "R2": "\u21b3",
 	"L": "\u219c", "R": "\u219d", "ZL": "\u219a", "ZR": "\u219b",
 	"LS": "\u21ba", "RS": "\u21bb", "L3": "\u21ef", "R3": "\u21f0",
-	"View": "\u21fa", "Menu": "\u21fb", "Create": "\u21e6", "Options": "\u21e8",
+	"View": "\u21fa", "Menu": "\u21fb", "Back": "\u21ff", "Start": "\u21f8", "Select": "\u21f7",
+	"Share": "\u21e6", "Create": "\u21e6", "Options": "\u21e8", // no Create icon: Share's button
 	"−": "\u21fd", "+": "\u21fe",
 	"↑": "\u219f", "↓": "\u21a1", "←": "\u219e", "→": "\u21a0",
 	"Xbox": "\ue001", "PS": "\ue000", "Home": "\u21f9",
@@ -161,20 +201,22 @@ func GetControllerProfile(id string) ControllerProfile {
 // name, a vendor or a driver alone does not say what the buttons print.
 // controller = in the config overrides it.
 var knownPads = map[string]string{
-	// Microsoft: original Xbox, 360 (wired, wireless, receivers), One,
-	// Elite, Adaptive and Series, over USB and Bluetooth.
-	"045e:0202": ProfileXbox, "045e:0285": ProfileXbox, "045e:0287": ProfileXbox,
-	"045e:0288": ProfileXbox, "045e:0289": ProfileXbox, "045e:028e": ProfileXbox,
-	"045e:028f": ProfileXbox, "045e:0291": ProfileXbox, "045e:02a1": ProfileXbox,
-	"045e:02a9": ProfileXbox, "045e:02d1": ProfileXbox, "045e:02dd": ProfileXbox,
+	// Microsoft: original Xbox and 360 (wired, wireless, receivers) print
+	// Back and Start; One, Elite, Adaptive and Series, over USB and
+	// Bluetooth, View and Menu.
+	"045e:0202": ProfileXbox360, "045e:0285": ProfileXbox360, "045e:0287": ProfileXbox360,
+	"045e:0288": ProfileXbox360, "045e:0289": ProfileXbox360, "045e:028e": ProfileXbox360,
+	"045e:028f": ProfileXbox360, "045e:0291": ProfileXbox360, "045e:02a1": ProfileXbox360,
+	"045e:02a9": ProfileXbox360, "045e:0719": ProfileXbox360,
+	"045e:02d1": ProfileXbox, "045e:02dd": ProfileXbox,
 	"045e:02e0": ProfileXbox, "045e:02e3": ProfileXbox, "045e:02ea": ProfileXbox,
-	"045e:02fd": ProfileXbox, "045e:02ff": ProfileXbox, "045e:0719": ProfileXbox,
+	"045e:02fd": ProfileXbox, "045e:02ff": ProfileXbox,
 	"045e:0b00": ProfileXbox, "045e:0b05": ProfileXbox, "045e:0b0a": ProfileXbox,
 	"045e:0b0c": ProfileXbox, "045e:0b12": ProfileXbox, "045e:0b13": ProfileXbox,
 	"045e:0b20": ProfileXbox, "045e:0b21": ProfileXbox, "045e:0b22": ProfileXbox,
 	// Sony: PS3, PS4 (and its dongle), DualSense, DualSense Edge.
-	"054c:0268": ProfilePlayStation, "054c:05c4": ProfilePlayStation,
-	"054c:09cc": ProfilePlayStation, "054c:0ba0": ProfilePlayStation,
+	"054c:0268": ProfilePS3, "054c:05c4": ProfilePS4,
+	"054c:09cc": ProfilePS4, "054c:0ba0": ProfilePS4,
 	"054c:0ce6": ProfilePlayStation, "054c:0df2": ProfilePlayStation,
 	// Nintendo Switch 1: Joy-Con, Pro, charging grip, SNES. The Switch 2 Pro
 	// is in labelABPads.

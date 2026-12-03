@@ -12,12 +12,12 @@ func TestDetectProfile(t *testing.T) {
 		info deviceInfo
 		want string
 	}{
-		{"xbox 360 on xpad", deviceInfo{Name: "Microsoft X-Box 360 pad", Driver: "xpad", Vendor: "045e", Product: "028e"}, ProfileXbox},
-		{"xbox 360 receiver", deviceInfo{Name: "Xbox 360 Wireless Receiver", Driver: "xpad", Vendor: "045e", Product: "0719"}, ProfileXbox},
+		{"xbox 360 on xpad", deviceInfo{Name: "Microsoft X-Box 360 pad", Driver: "xpad", Vendor: "045e", Product: "028e"}, ProfileXbox360},
+		{"xbox 360 receiver", deviceInfo{Name: "Xbox 360 Wireless Receiver", Driver: "xpad", Vendor: "045e", Product: "0719"}, ProfileXbox360},
 		{"xbox series bluetooth", deviceInfo{Name: "Xbox Wireless Controller", Driver: "microsoft", Vendor: "045e", Product: "0b13"}, ProfileXbox},
 		{"sunshine xbox", deviceInfo{Name: "Sunshine X-Box One (virtual) pad", Vendor: "045e", Product: "02ea"}, ProfileXbox},
 		{"dualsense", deviceInfo{Name: "DualSense Wireless Controller", Driver: "playstation", Vendor: "054c", Product: "0ce6"}, ProfilePlayStation},
-		{"ds3 on hid-sony", deviceInfo{Name: "Sony PLAYSTATION(R)3 Controller", Driver: "sony", Vendor: "054c", Product: "0268"}, ProfilePlayStation},
+		{"ds3 on hid-sony", deviceInfo{Name: "Sony PLAYSTATION(R)3 Controller", Driver: "sony", Vendor: "054c", Product: "0268"}, ProfilePS3},
 		{"sunshine ds5", deviceInfo{Name: "Wireless Controller", Vendor: "054c", Product: "0ce6"}, ProfilePlayStation},
 		{"switch pro", deviceInfo{Name: "Nintendo Switch Pro Controller", Driver: "nintendo", Vendor: "057e", Product: "2009"}, ProfileNintendo},
 		{"snes", deviceInfo{Name: "SNES Controller", Driver: "nintendo", Vendor: "057e", Product: "2017"}, ProfileNintendo},
@@ -59,15 +59,16 @@ func TestDetectProfile(t *testing.T) {
 // named only on its driver: labelABPads).
 func TestKnownPads(t *testing.T) {
 	want := map[string][]string{
-		ProfileXbox: {
-			"0202", "0285", "0287", "0288", "0289", "028e", "028f", "0291", "02a1",
-			"02a9", "02d1", "02dd", "02e0", "02e3", "02ea", "02fd", "02ff", "0719",
-			"0b00", "0b05", "0b0a", "0b0c", "0b12", "0b13", "0b20", "0b21", "0b22",
-		},
-		ProfilePlayStation: {"0268", "05c4", "09cc", "0ba0", "0ce6", "0df2"},
+		ProfileXbox360: {"0202", "0285", "0287", "0288", "0289", "028e", "028f", "0291", "02a1", "02a9", "0719"},
+		ProfileXbox: {"02d1", "02dd", "02e0", "02e3", "02ea", "02fd", "02ff",
+			"0b00", "0b05", "0b0a", "0b0c", "0b12", "0b13", "0b20", "0b21", "0b22"},
+		ProfilePS3:         {"0268"},
+		ProfilePS4:         {"05c4", "09cc", "0ba0"},
+		ProfilePlayStation: {"0ce6", "0df2"},
 		ProfileNintendo:    {"2006", "2007", "2009", "200e", "2017"},
 	}
-	vendor := map[string]string{ProfileXbox: "045e", ProfilePlayStation: "054c", ProfileNintendo: "057e"}
+	vendor := map[string]string{ProfileXbox: "045e", ProfileXbox360: "045e", ProfilePlayStation: "054c",
+		ProfilePS4: "054c", ProfilePS3: "054c", ProfileNintendo: "057e"}
 	n := 0
 	for family, products := range want {
 		for _, p := range products {
@@ -92,8 +93,8 @@ func TestApplyDeviceProfile(t *testing.T) {
 		pads    []deviceInfo
 		want    []string
 	}{
-		{"auto", []deviceInfo{xpadPad, ds3Pad, unknown}, []string{ProfileXbox, ProfilePlayStation, ProfileGeneric}},
-		{"", []deviceInfo{ds3Pad}, []string{ProfilePlayStation}},
+		{"auto", []deviceInfo{xpadPad, ds3Pad, unknown}, []string{ProfileXbox360, ProfilePS3, ProfileGeneric}},
+		{"", []deviceInfo{ds3Pad}, []string{ProfilePS3}},
 		{"nintendo", []deviceInfo{xpadPad, ds3Pad}, []string{ProfileNintendo, ProfileNintendo}},
 	} {
 		cfg := DefaultConfig()

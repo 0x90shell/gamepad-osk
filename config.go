@@ -78,7 +78,7 @@ type GamepadConfig struct {
 	LongPressMs   int
 	SwapXY        string // "auto", "true", "false": x and y trade codes (Xbox driver fix)
 	SwapAB        string // "auto", "true", "false": a and b trade codes (Switch 2 Pro driver fix)
-	Controller    string // auto, xbox, playstation, nintendo, 8bitdo, generic (button names)
+	Controller    string // auto, xbox, xbox360, playstation, ps4, ps3, nintendo, 8bitdo, generic (button names)
 	MouseStick    string // "left" or "right" (nav uses the other stick)
 	ToggleCombo   string // e.g. "select+start", empty = disabled
 	ComboPeriodMs int    // timing window for combo detection (default 200)
@@ -424,7 +424,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString(line(kv("deadzone", strconv.FormatFloat(cfg.Gamepad.Deadzone, 'f', -1, 64)), "stick deadzone (0.0-1.0)"))
 	b.WriteString(line(kvf("nav_curve", cfg.Gamepad.NavCurve), "0-100, a small nav stick tilt repeats slower (0 = off)"))
 	b.WriteString(line(kvf("long_press_ms", cfg.Gamepad.LongPressMs), "ms to hold for the accent popup or a lone Super (100-5000)"))
-	b.WriteString(line(kv("controller", cfg.Gamepad.Controller), "button names: auto (first-party pads by ID, else generic), xbox, playstation, nintendo, 8bitdo, generic"))
+	b.WriteString(line(kv("controller", cfg.Gamepad.Controller), "button names: auto (first-party pads by ID, else generic), xbox, xbox360, playstation, ps4, ps3, nintendo, 8bitdo, generic"))
 	b.WriteString(line(kv("mouse_stick", cfg.Gamepad.MouseStick), "left or right - nav uses the other stick"))
 	b.WriteString(line(kv("toggle_combo", cfg.Gamepad.ToggleCombo), "built-in show/hide combo (empty = disabled, use --toggle/evsieve)"))
 	b.WriteString("                             # format: button+button (2-4 buttons, + separated)\n")
@@ -1169,7 +1169,7 @@ var configRules = []configRule{
 	{
 		bad: func(c Config) bool { return !validController(c.Gamepad.Controller) },
 		msg: func(c Config) string {
-			return fmt.Sprintf("controller %q is not valid (use auto, xbox, playstation, nintendo, 8bitdo or generic)", c.Gamepad.Controller)
+			return fmt.Sprintf("controller %q is not valid (use auto, xbox, xbox360, playstation, ps4, ps3, nintendo, 8bitdo or generic)", c.Gamepad.Controller)
 		},
 		fix: func(c *Config, def Config) string {
 			c.Gamepad.Controller = def.Gamepad.Controller

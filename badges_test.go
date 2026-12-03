@@ -61,8 +61,11 @@ func TestKeyPadIcons(t *testing.T) {
 		}
 	}
 	// every name a known pad prints has an icon
-	for _, id := range []string{ProfileXbox, ProfilePlayStation, ProfileNintendo, Profile8BitDo} {
-		for button, label := range ControllerProfiles[id].Labels {
+	for id, p := range ControllerProfiles {
+		if id == ProfileGeneric {
+			continue
+		}
+		for button, label := range p.Labels {
 			if _, ok := padIcons[label]; !ok {
 				t.Errorf("%s: no icon for %s (%q)", id, button, label)
 			}
@@ -216,6 +219,38 @@ func TestFitBadge(t *testing.T) {
 	} {
 		if w, ok := fitBadge(c.tw, c.h, c.maxW); w != c.want || ok != c.ok {
 			t.Errorf("fitBadge(%d, %d, %d) = %d, %v; want %d, %v", c.tw, c.h, c.maxW, w, ok, c.want, c.ok)
+		}
+	}
+}
+
+// Each generation shows the Select and Start its pad prints, with that
+// button's icon; the DualSense's Create has none and shows Share's.
+func TestGenerationSelectStart(t *testing.T) {
+	g := DefaultConfig().Gamepad
+	g.Buttons.Backspace, g.Buttons.Space = "select", "start"
+	for _, c := range []struct {
+		id, family, sel, start, selIcon, startIcon string
+	}{
+		{ProfileXbox, ProfileXbox, "View", "Menu", "\u21fa", "\u21fb"},
+		{ProfileXbox360, ProfileXbox, "Back", "Start", "\u21ff", "\u21f8"},
+		{ProfilePlayStation, ProfilePlayStation, "Create", "Options", "\u21e6", "\u21e8"},
+		{ProfilePS4, ProfilePlayStation, "Share", "Options", "\u21e6", "\u21e8"},
+		{ProfilePS3, ProfilePlayStation, "Select", "Start", "\u21f7", "\u21f8"},
+	} {
+		p := ControllerProfiles[c.id]
+		b := BuildKeyBadges(g, "pad", p)
+		if b[KEY_BACKSPACE] != (KeyBadge{Label: c.sel, Icon: c.selIcon}) || b[KEY_SPACE] != (KeyBadge{Label: c.start, Icon: c.startIcon}) {
+			t.Errorf("%s: select %+v, start %+v; want %s %q, %s %q", c.id, b[KEY_BACKSPACE], b[KEY_SPACE], c.sel, c.selIcon, c.start, c.startIcon)
+		}
+		// everything else is the family's
+		family := ControllerProfiles[c.family]
+		if !reflect.DeepEqual(p.Colors, family.Colors) {
+			t.Errorf("%s: colours differ from %s", c.id, c.family)
+		}
+		for button, label := range family.Labels {
+			if button != "select" && button != "start" && p.Labels[button] != label {
+				t.Errorf("%s: %s prints %q, want %s's %q", c.id, button, p.Labels[button], c.family, label)
+			}
 		}
 	}
 }

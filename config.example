@@ -30,7 +30,7 @@ grab = true                  # grab device when visible (prevents input bleed to
 deadzone = 0.25              # stick deadzone (0.0-1.0)
 nav_curve = 0                # 0-100, a small nav stick tilt repeats slower (0 = off)
 long_press_ms = 500          # ms to hold for the accent popup or a lone Super (100-5000)
-controller = auto            # button names: auto (first-party pads by ID, else generic), xbox, playstation, nintendo, 8bitdo, generic
+controller = auto            # button names: auto (first-party pads by ID, else generic), xbox, xbox360, playstation, ps4, ps3, nintendo, 8bitdo, generic
 mouse_stick = right          # left or right - nav uses the other stick
 toggle_combo =               # built-in show/hide combo (empty = disabled, use --toggle/evsieve)
                              # format: button+button (2-4 buttons, + separated)

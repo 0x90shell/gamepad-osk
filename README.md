@@ -323,7 +323,7 @@ key_hints = pad      # the button hints on Backspace, Space, Enter, Shift and Ca
 - `text`: the names the pad prints, written on the key.
 - `off`: nothing.
 
-A pad that is not recognised gets the generic icons; `controller` in `[gamepad]` sets the pad by hand. Without Promptfont, `pad` and `pad_color` write the names instead.
+Older Xbox and PlayStation pads show the Select and Start they print: Back and Start on a 360, Share on a PS4, Select and Start on a PS3. A pad that is not recognised gets the generic icons; `controller` in `[gamepad]` sets the pad by hand. Without Promptfont, `pad` and `pad_color` write the names instead.
 
 Themes where a dark shadow would not show use a colored glow instead.
 
