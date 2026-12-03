@@ -173,19 +173,25 @@ func BuildKeyBadges(cfg GamepadConfig, hints string, p ControllerProfile) map[in
 		if k.button == "" {
 			continue
 		}
-		b := KeyBadge{Label: p.Label(k.button)}
-		if hints != "text" {
-			b.Icon = padIcons[b.Label]
-			if g := table[k.button].Glyph; g != "" && (b.Icon == "" || p.ID == ProfileGeneric) {
-				b.Icon = g
-			}
-		}
-		if hints == "pad_color" {
-			b.Color = p.Colors[k.button]
-		}
-		badges[k.code] = b
+		badges[k.code] = buttonBadge(k.button, hints, p, table)
 	}
 	return badges
+}
+
+// buttonBadge is what a positional config button shows in profile p with
+// hints = pad, pad_color or text.
+func buttonBadge(button, hints string, p ControllerProfile, table map[string]ButtonInfo) KeyBadge {
+	b := KeyBadge{Label: p.Label(button)}
+	if hints != "text" {
+		b.Icon = padIcons[b.Label]
+		if g := table[button].Glyph; g != "" && (b.Icon == "" || p.ID == ProfileGeneric) {
+			b.Icon = g
+		}
+	}
+	if hints == "pad_color" {
+		b.Color = p.Colors[button]
+	}
+	return b
 }
 
 // GetControllerProfile returns the profile for id, falling back to generic.
