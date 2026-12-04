@@ -992,16 +992,12 @@ func CalcUnitSize(layout [][]KeyDef, screenWidth int32, cfg Config) int32 {
 		return int32(cfg.Keys.UnitSize) //nolint:gosec // G115: unit size fits in int32
 	}
 	var maxUnits float64
-	var maxKeys int
 	for _, row := range layout {
 		ru := 0.0
 		for _, k := range row {
 			ru += k.Width
 		}
-		if ru > maxUnits {
-			maxUnits = ru
-			maxKeys = len(row)
-		}
+		maxUnits = max(maxUnits, ru)
 	}
 	scale := float64(cfg.Keys.Scale) / 100.0
 	if scale <= 0 {
@@ -1009,7 +1005,9 @@ func CalcUnitSize(layout [][]KeyDef, screenWidth int32, cfg Config) int32 {
 	}
 	target := float64(screenWidth) * scale
 	pad := float64(cfg.Keys.Padding)
-	unit := (target - float64(maxKeys+1)*pad) / maxUnits
+	// a row is maxUnits pitches of unit+pad plus one pad (keySpan), so
+	// the window stays within target whatever the padding
+	unit := math.Floor((target-pad)/maxUnits) - pad
 	if unit < 30 {
 		unit = 30
 	}

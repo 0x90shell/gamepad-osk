@@ -321,6 +321,49 @@ func TestCalcWindowSizeEmptyRow(t *testing.T) {
 	}
 }
 
+// The window fills scale of the screen within one pixel per unit of the
+// widest row, whatever the padding: more padding makes the keys smaller,
+// not the window wider.
+func TestUnitSizeFollowsScale(t *testing.T) {
+	const units = 15 // QWERTY's widest row
+	for _, sw := range []int32{1280, 1920, 2560, 3840} {
+		for _, scale := range []int{50, 70, 100} {
+			for _, pad := range []int{0, 4, 12, 40} {
+				cfg := DefaultConfig()
+				cfg.Keys.Scale, cfg.Keys.Padding = scale, pad
+				unit := CalcUnitSize(LayoutQWERTY, sw, cfg)
+				if unit == 30 {
+					continue // the smallest keys: the window grows past scale
+				}
+				w, _ := CalcWindowSize(LayoutQWERTY, unit, int32(pad), 20) //nolint:gosec // G115: small test padding
+				target := sw * int32(scale) / 100                          //nolint:gosec // G115: small test scale
+				if w > target || w <= target-units {
+					t.Errorf("%d px at %d%%, padding %d: window %d wide, want %d or up to %d less", sw, scale, pad, w, target, units-1)
+				}
+			}
+		}
+	}
+}
+
+// unit_size wins over scale, a scale of 0 means 70%, and keys never go
+// under 30 px however small the screen.
+func TestUnitSizeLimits(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Keys.UnitSize = 45
+	if u := CalcUnitSize(LayoutQWERTY, 1920, cfg); u != 45 {
+		t.Errorf("unit_size 45: unit %d", u)
+	}
+	cfg.Keys.UnitSize, cfg.Keys.Scale, cfg.Keys.Padding = 0, 0, 4
+	want := CalcUnitSize(LayoutQWERTY, 1920, func() Config { c := cfg; c.Keys.Scale = 70; return c }())
+	if u := CalcUnitSize(LayoutQWERTY, 1920, cfg); u != want {
+		t.Errorf("scale 0: unit %d, want %d as at 70%%", u, want)
+	}
+	cfg.Keys.Scale = 50
+	if u := CalcUnitSize(LayoutQWERTY, 640, cfg); u != 30 {
+		t.Errorf("640 px at 50%%: unit %d, want 30", u)
+	}
+}
+
 // The icons take the largest size from 150% down to 125% that keeps the
 // legend on one line, trying the largest first, and stay at 150% when none does.
 func TestIconPct(t *testing.T) {
