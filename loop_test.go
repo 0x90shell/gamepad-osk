@@ -22,9 +22,10 @@ type fakePad struct {
 	reconnects  int
 	sensitivity int
 	events      []Action
-	loseOnRead  bool   // the next ReadEvents finds the pad gone (fd -1)
-	onRead      func() // called by each ReadEvents
-	profile     string // what Profile names, generic when empty
+	loseOnRead  bool       // the next ReadEvents finds the pad gone (fd -1)
+	onRead      func()     // called by each ReadEvents
+	profile     string     // what Profile names, generic when empty
+	sticks      *padSticks // what Sticks says, both when nil
 }
 
 func (p *fakePad) ReadEvents() []Action {
@@ -47,6 +48,12 @@ func (p *fakePad) SetSensitivity(v int) {
 	p.sensitivity = v
 }
 func (p *fakePad) Profile() ControllerProfile { return GetControllerProfile(p.profile) }
+func (p *fakePad) Sticks() padSticks {
+	if p.sticks != nil {
+		return *p.sticks
+	}
+	return bothSticks
+}
 func (p *fakePad) Reconnect() bool {
 	p.reconnects++
 	if p.reconnectOK {

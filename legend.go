@@ -1,5 +1,7 @@
 package main
 
+import "slices"
+
 // LegendItem is one entry of the legend under the keys: the buttons, then
 // what they do.
 type LegendItem struct {
@@ -16,11 +18,28 @@ const (
 	textDpad   = "✛" // the d-pad's name chip with key_hints = text
 )
 
+// Texts of the legend items that go first when the legend needs more than
+// legendMaxLines: Flip view, then On/Off.
+const (
+	textFlip       = "Flip view"
+	textOnOff      = "On/Off"
+	legendMaxLines = 2
+)
+
+var legendDropOrder = []string{textFlip, textOnOff}
+
+// padSticks says which sticks the pad has. A pad without a stick has no
+// click on it either.
+type padSticks struct{ left, right bool }
+
+var bothSticks = padSticks{true, true}
+
 // BuildLegend lists what the buttons do, typing first, then the mouse, then
 // showing and hiding. Actions a key already shows (Backspace, Space, Enter,
 // Shift, Caps) are left out unless hints is off. The buttons look as they do
-// on the keys; with hints off, as with pad. daemon: close hides.
-func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool) []LegendItem {
+// on the keys; with hints off, as with pad. daemon: close hides. A stick
+// the pad lacks is left out, with its click.
+func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool, sticks padSticks) []LegendItem {
 	keysShow := hints != "off"
 	switch hints {
 	case "off":
@@ -65,9 +84,14 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool) []L
 	mouseStick := stick(iconRStick, stickName("r3", "RS", "R stick"))
 	navStick := stick(iconLStick, stickName("l3", "LS", "L stick"))
 	mouseClick, navClick := "r3", "l3"
+	mouseHas, navHas := sticks.right, sticks.left
 	if g.MouseStick == "left" {
 		mouseStick, navStick = navStick, mouseStick
 		mouseClick, navClick = navClick, mouseClick
+		mouseHas, navHas = navHas, mouseHas
+	}
+	if !mouseHas {
+		mouseClick = ""
 	}
 
 	add("Type", g.Buttons.Press)
@@ -76,24 +100,32 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool) []L
 		add("Space", g.Buttons.Space)
 		add("Enter", g.Buttons.Enter)
 		add("Shift (hold)", g.Buttons.Shift)
-		add("Caps Lock", navClick)
+		if navHas {
+			add("Caps Lock", navClick)
+		}
 	}
 	dpad := stick(iconDpad, "D-pad")
 	if hints == "text" {
 		dpad.Label = textDpad
 	}
-	items = append(items, LegendItem{Chips: []KeyBadge{dpad, navStick}, Text: "Move"})
+	move := []KeyBadge{dpad}
+	if navHas {
+		move = append(move, navStick)
+	}
+	items = append(items, LegendItem{Chips: move, Text: "Move"})
 	if daemon {
 		add("Hide", g.Buttons.Close)
 	} else {
 		add("Close", g.Buttons.Close)
 	}
 	if cfg.Mouse.Enabled {
-		items = append(items, LegendItem{Chips: []KeyBadge{mouseStick}, Text: "Mouse"})
+		if mouseHas {
+			items = append(items, LegendItem{Chips: []KeyBadge{mouseStick}, Text: "Mouse"})
+		}
 		add("Left click", g.Buttons.LeftClick, mouseClick)
 		add("Right click", g.Buttons.RightClick)
 	}
-	add("Flip view", g.Buttons.PositionToggle)
+	add(textFlip, g.Buttons.PositionToggle)
 	if combo, err := parseComboString(g.ToggleCombo); err == nil && combo != nil {
 		var chips []KeyBadge
 		for _, cb := range combo {
@@ -101,7 +133,7 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool) []L
 			// the d-pad and guide, which padTable lacks: no table check
 			chips = append(chips, buttonBadge(cb.Name, hints, p, table))
 		}
-		items = append(items, LegendItem{Chips: chips, Combo: true, Text: "On/Off"})
+		items = append(items, LegendItem{Chips: chips, Combo: true, Text: textOnOff})
 	}
 	return items
 }
@@ -157,7 +189,7 @@ func wrapLegend(items []LegendItem, maxW int32, m legendMeasure) [][]LegendItem 
 func legendLines(cfg Config, hints string, daemon bool, maxW int32, m legendMeasure) int {
 	n := 0
 	for _, p := range ControllerProfiles {
-		lines, _ := layoutLegend(BuildLegend(cfg, hints, p, daemon), maxW, m)
+		lines, _ := layoutLegend(BuildLegend(cfg, hints, p, daemon, bothSticks), maxW, m)
 		n = max(n, len(lines))
 	}
 	return n
@@ -165,10 +197,20 @@ func legendLines(cfg Config, hints string, daemon bool, maxW int32, m legendMeas
 
 // layoutLegend wraps items into lines no wider than maxW, with the gaps
 // fitMeasure picks, which it also returns: the reserved lines and the
-// drawn ones come from here alike.
+// drawn ones come from here alike. Past legendMaxLines it drops items in
+// legendDropOrder, then keeps the first legendMaxLines lines.
 func layoutLegend(items []LegendItem, maxW int32, m legendMeasure) ([][]LegendItem, legendMeasure) {
-	m = fitMeasure(items, maxW, m)
-	return wrapLegend(items, maxW, m), m
+	fm := fitMeasure(items, maxW, m)
+	lines := wrapLegend(items, maxW, fm)
+	for _, text := range legendDropOrder {
+		if len(lines) <= legendMaxLines {
+			break
+		}
+		items = slices.DeleteFunc(slices.Clone(items), func(it LegendItem) bool { return it.Text == text })
+		fm = fitMeasure(items, maxW, m)
+		lines = wrapLegend(items, maxW, fm)
+	}
+	return lines[:min(len(lines), legendMaxLines)], fm
 }
 
 // fitMeasure is m, or m with smaller gaps when only those fit items on

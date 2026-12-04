@@ -56,6 +56,12 @@ func (s *syncPad) Profile() ControllerProfile {
 	return s.p.Profile()
 }
 
+func (s *syncPad) Sticks() padSticks {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.p.Sticks()
+}
+
 func (s *syncPad) Grab() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

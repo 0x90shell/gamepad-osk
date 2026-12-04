@@ -708,6 +708,7 @@ func simulateOpen(gp *GamepadReader, axes ...uint16) {
 	for _, ax := range axes {
 		gp.hasAxis[ax] = true
 	}
+	gp.axesKnown = true
 	gp.detectLayout()
 	gp.initButtonMap()
 }
@@ -1543,6 +1544,33 @@ func TestOpenStateAndGrabLogged(t *testing.T) {
 		s.call()
 		if got := out.String(); (s.want == "") != (got == "") || !strings.Contains(got, s.want) {
 			t.Errorf("logged %q, want %q", got, s.want)
+		}
+	}
+}
+
+// Sticks reports the sticks of the open pad from its axes: both before a
+// pad opens, the right one on Z and RZ for a DInput layout.
+func TestSticks(t *testing.T) {
+	if got := NewGamepadReader(DefaultConfig()).Sticks(); got != bothSticks {
+		t.Errorf("no pad open: %+v, want both", got)
+	}
+	for _, tc := range []struct {
+		name string
+		axes []uint16
+		want padSticks
+	}{
+		{"xbox", []uint16{ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ}, bothSticks},
+		{"dinput", []uint16{ABS_X, ABS_Y, ABS_Z, ABS_RZ}, bothSticks},
+		{"no sticks", nil, padSticks{}},
+		{"triggers only", []uint16{ABS_Z, ABS_RZ, ABS_RX}, padSticks{}},
+		{"left only", []uint16{ABS_X, ABS_Y}, padSticks{left: true}},
+		{"right only", []uint16{ABS_RX, ABS_RY}, padSticks{right: true}},
+		{"half a stick", []uint16{ABS_X, ABS_RY}, padSticks{}},
+	} {
+		gp := NewGamepadReader(DefaultConfig())
+		simulateOpen(gp, tc.axes...)
+		if got := gp.Sticks(); got != tc.want {
+			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
 		}
 	}
 }
