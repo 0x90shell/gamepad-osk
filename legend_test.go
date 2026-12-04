@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -28,9 +29,9 @@ func TestLegendDefault(t *testing.T) {
 	got := BuildLegend(DefaultConfig(), "pad", ControllerProfiles[ProfileXbox], false)
 	want := []LegendItem{
 		{Chips: []KeyBadge{{Label: "A", Icon: "⇓"}}, Text: "Type"},
-		{Chips: []KeyBadge{{Label: "D-pad", Icon: iconDpad}, {Label: "LS", Icon: iconLStick}}, Text: "Move"},
+		{Chips: []KeyBadge{{Label: "D-pad", Icon: iconDpad}, {Label: "L stick", Icon: iconLStick}}, Text: "Move"},
 		{Chips: []KeyBadge{{Label: "B", Icon: "⇒"}}, Text: "Close"},
-		{Chips: []KeyBadge{{Label: "RS", Icon: iconRStick}}, Text: "Mouse"},
+		{Chips: []KeyBadge{{Label: "R stick", Icon: iconRStick}}, Text: "Mouse"},
 		{Chips: []KeyBadge{{Label: "RB", Icon: "↙"}, {Label: "RS", Icon: "↻"}}, Text: "Left click"},
 		{Chips: []KeyBadge{{Label: "LB", Icon: "↘"}}, Text: "Right click"},
 		{Chips: []KeyBadge{{Label: "Menu", Icon: "⇻"}}, Text: "Flip view"},
@@ -384,5 +385,67 @@ func TestLegendLinesSqueeze(t *testing.T) {
 	}
 	if got := legendLines(cfg, "pad", false, maxW, testMeasure); got != 1 {
 		t.Errorf("%d px: %d lines, want 1 with squeezed gaps", maxW, got)
+	}
+}
+
+// The stick chips share no name with each other or a button, whatever
+// the mouse stick, mouse switch or buttons on the clicks: with key_hints =
+// text, or without Promptfont, a chip shows only its name.
+func TestLegendStickNamesDistinct(t *testing.T) {
+	for _, stick := range []string{"right", "left"} {
+		for _, mouse := range []bool{true, false} {
+			for _, combo := range []string{"select+start", "l3+r3"} {
+				cfg := DefaultConfig()
+				cfg.Gamepad.ToggleCombo = combo
+				cfg.Gamepad.MouseStick = stick
+				cfg.Mouse.Enabled = mouse
+				if combo == "l3+r3" {
+					cfg.Gamepad.Buttons.Press = "l3"
+				}
+				for _, hints := range []string{"pad", "pad_color", "generic", "text", "off"} {
+					for id, p := range ControllerProfiles {
+						name := fmt.Sprintf("%s %s mouse_stick=%s mouse=%v %s", hints, id, stick, mouse, combo)
+						items := BuildLegend(cfg, hints, p, false)
+						move, ok := legendItem(items, "Move")
+						if !ok || len(move.Chips) != 2 {
+							t.Fatalf("%s: Move is %+v", name, move)
+						}
+						sticks := map[string]bool{move.Chips[1].Label: true}
+						if m, ok := legendItem(items, "Mouse"); ok != mouse {
+							t.Fatalf("%s: Mouse listed %v", name, ok)
+						} else if ok {
+							if sticks[m.Chips[0].Label] {
+								t.Errorf("%s: both sticks are %q", name, m.Chips[0].Label)
+							}
+							sticks[m.Chips[0].Label] = true
+						}
+						for _, it := range items {
+							for _, ch := range it.Chips {
+								if sticks[ch.Label] && it.Text != "Move" && it.Text != "Mouse" {
+									t.Errorf("%s: %q is a stick and a button on %q", name, ch.Label, it.Text)
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// Pads that name their clicks LS and RS spell the sticks out; the others
+// keep the short names.
+func TestLegendStickNames(t *testing.T) {
+	for id, want := range map[string][2]string{
+		ProfileXbox: {"L stick", "R stick"}, ProfileXbox360: {"L stick", "R stick"},
+		ProfileNintendo: {"L stick", "R stick"}, Profile8BitDo: {"L stick", "R stick"},
+		ProfilePlayStation: {"LS", "RS"}, ProfilePS4: {"LS", "RS"}, ProfilePS3: {"LS", "RS"}, ProfileGeneric: {"LS", "RS"},
+	} {
+		items := BuildLegend(DefaultConfig(), "text", ControllerProfiles[id], false)
+		move, _ := legendItem(items, "Move")
+		mouse, _ := legendItem(items, "Mouse")
+		if got := [2]string{move.Chips[1].Label, mouse.Chips[0].Label}; got != want {
+			t.Errorf("%s: sticks %q, want %q", id, got, want)
+		}
 	}
 }

@@ -53,7 +53,17 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool) []L
 		}
 	}
 
-	mouseStick, navStick := stick(iconRStick, "RS"), stick(iconLStick, "LS")
+	// LS and RS, unless the pad gives those names to the stick clicks
+	// (Xbox, Nintendo, 8BitDo): with key_hints = text, or without
+	// Promptfont, a chip shows only its name
+	stickName := func(click, short, long string) string {
+		if p.Label(click) == short {
+			return long
+		}
+		return short
+	}
+	mouseStick := stick(iconRStick, stickName("r3", "RS", "R stick"))
+	navStick := stick(iconLStick, stickName("l3", "LS", "L stick"))
 	mouseClick, navClick := "r3", "l3"
 	if g.MouseStick == "left" {
 		mouseStick, navStick = navStick, mouseStick
