@@ -88,8 +88,10 @@ func BuildActionMap(cfg GamepadConfig, clicks bool) ActionMap {
 
 	setBtn := func(buttonName string, action ActionType) {
 		info, ok := table[buttonName]
-		if !ok {
+		if !ok && buttonName != "" { // empty: no button for the action
 			log.Printf("Warning: unknown button %q in config", buttonName)
+		}
+		if !ok {
 			return
 		}
 		if info.IsAxis {
