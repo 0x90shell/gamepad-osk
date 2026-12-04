@@ -532,11 +532,60 @@ func TestLegendOneLine(t *testing.T) {
 			f.fitIcons(cfg, false, width, unit, 4)
 			m := f.legendMeasure(unit)
 			for id, p := range ControllerProfiles {
-				lines, _ := layoutLegend(BuildLegend(cfg, hints, p, false), width-8, m)
+				lines, _ := layoutLegend(BuildLegend(cfg, hints, p, false, bothSticks), width-8, m)
 				if len(lines) != 1 || f.iconPct != iconPctMax {
 					t.Errorf("%d px %s %s: %d lines at %d%%, want 1 at 150%%", sw, hints, id, len(lines), f.iconPct)
 				}
 			}
 		}
+	}
+}
+
+// In the real fonts, small keys with the legend in off mode would need a
+// third line: the legend keeps two, drops Flip view first, and keeps
+// On/Off when that alone is enough.
+func TestLegendCapRealFonts(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Theme.Legend = true
+	cfg.Gamepad.ToggleCombo = "select+start"
+	seen := map[string]bool{}
+	for unit := int32(20); unit <= 65; unit++ {
+		width, _ := CalcWindowSize(LayoutQWERTY, unit, 4, 20)
+		f := openTestFonts(t, unit)
+		for _, hints := range []string{"off", "pad", "pad_color", "generic", "text"} {
+			cfg.Theme.KeyHints = hints
+			f.fitIcons(cfg, false, width, unit, 4)
+			m := f.legendMeasure(unit)
+			if n, _ := f.legendSpace(cfg, false, width, unit, 4); n > legendMaxLines {
+				t.Errorf("unit %d %s: %d lines kept", unit, hints, n)
+			}
+			for id, p := range ControllerProfiles {
+				items := BuildLegend(cfg, hints, p, false, bothSticks)
+				full := wrapLegend(items, width-8, fitMeasure(items, width-8, m))
+				lines, _ := layoutLegend(items, width-8, m)
+				drawn := map[string]bool{}
+				for _, line := range lines {
+					for _, it := range line {
+						drawn[it.Text] = true
+					}
+				}
+				switch {
+				case len(full) <= legendMaxLines:
+					if !drawn[textFlip] || !drawn[textOnOff] {
+						t.Errorf("unit %d %s %s: fits %d lines but dropped items", unit, hints, id, len(full))
+					}
+				case drawn[textFlip]:
+					t.Errorf("unit %d %s %s: %d lines needed, Flip view kept", unit, hints, id, len(full))
+				case drawn[textOnOff]:
+					seen["flip only"] = true
+				default:
+					seen["both"] = true
+				}
+			}
+		}
+	}
+	t.Logf("drops seen: %v", seen)
+	if !seen["flip only"] {
+		t.Error("no size drops Flip view alone: the case does not show the order")
 	}
 }

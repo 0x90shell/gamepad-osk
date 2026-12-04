@@ -183,6 +183,7 @@ type GamepadReader struct {
 	// DInput/HID-generic layout (e.g. 8BitDo over Bluetooth): right stick on
 	// ABS_Z/ABS_RZ, no ABS_RX/ABS_RY, triggers digital (BTN_TL2/BTN_TR2).
 	hasAxis      map[uint16]bool
+	axesKnown    bool // hasAxis is from an open pad
 	dinputLayout bool
 
 	// Toggle combo state
@@ -363,6 +364,9 @@ func (gp *GamepadReader) Open(devicePath string) bool {
 	gp.watch.start(fd)
 	gp.readAxisInfo()
 	gp.detectLayout()
+	if st := gp.Sticks(); st != bothSticks {
+		log.Printf("Pad sticks: left %v, right %v: the legend leaves out the missing ones", st.left, st.right)
+	}
 	// Auto-detect swap_xy for Xbox controllers (xpad/xpadneo/xone drivers
 	// emit BTN_X (=0x133, kernel alias for BTN_NORTH) for the physical X
 	// button at the WEST position). SDL2's gamecontrollerdb compensates for
@@ -647,6 +651,19 @@ func (gp *GamepadReader) readAxisInfo() {
 			gp.axisRanges[axis] = axisRange{axMin, axMax}
 			Debugf("Axis 0x%x range: %d to %d, now %d", axis, axMin, axMax, info[0])
 		}
+	}
+	gp.axesKnown = true
+}
+
+// Sticks says which sticks the open pad has: both until a pad is open. On
+// a DInput layout the right stick is on ABS_Z and ABS_RZ.
+func (gp *GamepadReader) Sticks() padSticks {
+	if !gp.axesKnown {
+		return bothSticks
+	}
+	return padSticks{
+		left:  gp.hasAxis[ABS_X] && gp.hasAxis[ABS_Y],
+		right: gp.hasAxis[ABS_RX] && gp.hasAxis[ABS_RY] || gp.dinputLayout,
 	}
 }
 

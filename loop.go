@@ -19,6 +19,7 @@ type padDevice interface {
 	NeedsPolling() bool
 	SetSensitivity(value int)
 	Profile() ControllerProfile
+	Sticks() padSticks
 }
 
 // windowOps is what the main loop asks of the window: SDL, layer-shell and
@@ -491,7 +492,7 @@ func (app *App) checkReconnect() {
 		// another pad may print other names: a new frame carries them
 		app.kb.Badges = BuildKeyBadges(app.config.Gamepad, app.config.Theme.KeyHints, app.pad.Profile())
 		if app.config.Theme.Legend {
-			app.kb.Legend = BuildLegend(app.config, app.config.Theme.KeyHints, app.pad.Profile(), app.daemon)
+			app.kb.Legend = BuildLegend(app.config, app.config.Theme.KeyHints, app.pad.Profile(), app.daemon, app.pad.Sticks())
 		}
 		app.out().MarkDirty()
 		app.out().Flash("Controller connected")

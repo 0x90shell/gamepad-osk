@@ -137,9 +137,10 @@ func TestReconnectRenamesBadges(t *testing.T) {
 	app.config.Theme.KeyHints = "pad_color"
 	app.config.Theme.Legend = true
 	app.kb.Badges = BuildKeyBadges(app.config.Gamepad, "pad_color", ControllerProfiles[ProfileXbox])
-	app.kb.Legend = BuildLegend(app.config, "pad_color", ControllerProfiles[ProfileXbox], false)
+	app.kb.Legend = BuildLegend(app.config, "pad_color", ControllerProfiles[ProfileXbox], false, bothSticks)
 	l.pad.fd, l.pad.reconnectOK, l.pad.profile = -1, true, ProfilePlayStation
-	app.ui = queuedUI{app} // as when running: a flash alone publishes no frame
+	l.pad.sticks = &padSticks{left: true} // no right stick: the mouse goes
+	app.ui = queuedUI{app}                // as when running: a flash alone publishes no frame
 	l.advance(2000)
 	app.checkReconnect()
 	if !app.frameDirty {
@@ -150,6 +151,9 @@ func TestReconnectRenamesBadges(t *testing.T) {
 	}
 	if it, _ := legendItem(app.kb.Legend, "Type"); it.Chips[0].Label != "✕" {
 		t.Errorf("after a reconnect to a PlayStation pad, the legend types with %+v, want the cross", it.Chips)
+	}
+	if _, ok := legendItem(app.kb.Legend, "Mouse"); ok {
+		t.Error("after a reconnect to a pad without a right stick, the legend still lists Mouse")
 	}
 }
 
