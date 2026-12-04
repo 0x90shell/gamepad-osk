@@ -50,6 +50,7 @@ backspace = x                # backspace
 space = y                    # space
 shift = lt                   # shift (hold)
 # stick clicks: the mouse stick's click is left click, the other is Caps Lock (they follow mouse_stick); l3 and r3 are not used here
+# with [mouse] enabled = false, the click buttons and the mouse stick's click are free for other actions
 enter = rt                   # enter
 left_click = rb              # left mouse button (hold to drag)
 right_click = lb             # right mouse button

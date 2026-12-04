@@ -2,8 +2,10 @@ package main
 
 import (
 	"encoding/binary"
+	"fmt"
 	"math"
 	"os"
+	"slices"
 	"testing"
 	"time"
 )
@@ -296,13 +298,7 @@ func TestMouseRestartIsOneStep(t *testing.T) {
 // [mouse] enabled = false turns off the clicks with the pointer: no button,
 // stick click or trigger clicks; every other action stays.
 func TestMouseOffDropsClicks(t *testing.T) {
-	isClick := func(a ActionType) bool {
-		switch a {
-		case ActionLeftClick, ActionLeftClickRelease, ActionRightClick, ActionRightClickRelease:
-			return true
-		}
-		return false
-	}
+	clickActions := []ActionType{ActionLeftClick, ActionLeftClickRelease, ActionRightClick, ActionRightClickRelease}
 	for _, tc := range []struct {
 		enabled   bool
 		stick     string
@@ -328,7 +324,7 @@ func TestMouseOffDropsClicks(t *testing.T) {
 		clicks := 0
 		for _, actions := range []map[uint16]ActionType{m.BtnPress, m.BtnRelease, m.AxisActions, m.AxisRelease} {
 			for _, a := range actions {
-				if isClick(a) {
+				if slices.Contains(clickActions, a) {
 					clicks++
 				}
 			}
@@ -344,5 +340,87 @@ func TestMouseOffDropsClicks(t *testing.T) {
 			m.BtnPress[tc.caps] != ActionCapsToggle || m.BtnPress[BTN_TL] != ActionShiftOn {
 			t.Errorf("enabled = %v: other actions changed: %v", enabled, m.BtnPress)
 		}
+	}
+}
+
+// With the mouse off, the buttons left_click and right_click name and the
+// mouse stick's click take other actions: the config loads unchanged and
+// the pad sends those actions. With the mouse on the same file clashes.
+func TestMouseOffFreesClickButtons(t *testing.T) {
+	for _, tc := range []struct {
+		stick           string
+		mouse, caps     string
+		mouseC, capsBtn uint16
+	}{
+		{"right", "r3", "l3", BTN_THUMBR, BTN_THUMBL},
+		{"left", "l3", "r3", BTN_THUMBL, BTN_THUMBR},
+	} {
+		for _, enabled := range []bool{false, true} {
+			cfg := DefaultConfig()
+			cfg.Mouse.Enabled = enabled
+			cfg.Gamepad.MouseStick = tc.stick
+			b := &cfg.Gamepad.Buttons // left_click = rb, right_click = lb
+			b.Enter, b.Backspace, b.Space = "rb", "lb", tc.mouse
+			mine := *b
+			issues := checkConfig(cfg)
+			ValidateConfig(&cfg)
+			name := fmt.Sprintf("mouse_stick %s, enabled %v", tc.stick, enabled)
+			if enabled {
+				if len(issues) != 1 || cfg.Gamepad.Buttons != DefaultConfig().Gamepad.Buttons {
+					t.Errorf("%s: issues %q, buttons %+v; want one clash and the defaults", name, issues, cfg.Gamepad.Buttons)
+				}
+				continue
+			}
+			if issues != nil || cfg.Gamepad.Buttons != mine {
+				t.Errorf("%s: issues %q, buttons %+v; want none and the file's buttons", name, issues, cfg.Gamepad.Buttons)
+			}
+			gp := NewGamepadReader(cfg)
+			gp.initButtonMap()
+			m := gp.actionMap
+			for _, c := range []struct {
+				what      string
+				got, want ActionType
+			}{
+				{"rb", m.BtnPress[BTN_TR], ActionEnter},
+				{"rb release", m.BtnRelease[BTN_TR], ActionEnterRelease},
+				{"lb", m.BtnPress[BTN_TL], ActionBackspace},
+				{"lb release", m.BtnRelease[BTN_TL], ActionBackspaceRelease},
+				{tc.mouse, m.BtnPress[tc.mouseC], ActionSpace},
+				{tc.mouse + " release", m.BtnRelease[tc.mouseC], ActionSpaceRelease},
+				{tc.caps, m.BtnPress[tc.capsBtn], ActionCapsToggle},
+				{"rt axis", m.AxisActions[ABS_RZ], ActionNone},
+			} {
+				if c.got != c.want {
+					t.Errorf("%s: %s = %v, want %v", name, c.what, c.got, c.want)
+				}
+			}
+			if a := gp.handleEvent(evdevEV_KEY, BTN_TR, 1); a.Type != ActionEnter {
+				t.Errorf("%s: pressing rb sends %v, want enter", name, a.Type)
+			}
+			_ = gp.handleEvent(evdevEV_KEY, BTN_TR, 0)
+		}
+	}
+}
+
+// A trigger freed from a click takes its new action on the axis and, for
+// digital triggers, the button, with both releases.
+func TestMouseOffFreesTrigger(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Mouse.Enabled = false
+	b := &cfg.Gamepad.Buttons
+	b.LeftClick, b.RightClick, b.Enter, b.Shift = "rt", "lt", "rt", "lt"
+	if issues := checkConfig(cfg); issues != nil {
+		t.Fatalf("issues %q", issues)
+	}
+	gp := NewGamepadReader(cfg)
+	gp.initButtonMap()
+	m := gp.actionMap
+	if m.AxisActions[ABS_RZ] != ActionEnter || m.AxisRelease[ABS_RZ] != ActionEnterRelease ||
+		m.BtnPress[BTN_TR2] != ActionEnter || m.BtnRelease[BTN_TR2] != ActionEnterRelease {
+		t.Errorf("rt: axis %v/%v, button %v/%v; want enter and its release",
+			m.AxisActions[ABS_RZ], m.AxisRelease[ABS_RZ], m.BtnPress[BTN_TR2], m.BtnRelease[BTN_TR2])
+	}
+	if gp.shiftAxis != ABS_Z || m.AxisActions[ABS_Z] != ActionShiftOn {
+		t.Errorf("lt: shift axis %v, action %v; want shift on ABS_Z", gp.shiftAxis, m.AxisActions[ABS_Z])
 	}
 }

@@ -448,6 +448,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString(line(kv("space", cfg.Gamepad.Buttons.Space), "space"))
 	b.WriteString(line(kv("shift", cfg.Gamepad.Buttons.Shift), "shift (hold)"))
 	b.WriteString("# stick clicks: the mouse stick's click is left click, the other is Caps Lock (they follow mouse_stick); l3 and r3 are not used here\n")
+	b.WriteString("# with [mouse] enabled = false, the click buttons and the mouse stick's click are free for other actions\n")
 	b.WriteString(line(kv("enter", cfg.Gamepad.Buttons.Enter), "enter"))
 	b.WriteString(line(kv("left_click", cfg.Gamepad.Buttons.LeftClick), "left mouse button (hold to drag)"))
 	b.WriteString(line(kv("right_click", cfg.Gamepad.Buttons.RightClick), "right mouse button"))
@@ -1235,20 +1236,28 @@ func buttonList(b ButtonsConfig) string {
 
 // buttonClashes lists buttons given to two actions. Stick clicks are taken
 // by Caps Lock and left click (by mouse_stick), so an action on l3 or r3
-// never fires.
+// never fires. With the mouse off the clicks take no button.
 func buttonClashes(c Config) []string {
 	b := c.Gamepad.Buttons
-	owner := map[string]string{"l3": "Caps Lock (stick click)", "r3": "left click (stick click)"}
+	caps, mouse := "l3", "r3"
 	if c.Gamepad.MouseStick == "left" {
-		owner = map[string]string{"l3": "left click (stick click)", "r3": "Caps Lock (stick click)"}
+		caps, mouse = "r3", "l3"
+	}
+	owner := map[string]string{caps: "Caps Lock (stick click)"}
+	if c.Mouse.Enabled {
+		owner[mouse] = "left click (stick click)"
 	}
 	var out []string
-	for _, a := range []struct{ name, button string }{
-		{"press", b.Press}, {"close", b.Close}, {"backspace", b.Backspace}, {"space", b.Space},
-		{"shift", b.Shift}, {"enter", b.Enter}, {"left_click", b.LeftClick},
-		{"right_click", b.RightClick}, {"position_toggle", b.PositionToggle},
+	for _, a := range []struct {
+		name, button string
+		click        bool
+	}{
+		{"press", b.Press, false}, {"close", b.Close, false}, {"backspace", b.Backspace, false},
+		{"space", b.Space, false}, {"shift", b.Shift, false}, {"enter", b.Enter, false},
+		{"left_click", b.LeftClick, true}, {"right_click", b.RightClick, true},
+		{"position_toggle", b.PositionToggle, false},
 	} {
-		if a.button == "" {
+		if a.button == "" || a.click && !c.Mouse.Enabled {
 			continue
 		}
 		if prev, ok := owner[a.button]; ok {

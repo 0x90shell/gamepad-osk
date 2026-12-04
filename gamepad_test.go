@@ -983,7 +983,7 @@ func triggerClickConfig() Config {
 }
 
 func TestTriggerClicks_ActionMap(t *testing.T) {
-	m := BuildActionMap(triggerClickConfig().Gamepad)
+	m := BuildActionMap(triggerClickConfig().Gamepad, true)
 	checks := []struct {
 		name      string
 		got, want ActionType

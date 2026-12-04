@@ -77,7 +77,9 @@ type ActionMap struct {
 	AxisRelease map[uint16]ActionType // ABS axis release actions (for repeat stop)
 }
 
-func BuildActionMap(cfg GamepadConfig) ActionMap {
+// BuildActionMap maps the pad to actions. Without clicks ([mouse] enabled =
+// false) the click buttons and the mouse stick's click are free for others.
+func BuildActionMap(cfg GamepadConfig, clicks bool) ActionMap {
 	table := padTable(cfg)
 	press := make(map[uint16]ActionType)
 	release := make(map[uint16]ActionType)
@@ -119,14 +121,14 @@ func BuildActionMap(cfg GamepadConfig) ActionMap {
 	setBtn(b.PositionToggle, ActionPositionToggle)
 
 	// Auto-assign stick clicks: mouse stick click = left click, nav stick click = caps
+	mouseClick, capsClick := uint16(BTN_THUMBR), uint16(BTN_THUMBL)
 	if cfg.MouseStick == "left" {
-		press[BTN_THUMBL] = ActionLeftClick
-		release[BTN_THUMBL] = ActionLeftClickRelease
-		press[BTN_THUMBR] = ActionCapsToggle
-	} else {
-		press[BTN_THUMBR] = ActionLeftClick
-		release[BTN_THUMBR] = ActionLeftClickRelease
-		press[BTN_THUMBL] = ActionCapsToggle
+		mouseClick, capsClick = BTN_THUMBL, BTN_THUMBR
+	}
+	press[capsClick] = ActionCapsToggle
+	if clicks {
+		press[mouseClick] = ActionLeftClick
+		release[mouseClick] = ActionLeftClickRelease
 	}
 
 	// Repeatable keys: need release to stop key repeat (buttons and axes)
@@ -167,7 +169,7 @@ func BuildActionMap(cfg GamepadConfig) ActionMap {
 		{b.RightClick, ActionRightClick, ActionRightClickRelease},
 	} {
 		info, ok := table[c.name]
-		if !ok {
+		if !ok || !clicks {
 			continue
 		}
 		if info.IsAxis {
@@ -181,19 +183,6 @@ func BuildActionMap(cfg GamepadConfig) ActionMap {
 	}
 
 	return ActionMap{BtnPress: press, BtnRelease: release, AxisActions: axes, AxisRelease: axesRelease}
-}
-
-// dropClicks takes the mouse clicks out of m: [mouse] enabled = false turns
-// them off with the pointer. The maps are shared, so m changes in place.
-func (m ActionMap) dropClicks() {
-	for _, actions := range []map[uint16]ActionType{m.BtnPress, m.BtnRelease, m.AxisActions, m.AxisRelease} {
-		for code, a := range actions {
-			switch a {
-			case ActionLeftClick, ActionLeftClickRelease, ActionRightClick, ActionRightClickRelease:
-				delete(actions, code)
-			}
-		}
-	}
 }
 
 // BuildKeyGlyphs maps keyboard evdev codes to Promptfont glyphs, with the
