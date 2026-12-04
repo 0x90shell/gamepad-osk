@@ -172,7 +172,20 @@ func TestBuildActionMap(t *testing.T) {
 func TestBuildActionMap_PositionToggleDisabled(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Gamepad.Buttons.PositionToggle = ""
+	var buf strings.Builder
+	log.SetOutput(&buf)
 	am := BuildActionMap(cfg.Gamepad, true)
+	log.SetOutput(os.Stderr)
+	if buf.Len() > 0 {
+		t.Errorf("empty position_toggle (disabled) logged %q", buf.String())
+	}
+	cfg.Gamepad.Buttons.PositionToggle = "banana"
+	log.SetOutput(&buf)
+	BuildActionMap(cfg.Gamepad, true)
+	log.SetOutput(os.Stderr)
+	if !strings.Contains(buf.String(), `unknown button "banana"`) {
+		t.Errorf("an unknown button logged %q, want a warning", buf.String())
+	}
 
 	// ActionPositionToggle must not appear in any button slot
 	for code, action := range am.BtnPress {
