@@ -162,6 +162,7 @@ func TestFallbackText(t *testing.T) {
 		{"\u27F9", ascii, "M+"},
 		{"\u27FE", ascii, "M-"},
 		{"\u2699", ascii, ""},
+		{textDpad, ascii, "D-pad"},
 		{"Bksp", ascii, "Bksp"},
 		{"\u00e9", ascii, "\u00e9"}, // no fallback known: unchanged
 	}
@@ -317,5 +318,225 @@ func TestCalcWindowSizeEmptyRow(t *testing.T) {
 	layout := [][]KeyDef{{}, {{Width: 1}, {Width: 2}}}
 	if w, _ := CalcWindowSize(layout, 60, 4, 20); w != 4+3*64-4+4 {
 		t.Errorf("window %d wide, want %d", w, 4+3*64-4+4)
+	}
+}
+
+// The icons take the largest size from 150% down to 125% that keeps the
+// legend on one line, trying the largest first, and stay at 150% when none does.
+func TestIconPct(t *testing.T) {
+	for _, c := range []struct {
+		name       string
+		fits, want int
+	}{
+		{"fits at the largest", 150, 150},
+		{"steps down to fit", 135, 135},
+		{"fits only at the smallest", 125, 125},
+		{"never fits", 0, 150},
+	} {
+		var tried []int
+		got := iconPct(func(pct int) int {
+			tried = append(tried, pct)
+			if pct <= c.fits {
+				return 1
+			}
+			return 2
+		})
+		if got != c.want {
+			t.Errorf("%s: %d%%, want %d%%", c.name, got, c.want)
+		}
+		for i, pct := range tried {
+			if pct != iconPctMax-i*iconPctStep || pct < iconPctMin {
+				t.Errorf("%s: tried %v, want 150 down by 5 to 125 at most", c.name, tried)
+				break
+			}
+		}
+	}
+}
+
+// An icon's ink, not its line box, sits in the bottom-right corner of a
+// key, and in the middle of a legend line.
+func TestInkRect(t *testing.T) {
+	rect := FRect{X: 10, Y: 20, W: 50, H: 40}
+	// a texture 20x30, baseline 24 down; ink 1 to 17 across, 6 to 26 down
+	ink := GlyphInk{MinX: 1, MaxX: 17, MinY: -2, MaxY: 18}
+	if got, want := inkRect(rect, 20, 30, 24, ink, AlignBottomRight), (FRect{X: 43, Y: 34, W: 20, H: 30}); got != want {
+		t.Errorf("bottom right: %+v, want %+v (ink corner on the rect's)", got, want)
+	}
+	if got, want := inkRect(rect, 20, 30, 24, ink, AlignCenter), (FRect{X: 26, Y: 24, W: 20, H: 30}); got != want {
+		t.Errorf("centre: %+v, want %+v (ink middle on the rect's)", got, want)
+	}
+}
+
+// Every pad's bumpers get the shoulder boost, and no other button does.
+func TestShoulderIcons(t *testing.T) {
+	table := padTable(DefaultConfig().Gamepad)
+	for id, p := range ControllerProfiles {
+		for _, b := range []string{"lb", "rb"} {
+			if icon := buttonBadge(b, "pad", p, table).Icon; !shoulderIcons[icon] {
+				t.Errorf("%s %s: icon %q not boosted", id, b, icon)
+			}
+		}
+		for _, b := range []string{"a", "b", "x", "y", "lt", "rt", "select", "start", "l3", "r3"} {
+			if icon := buttonBadge(b, "pad", p, table).Icon; shoulderIcons[icon] {
+				t.Errorf("%s %s: icon %q boosted", id, b, icon)
+			}
+		}
+	}
+}
+
+// Icons are one rune each: the ink placement and the shoulder boost look
+// at the whole string, and fall back to the line box otherwise.
+func TestIconsOneRune(t *testing.T) {
+	table := padTable(DefaultConfig().Gamepad)
+	for id, p := range ControllerProfiles {
+		for b := range table {
+			if icon := buttonBadge(b, "pad", p, table).Icon; icon != "" && len([]rune(icon)) != 1 {
+				t.Errorf("%s %s: icon %q is %d runes", id, b, icon, len([]rune(icon)))
+			}
+		}
+	}
+	for _, icon := range []string{iconLStick, iconRStick, iconDpad} {
+		if len([]rune(icon)) != 1 {
+			t.Errorf("icon %q is not one rune", icon)
+		}
+	}
+	for code, g := range BuildKeyGlyphs(DefaultConfig().Gamepad) {
+		if len([]rune(g.Glyph)) != 1 {
+			t.Errorf("key %d: glyph %q is not one rune", code, g.Glyph)
+		}
+	}
+}
+
+// openTestFonts opens the real fonts for keys unit px wide, or skips.
+func openTestFonts(t *testing.T, unit int32) *fonts {
+	t.Helper()
+	if findFont("DejaVu Sans", "Liberation Sans", "FreeSans") == "" || findPromptFont() == "" {
+		t.Skip("needs the label font and Promptfont")
+	}
+	f, err := openFonts(unit)
+	if err != nil {
+		t.Skip(err)
+	}
+	t.Cleanup(func() { f.closeFonts() })
+	return &f
+}
+
+// With real fonts: the icons shrink from 150% only as far as one legend
+// line needs, and the line is as tall as the icons.
+func TestFitIcons(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Theme.Legend = true
+	cfg.Gamepad.ToggleCombo = "select+start"
+	unit := CalcUnitSize(LayoutQWERTY, 1920, cfg)
+	f := openTestFonts(t, unit)
+	const pad = 4
+	width, _ := CalcWindowSize(LayoutQWERTY, unit, pad, 20)
+	lines := func(w int32, pct int) int {
+		f.setIconPct(pct)
+		return legendLines(cfg, "pad", false, w-2*pad, f.legendMeasure(unit))
+	}
+	f.fitIcons(cfg, false, width, unit, pad)
+	if f.iconPct != iconPctMax || lines(width, iconPctMax) != 1 {
+		t.Errorf("1920 px screen: icons %d%%, want 150%% on one line", f.iconPct)
+	}
+	if lh := f.legendLineH(); lh < f.glyphSize*iconPctMax/100 {
+		t.Errorf("line %d px, lower than the icons (%d px)", lh, f.glyphSize*iconPctMax/100)
+	}
+	shrunk, wrapped := false, false
+	for w := width; w > width/2; w -= 8 {
+		f.fitIcons(cfg, false, w, unit, pad)
+		pct := f.iconPct
+		switch {
+		case pct < iconPctMax:
+			shrunk = true
+			if pct < iconPctMin || lines(w, pct) != 1 || lines(w, pct+iconPctStep) == 1 {
+				t.Errorf("%d px: %d%%, not the largest size on one line", w, pct)
+			}
+		case lines(w, iconPctMax) > 1:
+			wrapped = true
+			if lines(w, iconPctMin) == 1 {
+				t.Errorf("%d px: 150%% on two lines, though 125%% fits one", w)
+			}
+		}
+	}
+	if !shrunk || !wrapped {
+		t.Errorf("narrowing the window never shrank the icons (%v) or wrapped them (%v)", shrunk, wrapped)
+	}
+}
+
+// Shoulder icons draw as tall as face buttons, and the legend's text,
+// badges and gaps keep their share of a key at any size.
+func TestIconAndLegendSizes(t *testing.T) {
+	f := openTestFonts(t, 60)
+	ink := func(font *Font, icon string) float64 {
+		g, ok := TTF3GlyphInk(font, []rune(icon)[0])
+		if !ok {
+			t.Fatalf("no ink for %q", icon)
+		}
+		return float64(g.MaxY - g.MinY)
+	}
+	face := ink(f.iconFont("⇓"), "⇓")
+	for icon := range shoulderIcons {
+		if r := ink(f.iconFont(icon), icon) / face; r < 0.9 || r > 1.1 {
+			t.Errorf("%q: %.2f of a face button's height, want about 1", icon, r)
+		}
+	}
+	f65 := openTestFonts(t, 65)
+	odd := f65.legendMeasure(65)
+	if odd.textGap != 7 || odd.itemGap != 14 {
+		t.Errorf("65 px keys: gaps %d and %d px, want 7 and 14 (a tenth of a key, rounded)", odd.textGap, odd.itemGap)
+	}
+	plus, _ := TTF3GetStringSize(f65.fontSmall, "+")
+	slash, _ := TTF3GetStringSize(f65.fontSmall, "/")
+	if sep := max(plus, slash); odd.chipGap != sep+2 {
+		t.Errorf("65 px keys: %d px between buttons, want the + or / (%d) and 2", odd.chipGap, sep)
+	}
+	for _, c := range []struct{ unit, small, badge int32 }{{30, 10, 9}, {60, 15, 12}, {85, 21, 17}, {120, 30, 24}} {
+		if s, b := smallFontPts(c.unit); s != c.small || b != c.badge {
+			t.Errorf("unit %d: text %d pt, badges %d, want %d and %d", c.unit, s, b, c.small, c.badge)
+		}
+	}
+	big := openTestFonts(t, 120)
+	for _, c := range []struct {
+		name       string
+		small, big int32
+	}{
+		{"text", textH(f.fontSmall), textH(big.fontSmall)},
+		{"badge", f.chipHeight(), big.chipHeight()},
+		{"item gap", f.legendMeasure(60).itemGap, big.legendMeasure(120).itemGap},
+		{"text gap", f.legendMeasure(60).textGap, big.legendMeasure(120).textGap},
+	} {
+		if r := float64(c.big) / float64(c.small); r < 1.85 || r > 2.15 {
+			t.Errorf("%s: %d px at unit 60, %d at 120: want twice", c.name, c.small, c.big)
+		}
+	}
+}
+
+func textH(f *Font) int32 {
+	_, h := TTF3GetStringSize(f, "Ag")
+	return h
+}
+
+// With real fonts, every pad's legend takes one line with 150% icons on
+// 1280 to 3840 px screens, select+start included, in every style but off.
+func TestLegendOneLine(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Theme.Legend = true
+	cfg.Gamepad.ToggleCombo = "select+start"
+	for _, sw := range []int32{1280, 1920, 2560, 3840} {
+		unit := CalcUnitSize(LayoutQWERTY, sw, cfg)
+		width, _ := CalcWindowSize(LayoutQWERTY, unit, 4, 20)
+		f := openTestFonts(t, unit)
+		for _, hints := range []string{"pad", "pad_color", "generic", "text"} {
+			cfg.Theme.KeyHints = hints
+			f.fitIcons(cfg, false, width, unit, 4)
+			m := f.legendMeasure(unit)
+			for id, p := range ControllerProfiles {
+				lines, _ := layoutLegend(BuildLegend(cfg, hints, p, false), width-8, m)
+				if len(lines) != 1 || f.iconPct != iconPctMax {
+					t.Errorf("%d px %s %s: %d lines at %d%%, want 1 at 150%%", sw, hints, id, len(lines), f.iconPct)
+				}
+			}
+		}
 	}
 }

@@ -64,3 +64,21 @@ func TTF3GetStringSize(f *Font, text string) (int32, int32) {
 	C.TTF_GetStringSize((*C.TTF_Font)(f.ptr), ct, 0, &w, &h)
 	return int32(w), int32(h)
 }
+
+// GlyphInk is where a glyph's ink is: x from the pen position, y up from
+// the baseline (miny is negative under it).
+type GlyphInk struct{ MinX, MaxX, MinY, MaxY float32 }
+
+// TTF3GlyphInk returns r's ink in f, and false when f lacks r.
+func TTF3GlyphInk(f *Font, r rune) (GlyphInk, bool) {
+	var minx, maxx, miny, maxy, adv C.int
+	if !C.TTF_GetGlyphMetrics((*C.TTF_Font)(f.ptr), C.Uint32(r), &minx, &maxx, &miny, &maxy, &adv) {
+		return GlyphInk{}, false
+	}
+	return GlyphInk{float32(minx), float32(maxx), float32(miny), float32(maxy)}, true
+}
+
+// TTF3FontAscent is how far f's line box reaches above the baseline.
+func TTF3FontAscent(f *Font) int32 {
+	return int32(C.TTF_GetFontAscent((*C.TTF_Font)(f.ptr)))
+}
