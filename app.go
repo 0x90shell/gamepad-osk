@@ -165,10 +165,11 @@ func (app *App) Run() error {
 			fnt.closeFonts()
 		}
 	}()
+	fnt.fitIcons(cfg, app.daemon, width, unit, pad)
 	legendRows, legendH := fnt.legendSpace(cfg, app.daemon, width, unit, pad)
 	height += legendH
 	if legendRows > 0 {
-		Debugf("Legend: %d lines, %d px", legendRows, legendH)
+		Debugf("Legend: %d lines, %d px, icons %d%%", legendRows, legendH, fnt.iconPct)
 	}
 	Debugf("Monitor: %dx%d+%d+%d, scale=%d%%, unit=%d, window=%dx%d",
 		mon.W, mon.H, mon.X, mon.Y, cfg.Keys.Scale, unit, width, height)

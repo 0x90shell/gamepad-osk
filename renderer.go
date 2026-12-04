@@ -144,7 +144,28 @@ type fonts struct {
 	fontGlyph     *Font
 	fontBadge     *Font // bold, small: button badges on keys
 	hasPromptfont bool  // fontGlyph is Promptfont, not the label font fallback
+
+	// pad icons on keys and in the legend: Promptfont at iconPct percent of
+	// fontGlyph, the shoulder buttons larger (see iconFont); nil without it
+	fontIcon, fontShoulder *Font
+	iconPct                int
+	promptPath             string
+	glyphSize              int32
 }
+
+// Pad icons are iconPctMax percent of the glyph font, down to iconPctMin
+// when that keeps the legend on one line (see fitIcons).
+const (
+	iconPctMax  = 150
+	iconPctMin  = 125
+	iconPctStep = 5
+)
+
+// shoulderIcons are the bumper icons, whose ink is half the height of a
+// face button's; shoulderBoost brings them level.
+var shoulderIcons = map[string]bool{"↘": true, "↙": true, "↰": true, "↱": true, "↜": true, "↝": true}
+
+const shoulderBoost = 2.0
 
 // openFonts opens the fonts for keys unitSize px wide.
 func openFonts(unitSize int32) (fonts, error) {
@@ -165,13 +186,15 @@ func openFonts(unitSize int32) (fonts, error) {
 	if err != nil {
 		return fonts{}, err
 	}
-	fontSmall, err := TTF3OpenFont(fontPath, float32(max32(10, fontSize-4)))
+	smallPt, badgePt := smallFontPts(unitSize)
+	fontSmall, err := TTF3OpenFont(fontPath, float32(smallPt))
 	if err != nil {
 		return fonts{}, err
 	}
 
 	var fontGlyph *Font
-	if p := findPromptFont(); p != "" {
+	p := findPromptFont()
+	if p != "" {
 		var err error
 		if fontGlyph, err = TTF3OpenFont(p, float32(glyphSize)); err != nil {
 			Debugf("Promptfont %s failed to load (%v), showing button names", p, err)
@@ -186,13 +209,80 @@ func openFonts(unitSize int32) (fonts, error) {
 		fontGlyph, _ = TTF3OpenFont(fontPath, float32(max32(10, fontSize-6)))
 	}
 
-	fontBadge, err := TTF3OpenFont(fontPath, float32(max32(9, (fontSize-4)*4/5)))
+	fontBadge, err := TTF3OpenFont(fontPath, float32(badgePt))
 	if err != nil {
 		return fonts{}, err
 	}
 	TTF3SetBold(fontBadge)
-	return fonts{font: font, fontSmall: fontSmall, fontGlyph: fontGlyph, fontBadge: fontBadge,
-		hasPromptfont: hasPromptfont}, nil
+	f := fonts{font: font, fontSmall: fontSmall, fontGlyph: fontGlyph, fontBadge: fontBadge,
+		hasPromptfont: hasPromptfont, promptPath: p, glyphSize: glyphSize}
+	f.setIconPct(iconPctMax)
+	return f, nil
+}
+
+// smallFontPts sizes the small text (legend, hints, status pills) and the
+// bold badge names from the key size, so they keep their share of a key at
+// any resolution.
+func smallFontPts(unit int32) (small, badge int32) {
+	return max32(10, unit/4), max32(9, unit/5)
+}
+
+// setIconPct opens the icon fonts at pct percent of the glyph font. If
+// either fails, neither is kept, so every icon falls back to fontGlyph
+// alike. Only before NewRenderer: the renderer caches text by font.
+func (f *fonts) setIconPct(pct int) {
+	if !f.hasPromptfont || (pct == f.iconPct && f.fontIcon != nil) {
+		return
+	}
+	TTF3CloseFont(f.fontIcon)
+	TTF3CloseFont(f.fontShoulder)
+	size := float64(f.glyphSize) * float64(pct) / 100
+	icon, err1 := TTF3OpenFont(f.promptPath, float32(size))
+	shoulder, err2 := TTF3OpenFont(f.promptPath, float32(size*shoulderBoost))
+	if err1 != nil || err2 != nil {
+		TTF3CloseFont(icon)
+		TTF3CloseFont(shoulder)
+		icon, shoulder = nil, nil
+	}
+	f.fontIcon, f.fontShoulder, f.iconPct = icon, shoulder, pct
+}
+
+// iconFont is the font to draw a pad icon in: fontGlyph without Promptfont
+// or when an icon font failed to open.
+func (f fonts) iconFont(icon string) *Font {
+	font := f.fontIcon
+	if shoulderIcons[icon] {
+		font = f.fontShoulder
+	}
+	if font == nil {
+		return f.fontGlyph
+	}
+	return font
+}
+
+// iconPct picks the icon size: the largest from iconPctMax down to
+// iconPctMin at which lines(pct) is one, or iconPctMax when none is, as a
+// legend that wraps anyway might as well keep its icons big.
+func iconPct(lines func(pct int) int) int {
+	for pct := iconPctMax; pct >= iconPctMin; pct -= iconPctStep {
+		if lines(pct) <= 1 {
+			return pct
+		}
+	}
+	return iconPctMax
+}
+
+// fitIcons sizes the icons for a window w wide (see iconPct), before
+// NewRenderer. The keys use the legend's size, so a button looks the same
+// in both.
+func (f *fonts) fitIcons(cfg Config, daemon bool, w, unit, pad int32) {
+	if !cfg.Theme.Legend || !f.hasPromptfont {
+		return
+	}
+	f.setIconPct(iconPct(func(pct int) int {
+		f.setIconPct(pct)
+		return legendLines(cfg, cfg.Theme.KeyHints, daemon, w-2*pad, f.legendMeasure(unit))
+	}))
 }
 
 // NewRenderer draws with f (see openFonts); it closes them in Destroy.
@@ -452,8 +542,8 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 	// without Promptfont: a chip with the name (top-left)
 	if b, ok := kb.Badges[key.Code]; ok {
 		if b.Icon != "" && r.hasPromptfont {
-			r.renderText(r.fontGlyph, b.Icon, iconColor(b, bg, t),
-				FRect{X: float32(x), Y: float32(y), W: float32(w - 3), H: float32(h - 2)}, AlignBottomRight)
+			r.renderIcon(b.Icon, iconColor(b, bg, t),
+				FRect{X: float32(x), Y: float32(y), W: float32(w - 3), H: float32(h - 3)}, AlignBottomRight)
 		} else {
 			r.drawKeyBadge(b, x, y, w, bg)
 		}
@@ -462,12 +552,12 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 	// Controller glyph (bottom-right)
 	if g, ok := KeyGlyphs[key.Code]; ok && r.fontGlyph != nil {
 		// Without Promptfont, fontGlyph is the label font: show the button name
-		glyph := g.Glyph
-		if !r.hasPromptfont {
-			glyph = r.drawable(r.fontGlyph, g.Text)
+		corner := FRect{X: float32(x), Y: float32(y), W: float32(w - 3), H: float32(h - 3)}
+		if r.hasPromptfont {
+			r.renderIcon(g.Glyph, t.GlyphColor, corner, AlignBottomRight)
+		} else {
+			r.renderText(r.fontGlyph, r.drawable(r.fontGlyph, g.Text), t.GlyphColor, corner, AlignBottomRight)
 		}
-		r.renderText(r.fontGlyph, glyph, t.GlyphColor,
-			FRect{X: float32(x), Y: float32(y), W: float32(w - 3), H: float32(h - 2)}, AlignBottomRight)
 	}
 }
 
@@ -508,7 +598,7 @@ func (r *Renderer) drawChip(b KeyBadge, x, y, maxW int32, bg Color) {
 // when it would not fit in maxW: a cut name could name another button
 // (LT to L), so a name that does not fit shows no chip.
 func fitBadge(tw, h, maxW int32) (int32, bool) {
-	cw := max32(h, tw+h/2+2)
+	cw := max32(h*3/4, tw+h/3+2)
 	return cw, cw <= maxW
 }
 
@@ -653,13 +743,14 @@ func (r *Renderer) drawHint(items []HintItem, minX int32) {
 
 // legendMeasure sizes legend parts in these fonts, for keys unit px wide.
 func (f fonts) legendMeasure(unit int32) legendMeasure {
-	space := max32(2, unit/10)
+	space := max32(2, (unit+5)/10)
 	plus, _ := TTF3GetStringSize(f.fontSmall, "+")
 	slash, _ := TTF3GetStringSize(f.fontSmall, "/")
+	sep := max(plus, slash)
 	return legendMeasure{
 		chip: func(b KeyBadge) int32 {
 			if f.hasPromptfont && b.Icon != "" {
-				w, _ := TTF3GetStringSize(f.fontGlyph, b.Icon)
+				w, _ := TTF3GetStringSize(f.iconFont(b.Icon), b.Icon)
 				return w
 			}
 			tw, _ := TTF3GetStringSize(f.fontBadge, f.drawable(f.fontBadge, b.Label))
@@ -670,14 +761,18 @@ func (f fonts) legendMeasure(unit int32) legendMeasure {
 			w, _ := TTF3GetStringSize(f.fontSmall, s)
 			return w
 		},
-		chipGap: max(plus, slash) + space, textGap: space, itemGap: space * 3,
+		chipGap: sep + max32(2, space/3), textGap: space, itemGap: space * 2, sep: sep,
 	}
 }
 
-// legendLineH is the height of one legend line: its tallest part.
+// legendLineH is the height of one legend line: its tallest part. The
+// tallest icon ink (the sticks) is as high as the icon font's size.
 func (f fonts) legendLineH() int32 {
 	_, th := TTF3GetStringSize(f.fontSmall, "Ag")
 	_, gh := TTF3GetStringSize(f.fontGlyph, "\u21d3")
+	if f.fontIcon != nil {
+		gh = max(gh, f.glyphSize*int32(f.iconPct)/100) //nolint:gosec // G115: a percent
+	}
 	return max(th, gh, f.chipHeight())
 }
 
@@ -706,7 +801,7 @@ func (r *Renderer) drawLegend(kb *KeyboardState, y int32) {
 	if maxW <= 0 { // no size yet
 		return
 	}
-	lines := wrapLegend(kb.Legend, maxW, m)
+	lines, m := layoutLegend(kb.Legend, maxW, m)
 	for i, line := range lines[:min(len(lines), r.legendRows)] {
 		x := max32(r.pad, (sw-lineWidth(line, maxW, m))/2)
 		mid := y + int32(i)*lineH + lineH/2 //nolint:gosec // G115: a few lines
@@ -723,7 +818,7 @@ func (r *Renderer) drawLegend(kb *KeyboardState, y int32) {
 				}
 				w := m.chip(c)
 				if r.hasPromptfont && c.Icon != "" {
-					r.renderText(r.fontGlyph, c.Icon, iconColor(c, t.Bg, t),
+					r.renderIcon(c.Icon, iconColor(c, t.Bg, t),
 						FRect{X: float32(x), Y: float32(mid - lineH/2), W: float32(w), H: float32(lineH)}, AlignCenter)
 				} else {
 					r.drawChip(c, x, mid-chipH/2, w, t.Bg)
@@ -778,6 +873,45 @@ func (r *Renderer) renderText(font *Font, text string, color Color, rect FRect, 
 		}
 	}
 	SDL3RenderTexture(r.renderer, entry.tex, nil, &dst)
+}
+
+// renderIcon draws a pad icon placed by its ink, not its line box, so
+// icons of any height sit alike: bottom right on keys, centred in the
+// legend.
+func (r *Renderer) renderIcon(icon string, color Color, rect FRect, align TextAlign) {
+	font := r.iconFont(icon)
+	rs := []rune(icon)
+	ink, ok := GlyphInk{}, len(rs) == 1
+	if ok {
+		ink, ok = TTF3GlyphInk(font, rs[0])
+	}
+	if !ok {
+		r.renderText(font, icon, color, rect, align)
+		return
+	}
+	entry := r.cachedText(font, icon, color)
+	if entry.tex == nil {
+		return
+	}
+	dst := inkRect(rect, entry.w, entry.h, float32(TTF3FontAscent(font)), ink, align)
+	SDL3RenderTexture(r.renderer, entry.tex, nil, &dst)
+}
+
+// inkRect places a glyph's texture, w by h, in rect by the glyph's ink,
+// around a baseline asc down from the texture's top and a pen position at
+// its left edge. Face button icons leave a few pixels right of their ink.
+func inkRect(rect FRect, w, h, asc float32, ink GlyphInk, align TextAlign) FRect {
+	inkTop, inkBot := asc-ink.MaxY, asc-ink.MinY
+	dst := FRect{W: w, H: h}
+	switch align {
+	case AlignCenter:
+		dst.X = rect.X + rect.W/2 - (ink.MinX+ink.MaxX)/2
+		dst.Y = rect.Y + rect.H/2 - (inkTop+inkBot)/2
+	case AlignTopRight, AlignBottomRight: // no icon goes top right
+		dst.X = rect.X + rect.W - ink.MaxX
+		dst.Y = rect.Y + rect.H - inkBot
+	}
+	return dst
 }
 
 func (r *Renderer) SetTheme(t Theme) {
@@ -846,7 +980,7 @@ func (r *Renderer) Destroy() {
 
 // closeFonts closes every font that is open.
 func (f fonts) closeFonts() {
-	for _, font := range []*Font{f.font, f.fontSmall, f.fontGlyph, f.fontBadge} {
+	for _, font := range []*Font{f.font, f.fontSmall, f.fontGlyph, f.fontBadge, f.fontIcon, f.fontShoulder} {
 		if font != nil {
 			TTF3CloseFont(font)
 		}
@@ -942,6 +1076,7 @@ var asciiFallback = map[string]string{
 	"\u27F9":       "M+",  // mouse speed up (Shift+Up)
 	"\u27FE":       "M-",  // mouse speed down (Shift+Down)
 	"\u2699":       "",    // Theme key gear; the key says Theme anyway
+	textDpad:       "D-pad",
 }
 
 // drawable returns s if font has every character in it, else its ASCII

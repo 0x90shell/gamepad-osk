@@ -28,12 +28,12 @@ func TestLegendDefault(t *testing.T) {
 	got := BuildLegend(DefaultConfig(), "pad", ControllerProfiles[ProfileXbox], false)
 	want := []LegendItem{
 		{Chips: []KeyBadge{{Label: "A", Icon: "⇓"}}, Text: "Type"},
-		{Chips: []KeyBadge{{Label: "D-pad", Icon: iconDpad}, {Label: "L stick", Icon: iconLStick}}, Text: "Choose key"},
+		{Chips: []KeyBadge{{Label: "D-pad", Icon: iconDpad}, {Label: "LS", Icon: iconLStick}}, Text: "Move"},
 		{Chips: []KeyBadge{{Label: "B", Icon: "⇒"}}, Text: "Close"},
-		{Chips: []KeyBadge{{Label: "R stick", Icon: iconRStick}}, Text: "Mouse"},
+		{Chips: []KeyBadge{{Label: "RS", Icon: iconRStick}}, Text: "Mouse"},
 		{Chips: []KeyBadge{{Label: "RB", Icon: "↙"}, {Label: "RS", Icon: "↻"}}, Text: "Left click"},
 		{Chips: []KeyBadge{{Label: "LB", Icon: "↘"}}, Text: "Right click"},
-		{Chips: []KeyBadge{{Label: "Menu", Icon: "⇻"}}, Text: "Top/Bottom"},
+		{Chips: []KeyBadge{{Label: "Menu", Icon: "⇻"}}, Text: "Flip view"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("legend:\n got %+v\nwant %+v", got, want)
@@ -72,7 +72,7 @@ func TestLegendLeavesOutKeyHints(t *testing.T) {
 		texts = append(texts, it.Text)
 	}
 	wantTexts := []string{"Type", "Delete", "Space", "Enter", "Shift (hold)", "Caps Lock",
-		"Choose key", "Close", "Mouse", "Left click", "Right click", "Top/Bottom"}
+		"Move", "Close", "Mouse", "Left click", "Right click", "Flip view"}
 	if !reflect.DeepEqual(texts, wantTexts) {
 		t.Errorf("off: %q, want %q", texts, wantTexts)
 	}
@@ -105,8 +105,8 @@ func TestLegendStyles(t *testing.T) {
 		t.Errorf("generic: %+v, want %+v", got, want)
 	}
 	text := BuildLegend(cfg, "text", ps, false)
-	if it, _ := legendItem(text, "Choose key"); !reflect.DeepEqual(it.Chips, []KeyBadge{{Label: "D-pad"}, {Label: "L stick"}}) {
-		t.Errorf("text: Choose key on %+v, want the names alone", it.Chips)
+	if it, _ := legendItem(text, "Move"); !reflect.DeepEqual(it.Chips, []KeyBadge{{Label: textDpad}, {Label: "LS"}}) {
+		t.Errorf("text: Move on %+v, want the names alone", it.Chips)
 	}
 	for _, it := range text {
 		for _, ch := range it.Chips {
@@ -142,7 +142,7 @@ func TestLegendFollowsConfig(t *testing.T) {
 	if _, ok := legendItem(got, "Close"); ok {
 		t.Error("daemon: legend says Close, want Hide")
 	}
-	if _, ok := legendItem(got, "Top/Bottom"); ok {
+	if _, ok := legendItem(got, "Flip view"); ok {
 		t.Error("position_toggle empty: still listed")
 	}
 	if it, _ := legendItem(got, "Left click"); len(it.Chips) != 1 || it.Chips[0].Label != "RS" {
@@ -156,8 +156,8 @@ func TestLegendFollowsConfig(t *testing.T) {
 	if it, _ := legendItem(got, "Mouse"); it.Chips[0].Icon != iconLStick {
 		t.Errorf("mouse_stick = left: Mouse on %+v", it.Chips)
 	}
-	if it, _ := legendItem(got, "Choose key"); it.Chips[1].Icon != iconRStick {
-		t.Errorf("mouse_stick = left: Choose key on %+v", it.Chips)
+	if it, _ := legendItem(got, "Move"); it.Chips[1].Icon != iconRStick {
+		t.Errorf("mouse_stick = left: Move on %+v", it.Chips)
 	}
 	if it, _ := legendItem(got, "Left click"); it.Chips[1].Label != "LS" {
 		t.Errorf("mouse_stick = left: Left click on %+v", it.Chips)
@@ -179,18 +179,18 @@ func TestLegendFollowsConfig(t *testing.T) {
 // The toggle combo is listed as places pressed together, in the pad's names.
 func TestLegendCombo(t *testing.T) {
 	cfg := DefaultConfig()
-	if _, ok := legendItem(BuildLegend(cfg, "pad", ControllerProfiles[ProfileXbox], false), "Show/Hide"); ok {
-		t.Error("no toggle_combo: Show/Hide listed")
+	if _, ok := legendItem(BuildLegend(cfg, "pad", ControllerProfiles[ProfileXbox], false), "On/Off"); ok {
+		t.Error("no toggle_combo: On/Off listed")
 	}
 	cfg.Gamepad.ToggleCombo = "select+start"
 	cfg.Gamepad.SwapXY = "true"
-	it, ok := legendItem(BuildLegend(cfg, "pad", ControllerProfiles[ProfileXbox360], false), "Show/Hide")
+	it, ok := legendItem(BuildLegend(cfg, "pad", ControllerProfiles[ProfileXbox360], false), "On/Off")
 	want := []KeyBadge{{Label: "Back", Icon: "⇿"}, {Label: "Start", Icon: "⇸"}}
 	if !ok || !it.Combo || !reflect.DeepEqual(it.Chips, want) {
 		t.Errorf("select+start: %+v (listed %v), want a combo of %+v", it, ok, want)
 	}
 	cfg.Gamepad.ToggleCombo = "guide+up"
-	it, _ = legendItem(BuildLegend(cfg, "generic", ControllerProfiles[ProfilePlayStation], false), "Show/Hide")
+	it, _ = legendItem(BuildLegend(cfg, "generic", ControllerProfiles[ProfilePlayStation], false), "On/Off")
 	want = []KeyBadge{{Label: "Guide"}, {Label: "↑", Icon: "↟"}}
 	if !reflect.DeepEqual(it.Chips, want) {
 		t.Errorf("guide+up, generic: %+v, want %+v", it.Chips, want)
@@ -198,13 +198,13 @@ func TestLegendCombo(t *testing.T) {
 	// a combo the config check refuses is not listed
 	for _, bad := range []string{"select", "foo+bar", "up+dpad_up", "a+b+x+y+lb"} {
 		cfg.Gamepad.ToggleCombo = bad
-		if it, ok := legendItem(BuildLegend(cfg, "pad", ControllerProfiles[ProfileXbox], false), "Show/Hide"); ok {
+		if it, ok := legendItem(BuildLegend(cfg, "pad", ControllerProfiles[ProfileXbox], false), "On/Off"); ok {
 			t.Errorf("toggle_combo = %q: listed as %+v", bad, it)
 		}
 	}
 	cfg.Gamepad.ToggleCombo = "select+start"
 	for _, it := range BuildLegend(cfg, "pad", ControllerProfiles[ProfileXbox], false) {
-		if it.Combo != (it.Text == "Show/Hide") {
+		if it.Combo != (it.Text == "On/Off") {
 			t.Errorf("%q: Combo = %v", it.Text, it.Combo)
 		}
 	}
@@ -221,7 +221,7 @@ func TestLegendIgnoresSwaps(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("with swap_xy and swap_ab:\n got %+v\nwant %+v", got, want)
 	}
-	if it, _ := legendItem(got, "Show/Hide"); it.Chips[0].Label != "A" || it.Chips[1].Label != "X" {
+	if it, _ := legendItem(got, "On/Off"); it.Chips[0].Label != "A" || it.Chips[1].Label != "X" {
 		t.Errorf("a+x with swaps: %+v, want A and X", it.Chips)
 	}
 }
@@ -334,5 +334,55 @@ func TestTooWide(t *testing.T) {
 	it := LegendItem{Chips: []KeyBadge{{}}, Text: "aa"} // 23
 	if tooWide(it, 23, testMeasure) || !tooWide(it, 22, testMeasure) {
 		t.Error("an item 23 px wide: want it to fit 23 px and not 22")
+	}
+}
+
+// Gaps shrink only when that saves a line, and the gap between buttons
+// never below its + or /.
+func TestFitMeasure(t *testing.T) {
+	wide := testMeasure
+	wide.chipGap, wide.sep = 12, 10
+	two := LegendItem{Chips: []KeyBadge{{}, {}}, Text: "aa"} // 45, 42 squeezed: 98 and 88 a line
+	if got := fitMeasure([]LegendItem{two, two}, 88, wide).chipGap; got != 10 {
+		t.Errorf("squeezed button gap %d px, want the separator's 10", got)
+	}
+	it := LegendItem{Chips: []KeyBadge{{}}, Text: "aa"} // 23, 22 squeezed
+	items := []LegendItem{it, it, it}                   // 85 on one line, 74 squeezed
+	sq := testMeasure
+	sq.itemGap, sq.textGap, sq.chipGap = 4, 2, 1
+	gaps := func(m legendMeasure) [3]int32 { return [3]int32{m.chipGap, m.textGap, m.itemGap} }
+	for _, c := range []struct {
+		name string
+		maxW int32
+		want legendMeasure
+	}{
+		{"fits as is", 85, testMeasure},
+		{"fits squeezed", 74, sq},
+		{"wraps either way", 73, testMeasure},
+	} {
+		if got := fitMeasure(items, c.maxW, testMeasure); gaps(got) != gaps(c.want) {
+			t.Errorf("%s: gaps %v, want %v", c.name, gaps(got), gaps(c.want))
+		}
+	}
+}
+
+// The reserved lines count the squeezed gaps: a window as wide as the
+// widest squeezed legend keeps one line, though the full gaps need two.
+func TestLegendLinesSqueeze(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Gamepad.ToggleCombo = "select+start"
+	sq := testMeasure
+	sq.itemGap, sq.textGap, sq.chipGap = 4, 2, 1
+	var maxW, full int32
+	for _, p := range ControllerProfiles {
+		items := BuildLegend(cfg, "pad", p, false)
+		maxW = max(maxW, lineWidth(items, 1<<30, sq))
+		full = max(full, lineWidth(items, 1<<30, testMeasure))
+	}
+	if full <= maxW {
+		t.Fatalf("full gaps %d px, squeezed %d: the case does not need the squeeze", full, maxW)
+	}
+	if got := legendLines(cfg, "pad", false, maxW, testMeasure); got != 1 {
+		t.Errorf("%d px: %d lines, want 1 with squeezed gaps", maxW, got)
 	}
 }

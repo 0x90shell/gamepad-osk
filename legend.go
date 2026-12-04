@@ -13,6 +13,7 @@ const (
 	iconLStick = "⇱"
 	iconRStick = "⇲"
 	iconDpad   = "⇎"
+	textDpad   = "✛" // the d-pad's name chip with key_hints = text
 )
 
 // BuildLegend lists what the buttons do, typing first, then the mouse, then
@@ -52,7 +53,7 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool) []L
 		}
 	}
 
-	mouseStick, navStick := stick(iconRStick, "R stick"), stick(iconLStick, "L stick")
+	mouseStick, navStick := stick(iconRStick, "RS"), stick(iconLStick, "LS")
 	mouseClick, navClick := "r3", "l3"
 	if g.MouseStick == "left" {
 		mouseStick, navStick = navStick, mouseStick
@@ -67,7 +68,11 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool) []L
 		add("Shift (hold)", g.Buttons.Shift)
 		add("Caps Lock", navClick)
 	}
-	items = append(items, LegendItem{Chips: []KeyBadge{stick(iconDpad, "D-pad"), navStick}, Text: "Choose key"})
+	dpad := stick(iconDpad, "D-pad")
+	if hints == "text" {
+		dpad.Label = textDpad
+	}
+	items = append(items, LegendItem{Chips: []KeyBadge{dpad, navStick}, Text: "Move"})
 	if daemon {
 		add("Hide", g.Buttons.Close)
 	} else {
@@ -78,7 +83,7 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool) []L
 		add("Left click", g.Buttons.LeftClick, mouseClick)
 		add("Right click", g.Buttons.RightClick)
 	}
-	add("Top/Bottom", g.Buttons.PositionToggle)
+	add("Flip view", g.Buttons.PositionToggle)
 	if combo, err := parseComboString(g.ToggleCombo); err == nil && combo != nil {
 		var chips []KeyBadge
 		for _, cb := range combo {
@@ -86,7 +91,7 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool) []L
 			// the d-pad and guide, which padTable lacks: no table check
 			chips = append(chips, buttonBadge(cb.Name, hints, p, table))
 		}
-		items = append(items, LegendItem{Chips: chips, Combo: true, Text: "Show/Hide"})
+		items = append(items, LegendItem{Chips: chips, Combo: true, Text: "On/Off"})
 	}
 	return items
 }
@@ -96,6 +101,7 @@ type legendMeasure struct {
 	chip    func(KeyBadge) int32 // one button
 	text    func(string) int32
 	chipGap int32 // between the buttons of one item (holds a + or a /)
+	sep     int32 // the + or /: chipGap never squeezes below it
 	textGap int32 // between the last button and the text
 	itemGap int32 // between items on a line
 }
@@ -141,9 +147,35 @@ func wrapLegend(items []LegendItem, maxW int32, m legendMeasure) [][]LegendItem 
 func legendLines(cfg Config, hints string, daemon bool, maxW int32, m legendMeasure) int {
 	n := 0
 	for _, p := range ControllerProfiles {
-		n = max(n, len(wrapLegend(BuildLegend(cfg, hints, p, daemon), maxW, m)))
+		lines, _ := layoutLegend(BuildLegend(cfg, hints, p, daemon), maxW, m)
+		n = max(n, len(lines))
 	}
 	return n
+}
+
+// layoutLegend wraps items into lines no wider than maxW, with the gaps
+// fitMeasure picks, which it also returns: the reserved lines and the
+// drawn ones come from here alike.
+func layoutLegend(items []LegendItem, maxW int32, m legendMeasure) ([][]LegendItem, legendMeasure) {
+	m = fitMeasure(items, maxW, m)
+	return wrapLegend(items, maxW, m), m
+}
+
+// fitMeasure is m, or m with smaller gaps when only those fit items on
+// fewer lines: a tighter line reads better than a second one.
+func fitMeasure(items []LegendItem, maxW int32, m legendMeasure) legendMeasure {
+	n := len(wrapLegend(items, maxW, m))
+	if n <= 1 {
+		return m
+	}
+	sq := m
+	sq.itemGap = max32(4, m.itemGap/2)
+	sq.textGap = max32(2, m.textGap*2/3)
+	sq.chipGap = max(m.sep, m.chipGap*2/3)
+	if len(wrapLegend(items, maxW, sq)) < n {
+		return sq
+	}
+	return m
 }
 
 // lineWidth is the width of one wrapped line, as drawn: an item wider than
