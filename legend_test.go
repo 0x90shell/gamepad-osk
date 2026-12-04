@@ -177,6 +177,27 @@ func TestLegendFollowsConfig(t *testing.T) {
 	}
 }
 
+// With the mouse off, an action moved to a click button or the mouse
+// stick's click shows there: in the legend with hints off, on its key with
+// hints on.
+func TestLegendMouseOffFreedButtons(t *testing.T) {
+	x := ControllerProfiles[ProfileXbox]
+	cfg := DefaultConfig()
+	cfg.Mouse.Enabled = false
+	cfg.Gamepad.Buttons.Enter, cfg.Gamepad.Buttons.Space = "rb", "r3"
+	got := BuildLegend(cfg, "off", x, false)
+	if it, _ := legendItem(got, "Enter"); len(it.Chips) != 1 || it.Chips[0].Label != "RB" {
+		t.Errorf("enter = rb: Enter on %+v", it.Chips)
+	}
+	if it, _ := legendItem(got, "Space"); len(it.Chips) != 1 || it.Chips[0].Label != "RS" {
+		t.Errorf("space = r3: Space on %+v", it.Chips)
+	}
+	badges := BuildKeyBadges(cfg.Gamepad, "pad", x)
+	if badges[KEY_ENTER].Label != "RB" || badges[KEY_SPACE].Label != "RS" {
+		t.Errorf("badges: enter %+v, space %+v; want RB, RS", badges[KEY_ENTER], badges[KEY_SPACE])
+	}
+}
+
 // The toggle combo is listed as places pressed together, in the pad's names.
 func TestLegendCombo(t *testing.T) {
 	cfg := DefaultConfig()

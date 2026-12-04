@@ -148,7 +148,7 @@ func TestButtonTable(t *testing.T) {
 
 func TestBuildActionMap(t *testing.T) {
 	cfg := DefaultConfig()
-	am := BuildActionMap(cfg.Gamepad)
+	am := BuildActionMap(cfg.Gamepad, true)
 
 	// Check that A button maps to press (special handling)
 	if _, ok := am.BtnPress[BTN_SOUTH]; !ok {
@@ -172,7 +172,7 @@ func TestBuildActionMap(t *testing.T) {
 func TestBuildActionMap_PositionToggleDisabled(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Gamepad.Buttons.PositionToggle = ""
-	am := BuildActionMap(cfg.Gamepad)
+	am := BuildActionMap(cfg.Gamepad, true)
 
 	// ActionPositionToggle must not appear in any button slot
 	for code, action := range am.BtnPress {
@@ -753,7 +753,7 @@ func TestMigrateFromTOML(t *testing.T) {
 func TestStickClickAutoMap(t *testing.T) {
 	// Default: mouse_stick=right → R3=click, L3=caps
 	cfg := DefaultConfig()
-	am := BuildActionMap(cfg.Gamepad)
+	am := BuildActionMap(cfg.Gamepad, true)
 
 	if am.BtnPress[BTN_THUMBR] != ActionLeftClick {
 		t.Errorf("R3 = %v, want ActionLeftClick (mouse_stick=right)", am.BtnPress[BTN_THUMBR])
@@ -767,7 +767,7 @@ func TestStickClickAutoMap(t *testing.T) {
 
 	// Swap: mouse_stick=left → L3=click, R3=caps
 	cfg.Gamepad.MouseStick = "left"
-	am = BuildActionMap(cfg.Gamepad)
+	am = BuildActionMap(cfg.Gamepad, true)
 
 	if am.BtnPress[BTN_THUMBL] != ActionLeftClick {
 		t.Errorf("L3 = %v, want ActionLeftClick (mouse_stick=left)", am.BtnPress[BTN_THUMBL])
@@ -1008,7 +1008,7 @@ func TestCheckConfigFile(t *testing.T) {
 
 func TestTriggerDualMap(t *testing.T) {
 	cfg := DefaultConfig()
-	am := BuildActionMap(cfg.Gamepad)
+	am := BuildActionMap(cfg.Gamepad, true)
 
 	// RT should be mapped as both axis and button
 	if am.AxisActions[ABS_RZ] != ActionEnter {
@@ -1929,6 +1929,38 @@ func TestButtonClashes(t *testing.T) {
 		{"swapped pair is fine", func(c *Config) {
 			c.Gamepad.Buttons.Backspace, c.Gamepad.Buttons.Space = "y", "x"
 		}, nil},
+		{"mouse off frees the click buttons", func(c *Config) {
+			c.Mouse.Enabled = false
+			c.Gamepad.Buttons.Enter, c.Gamepad.Buttons.Backspace = "rb", "lb"
+		}, nil},
+		{"mouse off frees the mouse stick click", func(c *Config) {
+			c.Mouse.Enabled = false
+			c.Gamepad.Buttons.Space = "r3"
+		}, nil},
+		{"mouse off frees the left mouse stick click", func(c *Config) {
+			c.Mouse.Enabled = false
+			c.Gamepad.MouseStick = "left"
+			c.Gamepad.Buttons.Space = "l3"
+		}, nil},
+		{"mouse off keeps Caps Lock", func(c *Config) {
+			c.Mouse.Enabled = false
+			c.Gamepad.Buttons.Space = "l3"
+		}, []string{"Caps Lock (stick click) and space are both on l3"}},
+		{"mouse off keeps Caps Lock on the right stick", func(c *Config) {
+			c.Mouse.Enabled = false
+			c.Gamepad.MouseStick = "left"
+			c.Gamepad.Buttons.Space = "r3"
+		}, []string{"Caps Lock (stick click) and space are both on r3"}},
+		{"mouse off: clicks may share a button", func(c *Config) {
+			c.Mouse.Enabled = false
+			c.Gamepad.Buttons.LeftClick, c.Gamepad.Buttons.RightClick = "a", "a"
+		}, nil},
+		{"mouse off: other actions still clash", func(c *Config) {
+			c.Mouse.Enabled = false
+			c.Gamepad.Buttons.Close = "a"
+		}, []string{"press and close are both on a"}},
+		{"mouse on: an action on a click button", func(c *Config) { c.Gamepad.Buttons.Enter = "rb" },
+			[]string{"enter and left_click are both on rb"}},
 	}
 	for _, tt := range tests {
 		c := DefaultConfig()

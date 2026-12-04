@@ -39,7 +39,7 @@ No Steam dependency. Works on X11 and Wayland (key injection via uinput).
 - Color themes (cycle live with the Theme key, or set via config/flag)
 - Square or rounded keys, with an optional shadow
 - Promptfont controller-agnostic button glyphs on mapped keys
-- Mouse cursor on either stick (`mouse_stick`), with its stick click or RB as left click (hold to drag); `[mouse] enabled = false` turns off the cursor and the clicks
+- Mouse cursor on either stick (`mouse_stick`), with its stick click or RB as left click (hold to drag); `[mouse] enabled = false` turns off the cursor and the clicks, and frees their buttons and the mouse stick click for other actions
 - Live mouse sensitivity adjustment (Shift + up/down arrow keys, saved to config)
 - Auto-reconnect on controller disconnect (timeout, power-off, unplug)
 - Key repeat on hold (configurable delay and rate)
@@ -296,7 +296,7 @@ With `--config`, that file is the only one read and written. Nothing else is sea
 
 Changes made on the keyboard (Theme key, Shift + up/down, Start) are saved by editing only that one line, so your comments and other lines stay as you wrote them.
 
-Problems are reported, never fixed silently. A value the app cannot read, an unknown key or section, or a key set twice prints a warning with its line number at start and in `gamepad-osk --setup`. The app then uses the default for that setting and starts. A button used for two actions (including a stick click, which already has Caps Lock or left click) puts every button back to its default, with a warning that names the clash; the keys on the keyboard then show the default buttons. The file is not changed, so the warning comes back at every start until you fix the line. `gamepad-osk --help` shows which config file is in use.
+Problems are reported, never fixed silently. A value the app cannot read, an unknown key or section, or a key set twice prints a warning with its line number at start and in `gamepad-osk --setup`. The app then uses the default for that setting and starts. A button used for two actions (including a stick click, which already has Caps Lock or left click; with the mouse off, the click buttons and the mouse stick click are free) puts every button back to its default, with a warning that names the clash; the keys on the keyboard then show the default buttons. The file is not changed, so the warning comes back at every start until you fix the line. `gamepad-osk --help` shows which config file is in use.
 
 See `config.example` for all options including button remapping, toggle combo, mouse stick, theme, scale, opacity, and deadzone.
 
