@@ -19,11 +19,7 @@ go build -o gamepad-osk .
 go test ./...
 ```
 
-The tests write config files, so point them at a throwaway place:
-
-```bash
-XDG_CONFIG_HOME=$(mktemp -d) XDG_DATA_HOME=$(mktemp -d) go test ./...
-```
+The tests run in a temp home and never touch your own config.
 
 Run `gofmt -l .` and `go vet ./...` before sending a pull request.
 
