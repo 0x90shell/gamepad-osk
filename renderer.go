@@ -338,7 +338,7 @@ func (r *Renderer) Draw(kb *KeyboardState) {
 	if kb.AccentPopup != nil {
 		r.drawAccentPopup(kb, pillsEnd)
 	} else if kb.CurrentKey().ModifierType == "meta" && !kb.MetaActive && !r.flashing() {
-		r.drawHint(SuperHint, pillsEnd)
+		r.drawHint(kb.SuperHint, pillsEnd)
 	}
 
 	if layered {
@@ -683,7 +683,7 @@ func (r *Renderer) drawAccentPopup(kb *KeyboardState, minX int32) {
 		half := float32(tailH + bw - j)
 		SDL3RenderFillRect(r.renderer, FRect{X: cx - half, Y: top + float32(j), W: 2 * half, H: 1})
 	}
-	r.drawHint(PopupHint, minX)
+	r.drawHint(kb.PopupHint, minX)
 
 	ax := xo + r.pad
 	for i, accent := range accents {
@@ -707,37 +707,61 @@ func (r *Renderer) drawAccentPopup(kb *KeyboardState, minX int32) {
 // so they never cover the modifier pills.
 func (r *Renderer) drawHint(items []HintItem, minX int32) {
 	type part struct {
-		e   texCacheEntry
-		gap float32 // space before this part
+		e     texCacheEntry
+		chip  *KeyBadge // a name chip instead of e, chipW wide
+		chipW int32
+		gap   float32 // space before this part
 	}
-	tc := r.theme.KeyText
+	t := r.theme
 	space := float32(r.unit) / 10
+	chipH := r.chipHeight()
+	width := func(p part) float32 {
+		if p.chip != nil {
+			return float32(p.chipW)
+		}
+		return p.e.w
+	}
 	var parts []part
 	for i, it := range items {
 		gap := float32(0)
 		if i > 0 {
 			gap = space * 3
 		}
-		g := r.cachedText(r.fontSmall, r.drawable(r.fontSmall, it.Text), tc)
-		if r.hasPromptfont {
-			g = r.cachedText(r.fontGlyph, it.Glyph, tc)
+		// a pad button as the legend shows it: its icon, or its name chip
+		// with key_hints = text or without Promptfont
+		var p part
+		switch {
+		case it.Badge.Label == "" && r.hasPromptfont:
+			p.e = r.cachedText(r.fontGlyph, it.Glyph, t.KeyText)
+		case it.Badge.Label == "":
+			p.e = r.cachedText(r.fontSmall, r.drawable(r.fontSmall, it.Text), t.KeyText)
+		case r.hasPromptfont && it.Badge.Icon != "":
+			p.e = r.cachedText(r.fontGlyph, it.Badge.Icon, iconColor(it.Badge, t.Bg, t))
+		default:
+			p.chip = &it.Badge
+			tw, _ := TTF3GetStringSize(r.fontBadge, r.drawable(r.fontBadge, it.Badge.Label))
+			p.chipW, _ = fitBadge(tw, chipH, math.MaxInt32)
 		}
-		parts = append(parts, part{g, gap}, part{r.cachedText(r.fontSmall, it.Label, tc), space})
+		p.gap = gap
+		parts = append(parts, p, part{e: r.cachedText(r.fontSmall, it.Label, t.KeyText), gap: space})
 	}
 	var w float32
 	for _, p := range parts {
-		w += p.gap + p.e.w
+		w += p.gap + width(p)
 	}
 	sw, _ := SDL3GetRenderOutputSize(r.renderer)
 	x := max(float32(sw)/2-w/2, float32(minX+r.pad))
 	mid := float32(r.pad) + float32(r.statusH)/2
 	for _, p := range parts {
 		x += p.gap
-		if p.e.tex != nil {
+		switch {
+		case p.chip != nil:
+			r.drawChip(*p.chip, int32(x), int32(mid)-chipH/2, p.chipW, t.Bg)
+		case p.e.tex != nil:
 			dst := FRect{X: x, Y: mid - p.e.h/2, W: p.e.w, H: p.e.h}
 			SDL3RenderTexture(r.renderer, p.e.tex, nil, &dst)
 		}
-		x += p.e.w
+		x += width(p)
 	}
 }
 

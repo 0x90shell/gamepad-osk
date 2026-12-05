@@ -93,19 +93,19 @@ func TestSuperHoldWhileArmed(t *testing.T) {
 // #11: the hint names the press button, through remaps and swap_ab.
 func TestSuperHintFollowsPress(t *testing.T) {
 	cfg := DefaultConfig()
-	h := BuildSuperHint(cfg.Gamepad)
+	h := BuildSuperHint(cfg.Gamepad, "generic", ControllerProfiles[ProfileGeneric])
 	south := padTable(cfg.Gamepad)["a"].Glyph
-	if len(h) != 1 || h[0].Glyph != south || h[0].Label != "tap: modifier   hold: press alone" {
+	if len(h) != 1 || h[0].Badge.Icon != south || h[0].Label != "tap: modifier   hold: press alone" {
 		t.Fatalf("hint %+v, want one a glyph %q with tap and hold", h, south)
 	}
 	cfg.Gamepad.Buttons.Press = "x"
-	if h = BuildSuperHint(cfg.Gamepad); h[0].Glyph != padTable(cfg.Gamepad)["x"].Glyph || h[0].Text != "X" {
+	if h = BuildSuperHint(cfg.Gamepad, "generic", ControllerProfiles[ProfileGeneric]); h[0].Badge.Icon != padTable(cfg.Gamepad)["x"].Glyph || h[0].Badge.Label != "X" {
 		t.Errorf("press = x: hint %+v", h)
 	}
 	cfg = DefaultConfig()
 	cfg.Gamepad.SwapAB = "true" // a driver fix: the code moves, the glyph stays with the place
-	if h = BuildSuperHint(cfg.Gamepad); h[0].Glyph != south {
-		t.Errorf("swap_ab: hint glyph %q, want the bottom button's %q", h[0].Glyph, south)
+	if h = BuildSuperHint(cfg.Gamepad, "generic", ControllerProfiles[ProfileGeneric]); h[0].Badge.Icon != south {
+		t.Errorf("swap_ab: hint glyph %q, want the bottom button's %q", h[0].Badge.Icon, south)
 	}
 }
 

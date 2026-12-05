@@ -34,6 +34,9 @@ type KeyboardState struct {
 	// pad_color or text), from the pad's profile. Replaced whole on a
 	// reconnect, never changed in place, so a published copy can read it.
 	Badges map[int]KeyBadge
+	// PopupHint and SuperHint: the status bar hints in the accent popup and
+	// on an unarmed Super, in the pad's buttons; replaced with Badges.
+	PopupHint, SuperHint []HintItem
 	// Legend: what the other buttons do (legend = true), replaced whole
 	// with Badges.
 	Legend []LegendItem
