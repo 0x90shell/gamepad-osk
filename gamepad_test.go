@@ -1573,4 +1573,23 @@ func TestSticks(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
 		}
 	}
+	// a d-pad on ABS_X and ABS_Y goes only -1 to 1: not a stick
+	gp := NewGamepadReader(DefaultConfig())
+	simulateOpen(gp, ABS_X, ABS_Y, ABS_RX, ABS_RY)
+	gp.axisRanges[ABS_X], gp.axisRanges[ABS_Y] = axisRange{-1, 1}, axisRange{-1, 1}
+	if got := gp.Sticks(); got != (padSticks{right: true}) {
+		t.Errorf("d-pad on ABS_X/Y: %+v, want the right stick only", got)
+	}
+	gp.axisRanges[ABS_X] = axisRange{-32768, 32767}
+	if got := gp.Sticks(); got != (padSticks{right: true}) {
+		t.Errorf("ABS_Y -1 to 1: %+v, want the right stick only", got)
+	}
+	gp.axisRanges[ABS_X], gp.axisRanges[ABS_Y] = axisRange{-1, 1}, axisRange{0, 255}
+	if got := gp.Sticks(); got != (padSticks{right: true}) {
+		t.Errorf("ABS_X -1 to 1, ABS_Y 0 to 255: %+v, want the right stick only", got)
+	}
+	gp.axisRanges[ABS_X] = axisRange{-2, 2}
+	if got := gp.Sticks(); got != bothSticks {
+		t.Errorf("ABS_X -2 to 2: %+v, want both sticks", got)
+	}
 }

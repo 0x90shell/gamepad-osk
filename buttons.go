@@ -231,6 +231,34 @@ func keyButtons(cfg GamepadConfig) []keyButton {
 	}
 }
 
+// capsStick says whether the pad has the stick whose click is Caps Lock:
+// the one that does not move the mouse.
+func capsStick(cfg GamepadConfig, sticks padSticks) bool {
+	if cfg.MouseStick == "left" {
+		return sticks.right
+	}
+	return sticks.left
+}
+
+// padMarks sets what kb shows for the open pad: key badges or glyphs, the
+// status bar hints and the legend. Caps Lock shows no button when the pad
+// lacks its stick. Each field is replaced whole, so a published frame keeps
+// the old ones.
+func padMarks(kb *KeyboardState, cfg Config, p ControllerProfile, sticks padSticks, daemon bool) {
+	hints := cfg.Theme.KeyHints
+	badges, glyphs := BuildKeyBadges(cfg.Gamepad, hints, p), BuildKeyHints(cfg.Gamepad, hints)
+	if !capsStick(cfg.Gamepad, sticks) {
+		delete(badges, KEY_CAPSLOCK)
+		delete(glyphs, KEY_CAPSLOCK)
+	}
+	kb.Badges, kb.Glyphs = badges, glyphs
+	kb.PopupHint = BuildPopupHint(cfg.Gamepad, hints, p)
+	kb.SuperHint = BuildSuperHint(cfg.Gamepad, hints, p)
+	if cfg.Theme.Legend {
+		kb.Legend = BuildLegend(cfg, hints, p, daemon, sticks)
+	}
+}
+
 // BuildKeyHints is what the keys show for their buttons with key_hints =
 // generic: the glyphs. Any other value leaves only the Theme key's gear
 // (pad and text draw from KeyboardState.Badges instead).

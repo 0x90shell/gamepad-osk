@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -474,6 +475,29 @@ func TestLegendStickNames(t *testing.T) {
 
 // Past two lines the legend drops Flip view, then On/Off, and never shows
 // a third line; within two lines nothing goes.
+// legendCut names what the cap leaves out, in order, past the drops too.
+func TestLegendCut(t *testing.T) {
+	m := legendMeasure{
+		chip: func(KeyBadge) int32 { return 0 },
+		text: func(string) int32 { return 100 }, // one item fills a line
+	}
+	it := func(text string) LegendItem { return LegendItem{Text: text} }
+	if cut := legendCut([]LegendItem{it("Type"), it(textFlip)}, 100, m); len(cut) != 0 {
+		t.Errorf("two items on two lines: cut %v, want none", cut)
+	}
+	items := []LegendItem{it("Type"), it("Move"), it("Close"), it(textFlip), it(textOnOff)}
+	if cut := legendCut(items, 100, m); !slices.Equal(cut, []string{"Close", textFlip, textOnOff}) {
+		t.Errorf("five items: cut %v, want Close, Flip view, On/Off", cut)
+	}
+	three := []LegendItem{it("Type"), it("Move"), it(textFlip)}
+	if cut := legendCut(three, 100, m); !slices.Equal(cut, []string{textFlip}) {
+		t.Errorf("three items: cut %v, want Flip view alone", cut)
+	}
+	if cut := legendCut(nil, 100, m); len(cut) != 0 {
+		t.Errorf("no legend: cut %v", cut)
+	}
+}
+
 func TestLegendCap(t *testing.T) {
 	m := legendMeasure{
 		chip: func(KeyBadge) int32 { return 0 },

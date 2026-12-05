@@ -5,8 +5,10 @@ import (
 	"log"
 	"os"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -108,9 +110,6 @@ func (app *App) Run() error {
 	cfg := app.config
 	layout := LayoutQWERTY
 	theme := GetTheme(cfg.Theme.Name)
-
-	// Build dynamic glyph map from button config
-	KeyGlyphs = BuildKeyHints(cfg.Gamepad, cfg.Theme.KeyHints)
 
 	// Prefer native Wayland over XWayland when running in a Wayland session,
 	// unless the compositor has no layer-shell (GNOME): a Wayland window
@@ -297,9 +296,6 @@ func (app *App) Run() error {
 		app.grabPendingUntil = time.Now().Add(500 * time.Millisecond)
 	}
 
-	// Rebuild glyphs after gamepad open (swap_xy may have been auto-detected)
-	KeyGlyphs = BuildKeyHints(gamepad.config.Gamepad, cfg.Theme.KeyHints)
-
 	// Init IPC
 	ipc := NewIPCServer(func(cmd string) {
 		switch cmd {
@@ -320,11 +316,16 @@ func (app *App) Run() error {
 	defer ipc.Stop()
 
 	kb := NewKeyboardState(layout)
-	kb.Badges = BuildKeyBadges(gamepad.config.Gamepad, cfg.Theme.KeyHints, gamepad.Profile())
-	kb.PopupHint = BuildPopupHint(gamepad.config.Gamepad, cfg.Theme.KeyHints, gamepad.Profile())
-	kb.SuperHint = BuildSuperHint(gamepad.config.Gamepad, cfg.Theme.KeyHints, gamepad.Profile())
-	if cfg.Theme.Legend {
-		kb.Legend = BuildLegend(gamepad.config, cfg.Theme.KeyHints, gamepad.Profile(), app.daemon, gamepad.Sticks())
+	// after the open: swap_xy may have been auto-detected
+	padMarks(kb, gamepad.config, gamepad.Profile(), gamepad.Sticks(), app.daemon)
+	if cut := legendCut(kb.Legend, width-2*pad, rend.legendMeasure(unit)); len(cut) > 0 {
+		// Flip view and On/Off go first by design: a plain line only when
+		// more had to go
+		logf := Debugf
+		if slices.ContainsFunc(cut, func(t string) bool { return !slices.Contains(legendDropOrder, t) }) {
+			logf = log.Printf
+		}
+		logf("Legend: no room for %s at this key size", strings.Join(cut, ", "))
 	}
 	app.kb, app.inj, app.rend, app.pad = kb, inj, rend, gamepad
 	app.capsOn = capsSource(app.config)

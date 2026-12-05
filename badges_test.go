@@ -319,3 +319,73 @@ func TestLegendTextReadable(t *testing.T) {
 		}
 	}
 }
+
+// #20: Caps Lock shows no button on a pad without its stick, in every style,
+// and the Theme key keeps its gear.
+func TestPadMarksCapsStick(t *testing.T) {
+	for _, hints := range []string{"pad", "pad_color", "text", "generic"} {
+		for _, tc := range []struct {
+			name       string
+			mouseStick string
+			sticks     padSticks
+			caps       bool
+		}{
+			{"both", "right", bothSticks, true},
+			{"none", "right", padSticks{}, false},
+			{"right only", "right", padSticks{right: true}, false},
+			{"left only", "right", padSticks{left: true}, true},
+			{"mouse left, right only", "left", padSticks{right: true}, true},
+			{"mouse left, left only", "left", padSticks{left: true}, false},
+		} {
+			cfg := DefaultConfig()
+			cfg.Theme.KeyHints, cfg.Gamepad.MouseStick, cfg.Theme.Legend = hints, tc.mouseStick, true
+			kb := NewKeyboardState(LayoutQWERTY)
+			padMarks(kb, cfg, ControllerProfiles[ProfileXbox], tc.sticks, false)
+			_, badge := kb.Badges[KEY_CAPSLOCK]
+			_, glyph := kb.Glyphs[KEY_CAPSLOCK]
+			// generic draws glyphs, the other styles badges
+			wantBadge, wantGlyph := tc.caps && hints != "generic", tc.caps && hints == "generic"
+			if badge != wantBadge || glyph != wantGlyph {
+				t.Errorf("%s %s: Caps badge %v glyph %v, want %v and %v", hints, tc.name, badge, glyph, wantBadge, wantGlyph)
+			}
+			if _, ok := kb.Glyphs[0]; !ok {
+				t.Errorf("%s %s: no Theme gear", hints, tc.name)
+			}
+			_, bksp := kb.Badges[KEY_BACKSPACE]
+			_, bkspGlyph := kb.Glyphs[KEY_BACKSPACE]
+			if bksp == (hints == "generic") || bkspGlyph != (hints == "generic") {
+				t.Errorf("%s %s: Backspace badge %v glyph %v, want its button either way", hints, tc.name, bksp, bkspGlyph)
+			}
+			if len(kb.PopupHint) != 3 || len(kb.SuperHint) != 1 {
+				t.Errorf("%s %s: hints %+v and %+v", hints, tc.name, kb.PopupHint, kb.SuperHint)
+			}
+			// the legend follows the same sticks: Mouse only with the mouse stick
+			mouseStick := tc.sticks.right
+			if tc.mouseStick == "left" {
+				mouseStick = tc.sticks.left
+			}
+			if _, ok := legendItem(kb.Legend, "Mouse"); ok != mouseStick {
+				t.Errorf("%s %s: legend Mouse %v, want %v", hints, tc.name, ok, mouseStick)
+			}
+		}
+	}
+}
+
+// The marks name places, not codes: swap_xy and swap_ab (set per pad on
+// open) leave them alone, so a reconnect can build them from the config.
+func TestPadMarksIgnoreSwaps(t *testing.T) {
+	for _, hints := range []string{"pad", "pad_color", "text", "generic", "off"} {
+		cfg := DefaultConfig()
+		cfg.Theme.KeyHints, cfg.Theme.Legend = hints, true
+		plain := NewKeyboardState(LayoutQWERTY)
+		padMarks(plain, cfg, ControllerProfiles[ProfileXbox], bothSticks, false)
+		cfg.Gamepad.SwapXY, cfg.Gamepad.SwapAB = "true", "true"
+		swapped := NewKeyboardState(LayoutQWERTY)
+		padMarks(swapped, cfg, ControllerProfiles[ProfileXbox], bothSticks, false)
+		if !reflect.DeepEqual(plain.Badges, swapped.Badges) || !reflect.DeepEqual(plain.Glyphs, swapped.Glyphs) ||
+			!reflect.DeepEqual(plain.PopupHint, swapped.PopupHint) || !reflect.DeepEqual(plain.SuperHint, swapped.SuperHint) ||
+			!reflect.DeepEqual(plain.Legend, swapped.Legend) {
+			t.Errorf("%s: swap_xy and swap_ab changed the marks", hints)
+		}
+	}
+}
