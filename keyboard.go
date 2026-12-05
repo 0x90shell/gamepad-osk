@@ -34,8 +34,11 @@ type KeyboardState struct {
 	// pad_color or text), from the pad's profile. Replaced whole on a
 	// reconnect, never changed in place, so a published copy can read it.
 	Badges map[int]KeyBadge
-	// PopupHint and SuperHint: the status bar hints in the accent popup and
-	// on an unarmed Super, in the pad's buttons; replaced with Badges.
+	// Glyphs: the generic glyphs (key_hints = generic) and the Theme key's
+	// gear. PopupHint and SuperHint: the status bar hints in the accent
+	// popup and on an unarmed Super, in the pad's buttons. All replaced
+	// with Badges (padMarks).
+	Glyphs               map[int]HintItem
 	PopupHint, SuperHint []HintItem
 	// Legend: what the other buttons do (legend = true), replaced whole
 	// with Badges.

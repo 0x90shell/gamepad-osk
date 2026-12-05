@@ -220,6 +220,24 @@ func layoutLegend(items []LegendItem, maxW int32, m legendMeasure) ([][]LegendIt
 	return lines[:min(len(lines), legendMaxLines)], fm
 }
 
+// legendCut lists the texts of the items layoutLegend leaves out.
+func legendCut(items []LegendItem, maxW int32, m legendMeasure) []string {
+	lines, _ := layoutLegend(items, maxW, m)
+	kept := make(map[string]bool)
+	for _, line := range lines {
+		for _, it := range line {
+			kept[it.Text] = true
+		}
+	}
+	var cut []string
+	for _, it := range items {
+		if !kept[it.Text] {
+			cut = append(cut, it.Text)
+		}
+	}
+	return cut
+}
+
 // fitMeasure is m, or m with smaller gaps when only those fit items on
 // fewer lines: a tighter line reads better than a second one.
 func fitMeasure(items []LegendItem, maxW int32, m legendMeasure) legendMeasure {

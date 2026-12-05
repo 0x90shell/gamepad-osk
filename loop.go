@@ -490,12 +490,7 @@ func (app *App) checkReconnect() {
 	app.reconnectLast = now
 	if app.pad.Reconnect() {
 		// another pad may print other names: a new frame carries them
-		app.kb.Badges = BuildKeyBadges(app.config.Gamepad, app.config.Theme.KeyHints, app.pad.Profile())
-		app.kb.PopupHint = BuildPopupHint(app.config.Gamepad, app.config.Theme.KeyHints, app.pad.Profile())
-		app.kb.SuperHint = BuildSuperHint(app.config.Gamepad, app.config.Theme.KeyHints, app.pad.Profile())
-		if app.config.Theme.Legend {
-			app.kb.Legend = BuildLegend(app.config, app.config.Theme.KeyHints, app.pad.Profile(), app.daemon, app.pad.Sticks())
-		}
+		padMarks(app.kb, app.config, app.pad.Profile(), app.pad.Sticks(), app.daemon)
 		app.out().MarkDirty()
 		app.out().Flash("Controller connected")
 		if app.visible && app.config.Gamepad.Grab {

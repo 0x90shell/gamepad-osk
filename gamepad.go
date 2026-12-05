@@ -656,14 +656,20 @@ func (gp *GamepadReader) readAxisInfo() {
 }
 
 // Sticks says which sticks the open pad has: both until a pad is open. On
-// a DInput layout the right stick is on ABS_Z and ABS_RZ.
+// a DInput layout the right stick is on ABS_Z and ABS_RZ. Axes that only
+// go -1 to 1 are a d-pad (some retro pads put theirs on ABS_X and ABS_Y),
+// not a stick; a digital d-pad reporting 0 to 255 still counts as one.
 func (gp *GamepadReader) Sticks() padSticks {
 	if !gp.axesKnown {
 		return bothSticks
 	}
+	stick := func(x, y uint16) bool {
+		return gp.hasAxis[x] && gp.hasAxis[y] &&
+			gp.axisRanges[x].max-gp.axisRanges[x].min > 2 && gp.axisRanges[y].max-gp.axisRanges[y].min > 2
+	}
 	return padSticks{
-		left:  gp.hasAxis[ABS_X] && gp.hasAxis[ABS_Y],
-		right: gp.hasAxis[ABS_RX] && gp.hasAxis[ABS_RY] || gp.dinputLayout,
+		left:  stick(ABS_X, ABS_Y),
+		right: stick(ABS_RX, ABS_RY) || gp.dinputLayout,
 	}
 }
 

@@ -550,7 +550,7 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 	}
 
 	// Controller glyph (bottom-right)
-	if g, ok := KeyGlyphs[key.Code]; ok && r.fontGlyph != nil {
+	if g, ok := kb.Glyphs[key.Code]; ok && r.fontGlyph != nil {
 		// Without Promptfont, fontGlyph is the label font: show the button name
 		corner := FRect{X: float32(x), Y: float32(y), W: float32(w - 3), H: float32(h - 3)}
 		if r.hasPromptfont {

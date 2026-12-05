@@ -216,6 +216,3 @@ var LayoutQWERTY = [][]KeyDef{
 		k(themeKeyLabel, 0, 1.75),
 	},
 }
-
-// KeyGlyphs is built at runtime from config via BuildKeyHints()
-var KeyGlyphs map[int]HintItem
