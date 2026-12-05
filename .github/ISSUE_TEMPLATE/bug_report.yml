@@ -1,0 +1,36 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: controller
+    attributes:
+      label: Controller
+      placeholder: "DualSense over Bluetooth, Xbox 360 wired, Sunshine virtual pad..."
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: Desktop and session
+      placeholder: "KDE Plasma 6 Wayland, Sway 1.12, X11 with XFCE, gamescope..."
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Release, AUR package version, or commit.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Output of `gamepad-osk --verbose` while the problem happens.
+      render: text
