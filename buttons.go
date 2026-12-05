@@ -244,39 +244,42 @@ func BuildKeyHints(cfg GamepadConfig, hints string) map[int]HintItem {
 
 // HintItem is one control in a status bar hint, such as "↧ cancel".
 type HintItem struct {
-	Glyph string // Promptfont characters
-	Text  string // shown instead of Glyph without Promptfont
-	Label string // what the control does
+	Badge KeyBadge // a pad button, drawn as on the keys; else Glyph or Text
+	Glyph string   // Promptfont characters
+	Text  string   // shown instead of Glyph without Promptfont
+	Label string   // what the control does
 }
 
 // dpadLeftRight is the Promptfont d-pad left and right glyphs.
 const dpadLeftRight = "\u219e\u21a0"
 
 // BuildPopupHint lists the accent popup controls with the buttons they are
-// mapped to. The glyphs are generic face positions, not controller brands.
-func BuildPopupHint(cfg GamepadConfig) []HintItem {
+// mapped to, drawn as the legend draws them for hints and p.
+func BuildPopupHint(cfg GamepadConfig, hints string, p ControllerProfile) []HintItem {
 	table := padTable(cfg)
+	hints, p = chipStyle(hints, p)
 	b := cfg.Buttons
 	items := []HintItem{{Glyph: dpadLeftRight, Text: "\u25c0\u25b6", Label: "choose"}}
 	for _, m := range []struct{ button, label string }{
 		{b.Press, "release to type"},
 		{b.Close, "cancel"},
 	} {
-		if info, ok := table[m.button]; ok {
-			items = append(items, HintItem{Glyph: info.Glyph, Text: strings.ToUpper(m.button), Label: m.label})
+		if _, ok := table[m.button]; ok {
+			items = append(items, HintItem{Badge: buttonBadge(m.button, hints, p, table), Label: m.label})
 		}
 	}
 	return items
 }
 
-// BuildSuperHint is the hint on the Super key, with the press button's glyph
-// once: the same button, only the hold differs.
-func BuildSuperHint(cfg GamepadConfig) []HintItem {
-	info, ok := padTable(cfg)[cfg.Buttons.Press]
-	if !ok {
+// BuildSuperHint is the hint on the Super key, with the press button once:
+// the same button, only the hold differs.
+func BuildSuperHint(cfg GamepadConfig, hints string, p ControllerProfile) []HintItem {
+	table := padTable(cfg)
+	if _, ok := table[cfg.Buttons.Press]; !ok {
 		return nil
 	}
-	return []HintItem{{Glyph: info.Glyph, Text: strings.ToUpper(cfg.Buttons.Press),
+	hints, p = chipStyle(hints, p)
+	return []HintItem{{Badge: buttonBadge(cfg.Buttons.Press, hints, p, table),
 		Label: "tap: modifier   hold: press alone"}}
 }
 

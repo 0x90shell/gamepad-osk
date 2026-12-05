@@ -52,8 +52,8 @@ func TestPopupHintAllButtons(t *testing.T) {
 	for _, pair := range [][2]string{{"lb", "rb"}, {"rt", "select"}, {"x", "a"}} {
 		cfg := DefaultConfig()
 		cfg.Gamepad.Buttons.Press, cfg.Gamepad.Buttons.Close = pair[0], pair[1]
-		h := BuildPopupHint(cfg.Gamepad)
-		if len(h) != 3 || h[1].Glyph != table[pair[0]].Glyph || h[2].Glyph != table[pair[1]].Glyph {
+		h := BuildPopupHint(cfg.Gamepad, "generic", ControllerProfiles[ProfileGeneric])
+		if len(h) != 3 || h[1].Badge.Icon != table[pair[0]].Glyph || h[2].Badge.Icon != table[pair[1]].Glyph {
 			t.Errorf("press=%s close=%s: hint %+v", pair[0], pair[1], h)
 		}
 	}

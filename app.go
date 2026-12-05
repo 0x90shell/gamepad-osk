@@ -111,8 +111,6 @@ func (app *App) Run() error {
 
 	// Build dynamic glyph map from button config
 	KeyGlyphs = BuildKeyHints(cfg.Gamepad, cfg.Theme.KeyHints)
-	PopupHint = BuildPopupHint(cfg.Gamepad)
-	SuperHint = BuildSuperHint(cfg.Gamepad)
 
 	// Prefer native Wayland over XWayland when running in a Wayland session,
 	// unless the compositor has no layer-shell (GNOME): a Wayland window
@@ -301,8 +299,6 @@ func (app *App) Run() error {
 
 	// Rebuild glyphs after gamepad open (swap_xy may have been auto-detected)
 	KeyGlyphs = BuildKeyHints(gamepad.config.Gamepad, cfg.Theme.KeyHints)
-	PopupHint = BuildPopupHint(gamepad.config.Gamepad)
-	SuperHint = BuildSuperHint(gamepad.config.Gamepad)
 
 	// Init IPC
 	ipc := NewIPCServer(func(cmd string) {
@@ -325,6 +321,8 @@ func (app *App) Run() error {
 
 	kb := NewKeyboardState(layout)
 	kb.Badges = BuildKeyBadges(gamepad.config.Gamepad, cfg.Theme.KeyHints, gamepad.Profile())
+	kb.PopupHint = BuildPopupHint(gamepad.config.Gamepad, cfg.Theme.KeyHints, gamepad.Profile())
+	kb.SuperHint = BuildSuperHint(gamepad.config.Gamepad, cfg.Theme.KeyHints, gamepad.Profile())
 	if cfg.Theme.Legend {
 		kb.Legend = BuildLegend(gamepad.config, cfg.Theme.KeyHints, gamepad.Profile(), app.daemon, gamepad.Sticks())
 	}

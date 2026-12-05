@@ -34,6 +34,19 @@ type padSticks struct{ left, right bool }
 
 var bothSticks = padSticks{true, true}
 
+// chipStyle is the style and profile the legend and the status bar hints
+// draw buttons in: as on the keys, and as with pad when the keys show none.
+func chipStyle(hints string, p ControllerProfile) (string, ControllerProfile) {
+	switch hints {
+	case "off":
+		return "pad", p
+	case "generic":
+		// the generic glyphs: pad style in the generic profile
+		return "pad", ControllerProfiles[ProfileGeneric]
+	}
+	return hints, p
+}
+
 // BuildLegend lists what the buttons do, typing first, then the mouse, then
 // showing and hiding. Actions a key already shows (Backspace, Space, Enter,
 // Shift, Caps) are left out unless hints is off. The buttons look as they do
@@ -41,13 +54,7 @@ var bothSticks = padSticks{true, true}
 // the pad lacks is left out, with its click.
 func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool, sticks padSticks) []LegendItem {
 	keysShow := hints != "off"
-	switch hints {
-	case "off":
-		hints = "pad"
-	case "generic":
-		// the generic glyphs: pad style in the generic profile
-		hints, p = "pad", ControllerProfiles[ProfileGeneric]
-	}
+	hints, p = chipStyle(hints, p)
 	g := cfg.Gamepad
 	table := padTable(g)
 	chip := func(button string) KeyBadge { return buttonBadge(button, hints, p, table) }

@@ -55,8 +55,8 @@ func TestConfirmOnRightByButtons(t *testing.T) {
 	if gp.pressBtn != BTN_EAST {
 		t.Errorf("press button %#x, want BTN_EAST", gp.pressBtn)
 	}
-	h := BuildPopupHint(cfg.Gamepad)
-	if len(h) != 3 || h[1].Glyph != plain["b"].Glyph || h[2].Glyph != plain["a"].Glyph {
+	h := BuildPopupHint(cfg.Gamepad, "generic", ControllerProfiles[ProfileGeneric])
+	if len(h) != 3 || h[1].Badge.Icon != plain["b"].Glyph || h[2].Badge.Icon != plain["a"].Glyph {
 		t.Errorf("popup hint %+v, want release on face right, cancel on face bottom", h)
 	}
 	if len(gp.comboButtons) != 2 || gp.comboButtons[0].BtnCodes[0] != BTN_SOUTH || gp.comboButtons[1].BtnCodes[0] != BTN_EAST {

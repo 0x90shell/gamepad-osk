@@ -155,6 +155,53 @@ func TestReconnectRenamesBadges(t *testing.T) {
 	if _, ok := legendItem(app.kb.Legend, "Mouse"); ok {
 		t.Error("after a reconnect to a pad without a right stick, the legend still lists Mouse")
 	}
+	if app.kb.PopupHint[1].Badge.Label != "✕" || app.kb.SuperHint[0].Badge.Label != "✕" {
+		t.Errorf("after a reconnect to a PlayStation pad, the hints type with %+v and %+v, want the cross",
+			app.kb.PopupHint[1].Badge, app.kb.SuperHint[0].Badge)
+	}
+}
+
+// The hints on a DualSense: pad icons with key_hints = off (the hint stays:
+// it is the only place that says how to cancel), names without icons with
+// text.
+func TestHintsOffAndText(t *testing.T) {
+	cfg, p := DefaultConfig(), ControllerProfiles[ProfilePlayStation]
+	off := BuildPopupHint(cfg.Gamepad, "off", p)
+	if len(off) != 3 || off[1].Badge.Icon != padIcons["✕"] || off[2].Badge.Icon != padIcons["○"] {
+		t.Errorf("off: hint %+v, want the cross and circle icons", off)
+	}
+	text := BuildPopupHint(cfg.Gamepad, "text", p)
+	if len(text) != 3 || text[1].Badge != (KeyBadge{Label: "✕"}) || text[2].Badge != (KeyBadge{Label: "○"}) {
+		t.Errorf("text: hint %+v, want the cross and circle names, no icons", text)
+	}
+}
+
+// 3.9: the status bar hints show the buttons as the legend does, in every
+// profile and key_hints style (off included: the hint is the only place that
+// says how to cancel), through remaps and swap_ab.
+func TestHintsMatchLegend(t *testing.T) {
+	cfg := DefaultConfig()
+	for _, swap := range []string{"false", "true"} {
+		for _, press := range []string{"a", "x"} {
+			cfg.Gamepad.SwapAB, cfg.Gamepad.Buttons.Press = swap, press
+			for id, p := range ControllerProfiles {
+				for _, hints := range []string{"pad", "pad_color", "generic", "text", "off"} {
+					legend := BuildLegend(cfg, hints, p, false, bothSticks)
+					typeIt, _ := legendItem(legend, "Type")
+					closeIt, _ := legendItem(legend, "Close")
+					popup := BuildPopupHint(cfg.Gamepad, hints, p)
+					super := BuildSuperHint(cfg.Gamepad, hints, p)
+					name := id + " " + hints + " swap_ab " + swap + " press " + press
+					if len(popup) != 3 || popup[1].Badge != typeIt.Chips[0] || popup[2].Badge != closeIt.Chips[0] {
+						t.Errorf("%s: popup hint %+v, legend type %+v and close %+v", name, popup, typeIt.Chips, closeIt.Chips)
+					}
+					if len(super) != 1 || super[0].Badge != typeIt.Chips[0] {
+						t.Errorf("%s: Super hint %+v, legend type %+v", name, super, typeIt.Chips)
+					}
+				}
+			}
+		}
+	}
 }
 
 // A pad icon keeps its brand colour where it stands out from the key, and

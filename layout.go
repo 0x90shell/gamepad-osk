@@ -219,9 +219,3 @@ var LayoutQWERTY = [][]KeyDef{
 
 // KeyGlyphs is built at runtime from config via BuildKeyHints()
 var KeyGlyphs map[int]HintItem
-
-// PopupHint is built at runtime from config via BuildPopupHint()
-var PopupHint []HintItem
-
-// SuperHint shows while the cursor is on Super: tap arms it, hold sends it alone.
-var SuperHint []HintItem
