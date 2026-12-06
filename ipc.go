@@ -3,11 +3,14 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"os"
 	"os/user"
 	"path/filepath"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -34,14 +37,19 @@ var sockPath = initSockPath()
 // errInstanceRunning: a live instance already listens on the socket.
 var errInstanceRunning = errors.New("another instance is listening")
 
+// IPCServer takes one command per connection. onCommand may answer on the
+// connection and may keep it (hold) until the client closes it.
 type IPCServer struct {
 	listener  net.Listener
-	onCommand func(string)
+	onCommand func(cmd string, conn net.Conn)
 	running   atomic.Bool
+
+	mu    sync.Mutex
+	conns map[net.Conn]struct{} // open connections, closed by Stop
 }
 
-func NewIPCServer(onCommand func(string)) *IPCServer {
-	return &IPCServer{onCommand: onCommand}
+func NewIPCServer(onCommand func(cmd string, conn net.Conn)) *IPCServer {
+	return &IPCServer{onCommand: onCommand, conns: map[net.Conn]struct{}{}}
 }
 
 func (s *IPCServer) Start() error {
@@ -84,24 +92,62 @@ func (s *IPCServer) listen() {
 			time.Sleep(100 * time.Millisecond) // e.g. out of fds: do not spin
 			continue
 		}
-		// A client that connects and sends nothing must not block later
-		// --toggle calls for long
-		_ = conn.SetReadDeadline(time.Now().Add(time.Second))
-		buf := make([]byte, 256)
-		n, _ := conn.Read(buf)
-		if n > 0 {
-			cmd := string(buf[:n])
-			s.onCommand(cmd)
-		}
-		_ = conn.Close()
+		// Each connection on its own: a held one must not block --toggle
+		go s.serve(conn)
 	}
+}
+
+// serve reads one command and hands it on. A client that connects and
+// sends nothing is dropped after a second.
+func (s *IPCServer) serve(conn net.Conn) {
+	if !s.track(conn) {
+		_ = conn.Close()
+		return
+	}
+	defer s.untrack(conn)
+	_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+	buf := make([]byte, 256)
+	n, _ := conn.Read(buf)
+	if n == 0 {
+		return
+	}
+	_ = conn.SetReadDeadline(time.Time{})
+	s.onCommand(parseCommand(buf[:n]), conn)
+}
+
+// parseCommand: old clients send "toggle" with no newline, new ones end
+// the command with one.
+func parseCommand(b []byte) string {
+	return strings.TrimRight(string(b), "\r\n")
+}
+
+func (s *IPCServer) track(conn net.Conn) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.running.Load() {
+		return false
+	}
+	s.conns[conn] = struct{}{}
+	return true
+}
+
+func (s *IPCServer) untrack(conn net.Conn) {
+	s.mu.Lock()
+	delete(s.conns, conn)
+	s.mu.Unlock()
+	_ = conn.Close()
 }
 
 // Stop closes the listener and removes the socket, but only one this
 // server created: a server that failed to start must not remove the socket
 // of the instance that owns it.
 func (s *IPCServer) Stop() {
+	s.mu.Lock()
 	s.running.Store(false)
+	for conn := range s.conns {
+		_ = conn.Close() // ends a hold
+	}
+	s.mu.Unlock()
 	if s.listener == nil {
 		return
 	}
@@ -160,4 +206,87 @@ func isAddrInUse(err error) bool {
 		}
 	}
 	return false
+}
+
+// holdTimeout bounds the wait for the hide before a hold answers.
+const holdTimeout = 2 * time.Second
+
+// ipcCommand runs one IPC command. toggle and ping get no reply: old
+// clients send them and close.
+func (app *App) ipcCommand(cmd string, conn io.ReadWriter) {
+	switch cmd {
+	case "toggle":
+		app.requestToggle()
+	case "ping":
+		// Instance check - connection success is the answer
+	case "state":
+		reply(conn, app.state())
+	case "hold":
+		app.serveHold(conn)
+	case "restart":
+		if app.restartErr != nil {
+			reply(conn, "error: cannot restart: "+app.restartErr.Error())
+			return
+		}
+		app.restart.Store(true) // before the reply: the client may act on it
+		reply(conn, "ok")
+		log.Printf("IPC: restarting")
+		app.stop()
+	default:
+		reply(conn, "error: unknown command")
+	}
+}
+
+// reply sends one line back. The client may be gone already.
+func reply(w io.Writer, line string) {
+	_, _ = io.WriteString(w, line+"\n")
+}
+
+// state is "held" while a hold is open, else "shown" or "hidden".
+func (app *App) state() string {
+	app.lock.Lock()
+	defer app.lock.Unlock()
+	switch {
+	case app.holds > 0:
+		return "held"
+	case app.visible:
+		return "shown"
+	}
+	return "hidden"
+}
+
+// serveHold keeps the keyboard hidden, with the pad not grabbed, until the
+// client closes the connection (or only its write side) or dies. It answers once the hide is done, so
+// the client can grab the pad itself.
+func (app *App) serveHold(conn io.ReadWriter) {
+	done := app.hold()
+	defer app.unhold()
+	select {
+	case <-done:
+		reply(conn, "ok")
+	case <-time.After(holdTimeout):
+		reply(conn, "error: timeout")
+		return
+	}
+	_, _ = io.Copy(io.Discard, conn)
+}
+
+func (app *App) hold() <-chan struct{} {
+	done := make(chan struct{})
+	app.lock.Lock()
+	app.holds++
+	app.holdWait = append(app.holdWait, done)
+	n := app.holds
+	app.lock.Unlock()
+	log.Printf("IPC: held (%d), the keyboard stays hidden", n)
+	app.wakeInput()
+	return done
+}
+
+func (app *App) unhold() {
+	app.lock.Lock()
+	app.holds--
+	n := app.holds
+	app.lock.Unlock()
+	log.Printf("IPC: hold released (%d left)", n)
 }

@@ -234,6 +234,13 @@ func (app *App) stop() {
 	app.wakeInput()
 }
 
+// quit ends the app for SIGTERM or SIGINT, and drops a restart asked for
+// just before.
+func (app *App) quit() {
+	app.restart.Store(false)
+	app.stop()
+}
+
 // requestToggle shows or hides the keyboard on the input side's next pass,
 // and wakes it for that pass. Safe from any goroutine.
 func (app *App) requestToggle() {
@@ -370,10 +377,17 @@ func (app *App) loop() {
 func (app *App) applyToggle() {
 	app.lock.Lock()
 	defer app.lock.Unlock()
+	if len(app.holdWait) > 0 {
+		app.applyHold()
+	}
 	if !app.togglePending {
 		return
 	}
 	app.togglePending = false
+	if app.holds > 0 && !app.visible {
+		Debugf("Show ignored: the keyboard is held")
+		return
+	}
 	app.visible = !app.visible
 	if app.visible {
 		if app.config.Gamepad.Grab {
@@ -385,6 +399,27 @@ func (app *App) applyToggle() {
 		app.out().Later(func() { app.shown, app.showFrom = true, time.Time{}; app.win.show() }) // noteShown logs this show
 		return
 	}
+	app.hideNow()
+}
+
+// applyHold hides the keyboard for new holds. They get their answer from
+// main after the hide job, when the window is down and the grab released.
+func (app *App) applyHold() {
+	if app.visible && app.holds > 0 { // a hold that timed out has gone
+		app.visible = false
+		app.hideNow()
+	}
+	waiting := app.holdWait
+	app.holdWait = nil
+	app.out().Later(func() {
+		for _, done := range waiting {
+			close(done)
+		}
+	})
+}
+
+// hideNow lets go of everything and queues the window's hide.
+func (app *App) hideNow() {
 	app.releaseHeld()
 	// Cancel any pending grab so it can't fire after hide.
 	app.grabPending = false
