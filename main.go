@@ -2,10 +2,14 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"os"
+	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -239,9 +243,20 @@ func main() {
 	}
 	Debugf("No existing instance found")
 
+	// A restart runs this binary again with these arguments and this
+	// environment: Run sets SDL's own variables, which the next start must
+	// choose again
+	self, selfErr := selfPath(os.Args[0])
+	startHidden := takeStartHidden()
+	startEnv := os.Environ()
+
 	app := NewApp(config)
+	app.restartErr = selfErr
 	if daemon {
 		app.daemon = true
+		app.visible = false
+	}
+	if startHidden {
 		app.visible = false
 	}
 
@@ -249,13 +264,52 @@ func main() {
 	signal.Notify(sigCh, syscall.SIGTERM, syscall.SIGINT)
 	go func() {
 		<-sigCh
-		app.stop()
+		app.quit()
 	}()
 
 	if err := app.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
+	if app.restart.Load() {
+		if selfErr == nil {
+			argv, env := restartArgs(os.Args, startEnv)
+			selfErr = syscall.Exec(self, argv, env) //nolint:gosec // G204: our own binary. Same PID: systemd and --daemon setups keep it
+		}
+		log.Printf("Restart failed: %v", selfErr)
+		os.Exit(1)
+	}
+}
+
+// startHiddenEnv makes the keyboard start hidden. A restart sets it, so a
+// settings save does not flash the keyboard up.
+const startHiddenEnv = "GAMEPAD_OSK_START_HIDDEN"
+
+// takeStartHidden reads startHiddenEnv and removes it, so it does not
+// reach the programs the keyboard starts.
+func takeStartHidden() bool {
+	on := os.Getenv(startHiddenEnv) == "1"
+	_ = os.Unsetenv(startHiddenEnv)
+	return on
+}
+
+// selfPath is the binary a restart runs, found at start: after an upgrade
+// it is the new file, where os.Executable would name the deleted one.
+func selfPath(arg0 string) (string, error) {
+	path, err := exec.LookPath(arg0)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Abs(path)
+}
+
+// restartArgs is what a restart passes: the arguments as given, and the
+// start environment with the keyboard hidden.
+func restartArgs(args, env []string) ([]string, []string) {
+	env = slices.DeleteFunc(slices.Clone(env), func(e string) bool {
+		return strings.HasPrefix(e, startHiddenEnv+"=")
+	})
+	return args, append(env, startHiddenEnv+"=1")
 }
 
 // buttonLabel returns the uppercase button name for a config value

@@ -20,7 +20,7 @@ func useTempSocket(t *testing.T) {
 func startTestServer(t *testing.T) (*IPCServer, chan string) {
 	t.Helper()
 	got := make(chan string, 4)
-	s := NewIPCServer(func(cmd string) { got <- cmd })
+	s := NewIPCServer(func(cmd string, _ net.Conn) { got <- cmd })
 	if err := s.Start(); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestIPCRoundTrip(t *testing.T) {
 func TestIPCSecondInstance(t *testing.T) {
 	useTempSocket(t)
 	_, got := startTestServer(t)
-	loser := NewIPCServer(func(string) {})
+	loser := NewIPCServer(func(string, net.Conn) {})
 	if err := loser.Start(); !errors.Is(err, errInstanceRunning) {
 		t.Fatalf("second Start: %v, want errInstanceRunning", err)
 	}

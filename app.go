@@ -3,6 +3,7 @@ package main //nolint:revive // main package needs no doc comment
 import (
 	"errors"
 	"log"
+	"net"
 	"os"
 	"runtime"
 	"slices"
@@ -60,6 +61,12 @@ type App struct {
 	// fallback so a user who never releases the combo still gets a grab.
 	grabPending      bool
 	grabPendingUntil time.Time
+
+	// IPC hold and restart. holds and holdWait are under lock.
+	holds      int             // open hold connections: no show while > 0
+	holdWait   []chan struct{} // new holds waiting for the hide
+	restart    atomic.Bool     // Run returned for a restart: main runs the binary again
+	restartErr error           // why a restart cannot find the binary, set at start
 
 	layerClosedAt time.Time // last time the compositor closed the layer surface
 	followedAt    time.Time // last check for a program started while shown
@@ -297,14 +304,7 @@ func (app *App) Run() error {
 	}
 
 	// Init IPC
-	ipc := NewIPCServer(func(cmd string) {
-		switch cmd {
-		case "toggle":
-			app.requestToggle()
-		case "ping":
-			// Instance check - connection success is the answer
-		}
-	})
+	ipc := NewIPCServer(func(cmd string, conn net.Conn) { app.ipcCommand(cmd, conn) })
 	if err := ipc.Start(); err != nil {
 		if errors.Is(err, errInstanceRunning) {
 			// Lost a start race with another instance: two keyboards would
