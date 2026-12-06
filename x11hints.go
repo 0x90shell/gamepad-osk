@@ -41,6 +41,72 @@ static int x11_suppress_focus_errors(Display *dpy, XErrorEvent *ev) {
     return 0;
 }
 
+// SDL asks the X server about each input device that appears (XIQueryDevice).
+// A device gone by then (one that lived a fraction of a second: a glitching
+// touchpad, a short-lived virtual mouse) gets XInput's BadDevice error, and
+// Xlib's default handler ends the process. SDL handles the empty answer, so
+// that one error is let through (from any XInput request: the app sends none
+// itself); every other goes to the handler before. All X calls, SDL's and the
+// app's, are on the main thread, so the handler swaps below never interleave.
+static int xi_first_error = -1; // XInput's first error code, -1 without XInput
+static XErrorHandler gone_device_prev = NULL;
+static int gone_device_hits = 0; // errors let through, for tests
+
+static int is_gone_device(int code, int first) {
+    return first >= 0 && code == first; // BadDevice is XInput's error 0
+}
+
+static int x11_ignore_gone_device(Display *dpy, XErrorEvent *ev) {
+    if (is_gone_device(ev->error_code, xi_first_error)) {
+        gone_device_hits++;
+        return 0;
+    }
+    return gone_device_prev(dpy, ev);
+}
+
+// Once, on the main thread after SDL opened its display. 1: installed,
+// 0: no XInput, -1: no display.
+int install_gone_device_handler() {
+    if (gone_device_prev) return 1;
+    Display *dpy = XOpenDisplay(NULL);
+    if (!dpy) return -1;
+    int opcode, event, error;
+    int has_xi = XQueryExtension(dpy, "XInputExtension", &opcode, &event, &error);
+    XCloseDisplay(dpy);
+    if (!has_xi) return 0;
+    xi_first_error = error;
+    // the handler before is saved before ours goes in: ours calls it
+    gone_device_prev = XSetErrorHandler(NULL);
+    XSetErrorHandler(x11_ignore_gone_device);
+    return 1;
+}
+
+int gone_device_hits_for_test() { return gone_device_hits; }
+
+// For tests: run the handler on an error with this code, XInput's first error
+// at first. Returns 1 if it went on to the handler before.
+static int test_passed_on = 0;
+static int test_record(Display *dpy, XErrorEvent *ev) {
+    (void)dpy; (void)ev;
+    test_passed_on = 1;
+    return 0;
+}
+
+int gone_device_handler_for_test(int code, int first) {
+    int saved_first = xi_first_error;
+    XErrorHandler saved_prev = gone_device_prev;
+    xi_first_error = first;
+    gone_device_prev = test_record;
+    test_passed_on = 0;
+    XErrorEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.error_code = (unsigned char)code;
+    x11_ignore_gone_device(NULL, &ev);
+    xi_first_error = saved_first;
+    gone_device_prev = saved_prev;
+    return test_passed_on;
+}
+
 static int window_viewable(Display *dpy, Window w);
 static void request_activate(Display *dpy, Window w);
 
@@ -509,8 +575,23 @@ func initX11Detection() {
 	hasX11 = driver == "x11"
 	if !hasX11 {
 		log.Printf("Video driver: %s, skipping X11 window hints", driver)
+		return
+	}
+	switch installGoneDeviceHandler() {
+	case 0:
+		Debugf("X11: no XInput, input devices that vanish are not caught")
+	case -1:
+		log.Printf("X11: could not open the display for the error handler")
 	}
 }
+
+// installGoneDeviceHandler keeps a vanished input device from ending the app
+// (see install_gone_device_handler): 1 installed, 0 no XInput, -1 no display.
+func installGoneDeviceHandler() int {
+	return int(C.install_gone_device_handler())
+}
+
+func goneDeviceHitsForTest() int { return int(C.gone_device_hits_for_test()) }
 
 func SaveFocusedWindow() {
 	if !hasX11 {
@@ -574,6 +655,12 @@ func GetWorkarea() (x, y, w, h int32, ok bool) {
 		return 0, 0, 0, 0, false
 	}
 	return int32(cx), int32(cy), int32(cw), int32(ch), true
+}
+
+// goneDeviceIgnoredForTest reports whether the X error handler lets an error
+// with this code through as a vanished device, XInput's first error at first.
+func goneDeviceIgnoredForTest(code, first int) bool {
+	return C.gone_device_handler_for_test(C.int(code), C.int(first)) == 0
 }
 
 func setPrevFocusedForTest(id uint64) {

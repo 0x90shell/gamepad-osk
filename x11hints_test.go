@@ -111,3 +111,45 @@ func TestX11BadWindowReads(t *testing.T) {
 		t.Fatalf("the reads ended the process (%v):\n%s", err, out)
 	}
 }
+
+// TestGoneDeviceErrorCodes: the X error handler lets through only XInput's
+// BadDevice (its first error), and passes every other error on: XInput's next
+// errors, the core ones, and any error when the server has no XInput.
+func TestGoneDeviceErrorCodes(t *testing.T) {
+	for _, c := range []struct {
+		code, first int
+		ignored     bool
+	}{
+		{129, 129, true},  // BadDevice
+		{130, 129, false}, // BadEvent, XInput's next error
+		{128, 129, false},
+		{3, 129, false},  // BadWindow
+		{8, 129, false},  // BadMatch
+		{150, 150, true}, // another server's numbering
+		{129, -1, false}, // no XInput
+		{0, -1, false},
+	} {
+		if got := goneDeviceIgnoredForTest(c.code, c.first); got != c.ignored {
+			t.Errorf("error %d with XInput's first error %d: ignored %v, want %v", c.code, c.first, got, c.ignored)
+		}
+	}
+}
+
+// TestGoneDeviceSurvives: on Xvfb, an XIQueryDevice for a device that does not
+// exist (what SDL sends for one that vanished) gets BadDevice. Xlib's default
+// handler would end the process; with the app's handler it carries on.
+func TestGoneDeviceSurvives(t *testing.T) {
+	x11Child(t, "TestGoneDeviceSurvives", func(t *testing.T) {
+		if got := installGoneDeviceHandler(); got != 1 {
+			t.Fatalf("handler not installed (%d): Xvfb has XInput", got)
+		}
+		before := goneDeviceHitsForTest()
+		if got := testQueryMissingDevice(); got != 0 {
+			t.Fatalf("raw XIQueryDevice: %d", got)
+		}
+		// the server answered BadDevice and the handler let it through (not another error)
+		if hits := goneDeviceHitsForTest() - before; hits != 1 {
+			t.Fatalf("%d BadDevice errors let through, want 1", hits)
+		}
+	})
+}

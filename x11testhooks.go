@@ -2,7 +2,7 @@ package main
 
 /*
 #cgo pkg-config: x11
-#include <X11/Xlib.h>
+#include <X11/Xlibint.h>
 #include <X11/Xatom.h>
 
 // For tests only (cgo cannot be used in _test.go files): a fake desktop on
@@ -43,6 +43,34 @@ static unsigned long test_focused(void) {
     Window w; int revert;
     XGetInputFocus(d, &w, &revert);
     return w;
+}
+
+// An XIQueryDevice for a device that does not exist, sent raw (the app does
+// not link libXi): the server answers XInput's BadDevice, as for a device that
+// vanished before SDL asked. Returns 0 once the error was handled, -1 without
+// a display, -2 without XInput.
+typedef struct {
+    CARD8 reqType;
+    CARD8 xiReqType;
+    CARD16 length;
+    CARD16 deviceid;
+    CARD16 pad;
+} test_query_req;
+
+static int test_query_missing_device(void) {
+    Display *dpy = tdisplay();
+    if (!dpy) return -1;
+    int opcode, event, error;
+    if (!XQueryExtension(dpy, "XInputExtension", &opcode, &event, &error)) return -2;
+    LockDisplay(dpy);
+    test_query_req *req = (test_query_req *)_XGetRequest(dpy, (CARD8)opcode, sizeof(test_query_req));
+    req->xiReqType = 48; // XIQueryDevice
+    req->deviceid = 250; // no such device
+    req->pad = 0;
+    UnlockDisplay(dpy);
+    SyncHandle();
+    XSync(dpy, False);
+    return 0;
 }
 
 // The EWMH atoms a window manager would have made (the app only looks them up).
@@ -120,6 +148,7 @@ func testDestroy(win uint64)          { C.test_destroy(C.ulong(win)) }
 func testUnmap(win uint64)            { C.test_unmap(C.ulong(win)) }
 func testWindowMap(win uint64)        { C.test_map(C.ulong(win)) }
 func testAtoms()                      { C.test_atoms() }
+func testQueryMissingDevice() int     { return int(C.test_query_missing_device()) }
 func testWatchRoot()                  { C.test_watch_root() }
 func testSawActivate(win uint64) bool { return C.test_saw_activate(C.ulong(win)) != 0 }
 func testMovePointer(x, y int)        { C.test_move_pointer(C.int(x), C.int(y)) }
