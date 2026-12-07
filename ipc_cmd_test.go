@@ -157,18 +157,13 @@ func TestHoldOutlastsReadLimit(t *testing.T) {
 // main is in it.
 func slowDraw(t *testing.T, l *threadedLoop) {
 	t.Helper()
-	select {
-	case <-l.win.drawStarted: // the first frame's signal
-	default:
-	}
 	l.pad.send(Action{Type: ActionNavigate, DX: 1})
-	select {
-	case <-l.win.drawStarted:
-	case <-time.After(time.Second):
-		t.Fatal("no draw")
-	}
-	if !waitFor(l.win.inDraw.Load) {
-		t.Fatal("main is not in the slow draw")
+	// the first frame may be the slow one, if it had not started yet
+	for end := time.Now().Add(5 * time.Second); !l.win.inDraw.Load(); {
+		if time.Now().After(end) {
+			t.Fatal("main is not in a slow draw")
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 
