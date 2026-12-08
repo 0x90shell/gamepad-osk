@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// staleSocket leaves a socket file with no listener behind, as a killed
-// process does: closing a Go listener normally unlinks the file, so turn that off.
+// Leaves a socket file with no listener, as a killed process does
+// (Go unlinks on close, so turn that off)
 func staleSocket(t *testing.T) {
 	t.Helper()
 	l, err := net.Listen("unix", sockPath) //nolint:noctx // Unix socket, no context needed
@@ -29,8 +29,7 @@ func staleSocket(t *testing.T) {
 	}
 }
 
-// U42: after a crash the socket file is still there. Start removes it, listens,
-// and commands work. Without this every restart after kill -9 would run with no IPC.
+// A crash leaves the socket file: Start removes it and commands work
 func TestIPCStartReplacesStaleSocket(t *testing.T) {
 	useTempSocket(t)
 	staleSocket(t)
@@ -41,9 +40,8 @@ func TestIPCStartReplacesStaleSocket(t *testing.T) {
 	waitCommand(t, got, "toggle", time.Second)
 }
 
-// U43: canRemoveSocket is true for our own file, false for a missing path and
-// for a file another user owns. /etc/passwd is root-owned on any Linux host;
-// skip when the tests run as root (root can remove anything).
+// canRemoveSocket: true for our file, false for a missing path or another
+// user's (/etc/passwd; skipped as root)
 func TestCanRemoveSocket(t *testing.T) {
 	useTempSocket(t)
 	if canRemoveSocket(sockPath) {
@@ -61,8 +59,7 @@ func TestCanRemoveSocket(t *testing.T) {
 	}
 }
 
-// U44: socketOwnedByOther is the mirror: false for our file or a missing path,
-// true for another user's file (main.go uses it to refuse a start under sudo).
+// socketOwnedByOther is the mirror (main.go refuses a start under sudo)
 func TestSocketOwnedByOther(t *testing.T) {
 	useTempSocket(t)
 	if socketOwnedByOther(sockPath) {

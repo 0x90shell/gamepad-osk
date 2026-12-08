@@ -2,17 +2,14 @@ package main
 
 import "strings"
 
-// ControllerProfile says how a controller family names its buttons.
-// Config button names (a, b, x, y, lb, ...) are positional and follow the
-// Xbox naming: a = bottom face button, b = right, x = left, y = top.
-// A profile changes only what is shown, never the input mapping.
+// ControllerProfile names a family's buttons. Config names are positional,
+// as on Xbox: a = bottom, b = right, x = left, y = top. Only shown names change.
 type ControllerProfile struct {
 	ID   string // config value: xbox, xbox360, playstation, ps4, ps3, nintendo, 8bitdo, generic
-	Name string // human readable, for the log
+	Name string // for the log
 
-	// Labels per positional config name.
 	Labels map[string]string
-	// Chip colours per positional config name (missing = neutral chip).
+	// Chip colors, missing = neutral
 	Colors map[string]Color
 }
 
@@ -28,7 +25,7 @@ const (
 	ProfileGeneric     = "generic"
 )
 
-// Face button colours, the same on every generation of a family.
+// Face button colors, the same for every generation
 var (
 	xboxColors = map[string]Color{
 		"a": c(16, 140, 64), "b": c(214, 40, 40), "x": c(0, 110, 220), "y": c(232, 170, 0),
@@ -38,8 +35,7 @@ var (
 	}
 )
 
-// ControllerProfiles lists all selectable profiles. xbox and playstation are
-// the current pads; older generations differ only in Select and Start.
+// Selectable profiles. Older generations differ only in Select and Start.
 var ControllerProfiles = map[string]ControllerProfile{
 	ProfileXbox: {
 		ID: ProfileXbox, Name: "Xbox",
@@ -117,7 +113,6 @@ var ControllerProfiles = map[string]ControllerProfile{
 	},
 }
 
-// Label returns the printed name of a positional config button.
 func (p ControllerProfile) Label(button string) string {
 	if l, ok := p.Labels[button]; ok {
 		return l
@@ -135,15 +130,14 @@ func (p ControllerProfile) Label(button string) string {
 	return strings.ToUpper(button)
 }
 
-// KeyBadge is what a key shows for its button with key_hints = pad or text:
-// the pad's own icon, or a chip with the name the pad prints.
+// KeyBadge is what a key shows for its button: the pad's icon, or a name chip
 type KeyBadge struct {
 	Label string
-	Icon  string // Promptfont icon (pad); empty: a chip with Label
-	Color Color  // the button's colour on Xbox and PlayStation pads (pad_color)
+	Icon  string // Promptfont icon; empty means a chip with Label
+	Color Color  // pad_color: the button's color on Xbox and PlayStation
 }
 
-// padIcons are Promptfont's first-party icons, by the name a pad prints.
+// padIcons are Promptfont icons by printed name
 var padIcons = map[string]string{
 	"A": "\u21d3", "B": "\u21d2", "X": "\u21d0", "Y": "\u21d1",
 	"✕": "\u21e3", "○": "\u21e2", "□": "\u21e0", "△": "\u21e1",
@@ -158,11 +152,9 @@ var padIcons = map[string]string{
 	"Xbox": "\ue001", "PS": "\ue000", "Home": "\u21f9",
 }
 
-// BuildKeyBadges maps the keys that have a button of their own to what they
-// show for it in profile p: with key_hints = pad the pad's own icon (the
-// generic one for a pad without a known ID), pad_color the same in the
-// pad's colours, text the name it prints; nil otherwise. Config names are
-// places, so swap_xy and swap_ab do not move a badge.
+// BuildKeyBadges maps keys with a button of their own to what they show
+// in profile p, nil for none. Config names are places, so swap_xy and
+// swap_ab do not move a badge.
 func BuildKeyBadges(cfg GamepadConfig, hints string, p ControllerProfile) map[int]KeyBadge {
 	if hints != "pad" && hints != "pad_color" && hints != "text" {
 		return nil
@@ -178,8 +170,7 @@ func BuildKeyBadges(cfg GamepadConfig, hints string, p ControllerProfile) map[in
 	return badges
 }
 
-// buttonBadge is what a positional config button shows in profile p with
-// hints = pad, pad_color or text.
+// buttonBadge is what a positional button shows in profile p
 func buttonBadge(button, hints string, p ControllerProfile, table map[string]ButtonInfo) KeyBadge {
 	b := KeyBadge{Label: p.Label(button)}
 	if hints != "text" {
@@ -194,7 +185,6 @@ func buttonBadge(button, hints string, p ControllerProfile, table map[string]But
 	return b
 }
 
-// GetControllerProfile returns the profile for id, falling back to generic.
 func GetControllerProfile(id string) ControllerProfile {
 	if p, ok := ControllerProfiles[strings.ToLower(id)]; ok {
 		return p
@@ -202,14 +192,12 @@ func GetControllerProfile(id string) ControllerProfile {
 	return ControllerProfiles[ProfileGeneric]
 }
 
-// knownPads maps vendor:product IDs of first-party pads to their family. A
-// pad is named only when its ID is here; anything else is generic, since a
-// name, a vendor or a driver alone does not say what the buttons print.
-// controller = in the config overrides it.
+// knownPads maps first-party vendor:product IDs to a family. Others are
+// generic, since a name, vendor or driver alone does not say what the
+// buttons print. controller = in the config overrides it.
 var knownPads = map[string]string{
-	// Microsoft: original Xbox and 360 (wired, wireless, receivers) print
-	// Back and Start; One, Elite, Adaptive and Series, over USB and
-	// Bluetooth, View and Menu.
+	// Xbox and 360 (wired, wireless, receivers) print Back and Start;
+	// One, Elite, Adaptive and Series print View and Menu.
 	"045e:0202": ProfileXbox360, "045e:0285": ProfileXbox360, "045e:0287": ProfileXbox360,
 	"045e:0288": ProfileXbox360, "045e:0289": ProfileXbox360, "045e:028e": ProfileXbox360,
 	"045e:028f": ProfileXbox360, "045e:0291": ProfileXbox360, "045e:02a1": ProfileXbox360,
@@ -231,21 +219,19 @@ var knownPads = map[string]string{
 	"057e:2017": ProfileNintendo,
 }
 
-// labelABPads report A as BTN_SOUTH and B as BTN_EAST, by the printed letter,
-// though A sits on the right: the Switch 2 Pro Controller on hid-nintendo
-// (its ns2 tables, kernel 7.4 on). The Joy-Con 2 halves report alike but are
-// not full pads; on another driver the codes are unknown. Both stay generic.
+// labelABPads report A as BTN_SOUTH and B as BTN_EAST by letter, though A is
+// on the right: the Switch 2 Pro on hid-nintendo (kernel 7.4 on).
+// Joy-Con 2 halves (not full pads) and the Pro on other drivers stay generic.
 var labelABPads = map[string]bool{"057e:2069": true}
 
-// reportsABByLabel is swap_ab's auto rule: a and b must trade codes so that
-// they stay the bottom and right buttons, as for every other pad.
+// reportsABByLabel is swap_ab's auto rule: a and b trade codes to stay
+// the bottom and right buttons
 func reportsABByLabel(info deviceInfo) bool {
 	return info.Driver == "nintendo" && labelABPads[info.Vendor+":"+info.Product]
 }
 
-// detectProfile names the controller family from the pad's vendor and
-// product ID. swap_xy keeps its own, wider rule (driver or name): it changes
-// input, and the profile changes only what is shown.
+// detectProfile names the family from vendor and product ID. swap_xy has
+// its own wider rule, since it changes input.
 func detectProfile(info deviceInfo) string {
 	if reportsABByLabel(info) {
 		return ProfileNintendo

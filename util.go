@@ -60,8 +60,7 @@ func logPermissionFix() {
 	log.Print(colorDim("  Tip: run 'gamepad-osk --setup' to diagnose and fix permission issues"))
 }
 
-// realUser is the user the app acts for: under sudo the user who ran
-// sudo, not root.
+// Under sudo the user who ran sudo, not root.
 func realUser() string {
 	if s := os.Getenv("SUDO_USER"); s != "" && geteuid() == 0 {
 		return s
@@ -69,9 +68,7 @@ func realUser() string {
 	return os.Getenv("USER")
 }
 
-// isUserInGroup checks if the real user (see realUser) is a member of the
-// named group by reading /etc/group (covers persistent membership, not just
-// active session).
+// Reads /etc/group for the real user's persistent membership.
 func isUserInGroup(groupName string) (bool, error) {
 	data, err := os.ReadFile("/etc/group")
 	if err != nil {

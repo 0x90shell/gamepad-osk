@@ -915,8 +915,7 @@ func xSends(t *testing.T, gp *GamepadReader) uint16 {
 	return 0
 }
 
-// Bug F: swap_xy = auto is decided again for every pad, not kept from the
-// first one.
+// swap_xy = auto is decided again for every pad
 func TestSwapXYPerPad(t *testing.T) {
 	tests := []struct {
 		setting string
@@ -943,8 +942,7 @@ func TestSwapXYPerPad(t *testing.T) {
 	}
 }
 
-// Bug G: a combo's x and y are the buttons printed X and Y, like the
-// action map, on swapped and unswapped pads, and after a reconnect.
+// A combo's x and y follow the swap like the action map, also after a reconnect
 func TestComboFollowsSwapXY(t *testing.T) {
 	fires := func(gp *GamepadReader, code uint16) bool {
 		gp.btnHeld = map[uint16]bool{}
@@ -974,8 +972,7 @@ func TestComboFollowsSwapXY(t *testing.T) {
 	}
 }
 
-// triggerClickConfig puts both clicks on the triggers, with shift and enter
-// moved off them so nothing clashes.
+// triggerClickConfig puts both clicks on the triggers, shift and enter elsewhere
 func triggerClickConfig() Config {
 	cfg := DefaultConfig()
 	b := &cfg.Gamepad.Buttons
@@ -1005,8 +1002,7 @@ func TestTriggerClicks_ActionMap(t *testing.T) {
 	}
 }
 
-// Each trigger keeps its own held state: holding one never hides the
-// other's press or release.
+// Each trigger keeps its own held state
 func TestTriggerClicks_AnalogIndependent(t *testing.T) {
 	gp := NewGamepadReader(triggerClickConfig())
 	gp.initButtonMap()
@@ -1052,8 +1048,7 @@ func TestTriggerClicks_Digital(t *testing.T) {
 	}
 }
 
-// Two non-shift actions on the two analog triggers (here the defaults'
-// space and enter) no longer share one held flag.
+// Two non-shift actions on the analog triggers do not share a held flag
 func TestTriggerActions_TwoAnalogTriggers(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Gamepad.Buttons.Shift, cfg.Gamepad.Buttons.Space = "y", "lt"
@@ -1067,8 +1062,8 @@ func TestTriggerActions_TwoAnalogTriggers(t *testing.T) {
 	}
 }
 
-// Trigger axes are scaled by their own range: 0-1, 0-255 and 0-32767 all
-// click at the same point of travel.
+// Trigger axes scale by their own range: 0-1, 0-255 and 0-32767 click
+// at the same travel.
 func TestTriggerClicks_AxisRanges(t *testing.T) {
 	for _, max := range []int32{1, 255, 32767} {
 		gp := NewGamepadReader(triggerClickConfig())
@@ -1086,8 +1081,7 @@ func TestTriggerClicks_AxisRanges(t *testing.T) {
 	}
 }
 
-// DS3, DS4 and DualSense send a trigger as ABS_RZ and BTN_TR2 at once: one
-// pull is one action. A pad with button triggers only keeps them.
+// DS3, DS4 and DualSense send ABS_RZ and BTN_TR2 at once: one pull is one action
 func TestTriggerSentBothWays(t *testing.T) {
 	type step struct {
 		btn  bool
@@ -1132,8 +1126,7 @@ func TestTriggerSentBothWays(t *testing.T) {
 	}
 }
 
-// press = lt: LT gives press start and press like A does (the app does the
-// hold timing), A is free, and a pad sending LT both ways presses once.
+// press = lt: LT presses once, even on a pad that sends it both ways
 func TestPressOnTrigger(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Gamepad.Buttons.Press, cfg.Gamepad.Buttons.Shift = "lt", "select"
@@ -1189,10 +1182,8 @@ func TestPressOnTrigger(t *testing.T) {
 	}
 }
 
-// SYN_DROPPED: events up to the next SYN_REPORT are skipped, then the real
-// state releases what the reader still held (here X with Backspace repeat,
-// whose release was in the dropped part). With no device, resync counts
-// every button as released.
+// SYN_DROPPED skips events to the next SYN_REPORT, then the real state
+// releases what the reader held. With no device every button counts as released.
 func TestSynDroppedResync(t *testing.T) {
 	gp := newTestGamepad()
 	backspace := buttonTable(isSwapXY(gp.config.Gamepad))["x"].EvdevBtn
@@ -1247,8 +1238,7 @@ func TestResyncKeepsHeldButton(t *testing.T) {
 	}
 }
 
-// resyncFrom logs each button it releases, and only those: the bench reads
-// the line to tell a release lost in the drop from one read normally.
+// resyncFrom logs each button it releases, and only those
 func TestResyncLogsRelease(t *testing.T) {
 	var out bytes.Buffer
 	log.SetOutput(&out)
@@ -1272,9 +1262,8 @@ func TestResyncLogsRelease(t *testing.T) {
 	}
 }
 
-// toggle_combo = guide+a: releasing the combo's buttons after it fires does
-// nothing (A's release used to type the highlighted key on the keyboard it
-// had just shown). The next A press types as usual.
+// Releasing the combo's buttons after it fires does nothing, so A's
+// release does not type. The next A press types.
 func TestComboReleaseSwallowed(t *testing.T) {
 	const guide = 0x13c // BTN_MODE
 	cfg := DefaultConfig()
@@ -1304,9 +1293,8 @@ func TestComboReleaseSwallowed(t *testing.T) {
 	}
 }
 
-// Device blocks from /proc/bus/input/devices on real machines (2026-11-21).
-// Sunshine's absolute mouse gets a js handler from joydev but has only
-// mouse buttons; it comes before Sunshine's virtual pad in the list.
+// Device blocks from /proc/bus/input/devices. This absolute mouse gets a js
+// handler from joydev but has only mouse buttons.
 const (
 	procSunshineMouse = `I: Bus=0003 Vendor=1209 Product=0003 Version=0001
 N: Name="libvirtualhid Mouse (Absolute)"
@@ -1353,8 +1341,7 @@ B: KEY=402000000 3803078f800d001 feffffdfffefffff fffffffffffffffe
 `
 )
 
-// gamepadCandidates must skip js devices without joystick or gamepad
-// buttons (Finding P: Sunshine's absolute mouse was opened as the pad).
+// gamepadCandidates skips js devices without joystick buttons
 func TestGamepadCandidates(t *testing.T) {
 	for _, tt := range []struct {
 		name string
@@ -1450,8 +1437,7 @@ func TestInputDebugLines(t *testing.T) {
 	}
 }
 
-// uinputPad makes a pad with LT (ABS_Z, 0 to 255) held at lt and returns
-// its event node, open for reading.
+// uinputPad makes a pad with LT (ABS_Z, 0 to 255) held at lt, returns its event node
 func uinputPad(t *testing.T, lt int32) *os.File {
 	t.Helper()
 	fd, err := syscall.Open(uinputPath, syscall.O_RDWR|syscall.O_CLOEXEC, 0)
@@ -1503,9 +1489,8 @@ func uinputPad(t *testing.T, lt int32) *os.File {
 	return nil
 }
 
-// The name and IDs a profile is detected from, as the table writes them (four
-// hex digits, lower case). A uinput pad has no driver. Skips without access to
-// /dev/uinput.
+// The name and IDs a profile is detected from, in lower-case hex.
+// Skips without access to /dev/uinput.
 func TestReadDeviceInfo(t *testing.T) {
 	f := uinputPad(t, 0)
 	defer func() { _ = f.Close() }()
@@ -1548,8 +1533,7 @@ func TestOpenStateAndGrabLogged(t *testing.T) {
 	}
 }
 
-// Sticks reports the sticks of the open pad from its axes: both before a
-// pad opens, the right one on Z and RZ for a DInput layout.
+// Sticks follows the axes of the open pad, both before it opens
 func TestSticks(t *testing.T) {
 	if got := NewGamepadReader(DefaultConfig()).Sticks(); got != bothSticks {
 		t.Errorf("no pad open: %+v, want both", got)

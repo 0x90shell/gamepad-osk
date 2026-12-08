@@ -9,7 +9,6 @@ import (
 	"time"
 )
 
-// cursorOn puts the cursor on the first key with this label.
 func cursorOn(t *testing.T, kb *KeyboardState, label string) {
 	t.Helper()
 	for r, row := range kb.Layout {
@@ -23,8 +22,7 @@ func cursorOn(t *testing.T, kb *KeyboardState, label string) {
 	t.Fatalf("no key %q in the layout", label)
 }
 
-// U35: the Alt+Tab auto release happens at 3 s of idle, not before. The
-// field is public, so the test moves the last Tab back in time.
+// The Alt+Tab auto release comes at 3 s of idle, not before.
 func TestCheckAltTabTimeoutEdges(t *testing.T) {
 	cases := []struct {
 		idle time.Duration
@@ -44,7 +42,7 @@ func TestCheckAltTabTimeoutEdges(t *testing.T) {
 			t.Errorf("idle %v: released=%v held=%v, want released=%v", c.idle, got, kb.AltTabHeld, c.want)
 		}
 	}
-	// Not held: nothing to release, however old the last Tab.
+	// Not held: nothing to release.
 	kb := NewKeyboardState(LayoutQWERTY)
 	kb.AltTabLastTab = time.Now().Add(-time.Hour)
 	if kb.CheckAltTabTimeout(nil) {
@@ -52,8 +50,7 @@ func TestCheckAltTabTimeoutEdges(t *testing.T) {
 	}
 }
 
-// U36: a Tab press stamps the time, so a second Tab 2 s later keeps Alt held
-// and the idle time counts from the second one.
+// A Tab press restarts the idle time.
 func TestAltTabPressRestartsTimeout(t *testing.T) {
 	kb := NewKeyboardState(LayoutQWERTY)
 	cursorOn(t, kb, "AltTab")
@@ -71,8 +68,7 @@ func TestAltTabPressRestartsTimeout(t *testing.T) {
 	}
 }
 
-// U37: the long press opens the popup after the threshold only, only on a key
-// with accents, and only once.
+// Opens after the threshold only, on a key with accents, once.
 func TestCheckLongPressEdges(t *testing.T) {
 	kb := NewKeyboardState(LayoutQWERTY)
 	cursorOn(t, kb, "a")
@@ -119,8 +115,7 @@ func TestCheckLongPressEdges(t *testing.T) {
 	}
 }
 
-// U38: the long press checks the key under the cursor when the time is up. If the
-// cursor moved to a key without accents in the meantime, nothing opens.
+// If the cursor moved to a key without accents, nothing opens.
 func TestCheckLongPressCursorMovedOff(t *testing.T) {
 	kb := NewKeyboardState(LayoutQWERTY)
 	cursorOn(t, kb, "a")
@@ -132,9 +127,7 @@ func TestCheckLongPressCursorMovedOff(t *testing.T) {
 	}
 }
 
-// U39: any key press but a modifier uses up the armed Ctrl, Alt and Super,
-// including the app keys (Paste, Theme, Alt+Tab, Shift+Up for mouse speed).
-// Owner's rule, 2026-11-21: an armed modifier never carries over to a later key.
+// Any key but a modifier uses up armed Ctrl, Alt and Super, app keys included.
 func TestNonTypingKeysClearArmedModifiers(t *testing.T) {
 	for _, c := range []struct {
 		label string
@@ -142,7 +135,7 @@ func TestNonTypingKeysClearArmedModifiers(t *testing.T) {
 	}{
 		{"Paste", false}, {"Paste", true}, {themeKeyLabel, false}, {themeKeyLabel, true},
 		{"AltTab", false}, {"↑", true}, {"↓", true}, {"q", false}, {"Undo", false}, {"Undo", true},
-		{"e", true}, // with the accent popup open: picking an accent is a key press too
+		{"e", true}, // popup open
 	} {
 		kb := NewKeyboardState(LayoutQWERTY)
 		kb.CtrlActive, kb.AltActive, kb.MetaActive, kb.ShiftActive = true, true, true, c.shift
@@ -167,8 +160,7 @@ func TestNonTypingKeysClearArmedModifiers(t *testing.T) {
 	}
 }
 
-// U43: Shift reaches Left and Right (text selection, Ctrl+Shift+Left for a
-// word), but not from Caps alone, and never Esc or Delete.
+// Shift reaches Left and Right, not from Caps alone, never Esc or Delete.
 func TestShiftOnArrowsEscDelete(t *testing.T) {
 	old := keyHoldDuration
 	keyHoldDuration = 0
@@ -194,9 +186,7 @@ func TestShiftOnArrowsEscDelete(t *testing.T) {
 	}
 }
 
-// U40: hiding the keyboard with the accent popup open, a long press pending and
-// SkipPress set leaves a clean state for the next show (fixed 2026-11-21: before,
-// the popup survived to the next show and the next A typed the accent).
+// Hiding with the popup open, a long press pending and SkipPress set leaves a clean state.
 func TestHideClearsAccentPopupAndLongPress(t *testing.T) {
 	l := newTestLoop(t)
 	app, kb := l.app, l.app.kb
@@ -205,7 +195,7 @@ func TestHideClearsAccentPopupAndLongPress(t *testing.T) {
 	kb.LongPressActive = true
 	kb.SkipPress = true
 	app.togglePending = true
-	app.applyToggle() // hide
+	app.applyToggle()
 	if app.visible {
 		t.Fatal("did not hide")
 	}
@@ -214,14 +204,14 @@ func TestHideClearsAccentPopupAndLongPress(t *testing.T) {
 	}
 }
 
-// U41: a pending long press must not turn into a popup after a hide.
+// A pending long press must not open a popup after a hide.
 func TestHidePendingLongPressDoesNotOpenPopup(t *testing.T) {
 	l := newTestLoop(t)
 	app, kb := l.app, l.app.kb
 	cursorOn(t, kb, "a")
 	kb.StartLongPress()
 	app.togglePending = true
-	app.applyToggle()                                // hide
+	app.applyToggle()
 	kb.LongPressStart = time.Now().Add(-time.Second) // LongPressStart uses the real clock, not app.now
 	app.checkTimers()
 	if kb.AccentPopup != nil {
@@ -229,7 +219,7 @@ func TestHidePendingLongPressDoesNotOpenPopup(t *testing.T) {
 	}
 }
 
-// U48: no long press fires while hidden, even one left active.
+// No long press fires while hidden, even one left active.
 func TestNoLongPressWhileHidden(t *testing.T) {
 	l := newTestLoop(t)
 	app, kb := l.app, l.app.kb
@@ -241,7 +231,7 @@ func TestNoLongPressWhileHidden(t *testing.T) {
 	if kb.AccentPopup != nil {
 		t.Error("the popup opened while the keyboard was hidden")
 	}
-	// The same hold, shown, opens it: the hold above was live, not cancelled.
+	// Shown, the same hold opens it.
 	app.visible = true
 	app.checkTimers()
 	if kb.AccentPopup == nil {
@@ -249,9 +239,7 @@ func TestNoLongPressWhileHidden(t *testing.T) {
 	}
 }
 
-// U44: labels follow the same split as the keys sent. Caps changes letters
-// only; Caps and Shift together give lowercase letters and the Shift meaning
-// everywhere else.
+// Labels follow the keys sent: Caps changes letters only.
 func TestCapsLabels(t *testing.T) {
 	kb := NewKeyboardState(LayoutQWERTY)
 	key := func(label string) KeyDef {
@@ -273,8 +261,7 @@ func TestCapsLabels(t *testing.T) {
 	}
 }
 
-// U45: with Caps on the accent popup shows and types capitals (Shift is the
-// popup trigger, so Caps is the only way to get É); ß has no single capital.
+// With Caps on the popup shows and types capitals. ß has no single capital.
 func TestAccentPopupCaps(t *testing.T) {
 	old := keyHoldDuration
 	keyHoldDuration = 0
@@ -325,10 +312,7 @@ func TestAccentPopupCaps(t *testing.T) {
 	}
 }
 
-// U46: a vowel tapped and held in every Shift and Caps state. Tap types the
-// letter (Caps and Shift together give lowercase). Hold opens the accent popup
-// only with Shift (tapped or LT); Caps decides the accent's case. A tapped
-// Shift is used up by the letter or the accent; LT keeps Shift on; Caps stays.
+// A vowel tapped and held in every Shift and Caps state.
 func TestVowelTapAndHold(t *testing.T) {
 	old := keyHoldDuration
 	keyHoldDuration = 0
@@ -369,7 +353,7 @@ func TestVowelTapAndHold(t *testing.T) {
 			time.Sleep(20 * time.Millisecond) // the long press runs on the wall clock
 			app.checkTimers()
 			if popup = kb.AccentPopup != nil; popup {
-				kb.Navigate(1, 0) // second accent: é
+				kb.Navigate(1, 0)
 			}
 		}
 		app.handleAction(Action{Type: ActionPress}, kb, app.inj, app.rend)
@@ -390,10 +374,8 @@ func TestVowelTapAndHold(t *testing.T) {
 	}
 }
 
-// U47: Ctrl+Alt with Esc (KDE kill-window mode), Backspace (ends the X
-// session) or an F-key (console switch) can strand a couch user, so nothing is
-// sent and the status bar says why. Ctrl or Alt alone still reach them (Alt+F4),
-// and Ctrl+Alt+Del is sent.
+// Ctrl+Alt with Esc, Backspace or an F-key can strand a couch user, so nothing is sent.
+// Ctrl or Alt alone still reach them.
 func TestRiskyCombosBlocked(t *testing.T) {
 	old := keyHoldDuration
 	keyHoldDuration = 0

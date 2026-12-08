@@ -2,24 +2,22 @@ package main
 
 import "slices"
 
-// LegendItem is one entry of the legend under the keys: the buttons, then
-// what they do.
+// LegendItem is one legend entry, the buttons then what they do.
 type LegendItem struct {
 	Chips []KeyBadge
-	Combo bool // pressed together: + between the chips; else any one of them: /
+	Combo bool // + between buttons; else /
 	Text  string
 }
 
-// Promptfont stick and d-pad icons, the same for every pad.
+// Stick and d-pad icons, same for every pad
 const (
 	iconLStick = "⇱"
 	iconRStick = "⇲"
 	iconDpad   = "⇎"
-	textDpad   = "✛" // the d-pad's name chip with key_hints = text
+	textDpad   = "✛"
 )
 
-// Texts of the legend items that go first when the legend needs more than
-// legendMaxLines: Flip view, then On/Off.
+// Items dropped first when the legend needs more than legendMaxLines
 const (
 	textFlip       = "Flip view"
 	textOnOff      = "On/Off"
@@ -28,14 +26,12 @@ const (
 
 var legendDropOrder = []string{textFlip, textOnOff}
 
-// padSticks says which sticks the pad has. A pad without a stick has no
-// click on it either.
+// A pad without a stick has no click on it either
 type padSticks struct{ left, right bool }
 
 var bothSticks = padSticks{true, true}
 
-// chipStyle is the style and profile the legend and the status bar hints
-// draw buttons in: as on the keys, and as with pad when the keys show none.
+// Style and profile for legend chips: as on the keys, or pad if they show none
 func chipStyle(hints string, p ControllerProfile) (string, ControllerProfile) {
 	switch hints {
 	case "off":
@@ -47,11 +43,8 @@ func chipStyle(hints string, p ControllerProfile) (string, ControllerProfile) {
 	return hints, p
 }
 
-// BuildLegend lists what the buttons do, typing first, then the mouse, then
-// showing and hiding. Actions a key already shows (Backspace, Space, Enter,
-// Shift, Caps) are left out unless hints is off. The buttons look as they do
-// on the keys; with hints off, as with pad. daemon: close hides. A stick
-// the pad lacks is left out, with its click.
+// BuildLegend lists typing, then mouse, then show and hide.
+// Actions a key already shows are left out unless hints is off.
 func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool, sticks padSticks) []LegendItem {
 	keysShow := hints != "off"
 	hints, p = chipStyle(hints, p)
@@ -65,8 +58,8 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool, sti
 		return KeyBadge{Label: label, Icon: icon}
 	}
 	var items []LegendItem
-	// add skips empty buttons. The config check already refuses a button on
-	// two actions, stick clicks included, so no button is listed twice.
+	// add skips empty buttons. The config refuses a button on two actions,
+	// so no button is listed twice.
 	add := func(text string, buttons ...string) {
 		var chips []KeyBadge
 		for _, b := range buttons {
@@ -80,8 +73,7 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool, sti
 	}
 
 	// LS and RS, unless the pad gives those names to the stick clicks
-	// (Xbox, Nintendo, 8BitDo): with key_hints = text, or without
-	// Promptfont, a chip shows only its name
+	// (Xbox, Nintendo, 8BitDo)
 	stickName := func(click, short, long string) string {
 		if p.Label(click) == short {
 			return long
@@ -136,8 +128,7 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool, sti
 	if combo, err := parseComboString(g.ToggleCombo); err == nil && combo != nil {
 		var chips []KeyBadge
 		for _, cb := range combo {
-			// combos name places, like the rest of the config, and may use
-			// the d-pad and guide, which padTable lacks: no table check
+			// Combos may use the d-pad and guide, which padTable lacks, so no table check
 			chips = append(chips, buttonBadge(cb.Name, hints, p, table))
 		}
 		items = append(items, LegendItem{Chips: chips, Combo: true, Text: textOnOff})
@@ -145,17 +136,15 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool, sti
 	return items
 }
 
-// legendMeasure sizes legend parts in pixels.
 type legendMeasure struct {
-	chip    func(KeyBadge) int32 // one button
+	chip    func(KeyBadge) int32
 	text    func(string) int32
-	chipGap int32 // between the buttons of one item (holds a + or a /)
-	sep     int32 // the + or /: chipGap never squeezes below it
+	chipGap int32 // between buttons of one item
+	sep     int32 // chipGap never goes below it
 	textGap int32 // between the last button and the text
 	itemGap int32 // between items on a line
 }
 
-// width is the width of one item.
 func (m legendMeasure) width(it LegendItem) int32 {
 	var w int32
 	for i, c := range it.Chips {
@@ -167,8 +156,7 @@ func (m legendMeasure) width(it LegendItem) int32 {
 	return w + m.textGap + m.text(it.Text)
 }
 
-// wrapLegend splits items into lines no wider than maxW, in order. An item
-// wider than maxW gets a line of its own; the drawing shortens it.
+// wrapLegend splits items into lines of at most maxW. A wider item gets its own line.
 func wrapLegend(items []LegendItem, maxW int32, m legendMeasure) [][]LegendItem {
 	var lines [][]LegendItem
 	var line []LegendItem
@@ -191,8 +179,7 @@ func wrapLegend(items []LegendItem, maxW int32, m legendMeasure) [][]LegendItem 
 	return lines
 }
 
-// legendLines is the number of lines to reserve: the most any profile needs,
-// so a pad of another family plugged in later never resizes the window.
+// legendLines is the most lines any profile needs, so another pad never resizes the window
 func legendLines(cfg Config, hints string, daemon bool, maxW int32, m legendMeasure) int {
 	n := 0
 	for _, p := range ControllerProfiles {
@@ -202,10 +189,8 @@ func legendLines(cfg Config, hints string, daemon bool, maxW int32, m legendMeas
 	return n
 }
 
-// layoutLegend wraps items into lines no wider than maxW, with the gaps
-// fitMeasure picks, which it also returns: the reserved lines and the
-// drawn ones come from here alike. Past legendMaxLines it drops items in
-// legendDropOrder, then keeps the first legendMaxLines lines.
+// layoutLegend wraps with the gaps fitMeasure picks, and returns them.
+// Past legendMaxLines it drops items in legendDropOrder, then cuts the rest.
 func layoutLegend(items []LegendItem, maxW int32, m legendMeasure) ([][]LegendItem, legendMeasure) {
 	fm := fitMeasure(items, maxW, m)
 	lines := wrapLegend(items, maxW, fm)
@@ -220,7 +205,6 @@ func layoutLegend(items []LegendItem, maxW int32, m legendMeasure) ([][]LegendIt
 	return lines[:min(len(lines), legendMaxLines)], fm
 }
 
-// legendCut lists the texts of the items layoutLegend leaves out.
 func legendCut(items []LegendItem, maxW int32, m legendMeasure) []string {
 	lines, _ := layoutLegend(items, maxW, m)
 	kept := make(map[string]bool)
@@ -238,8 +222,7 @@ func legendCut(items []LegendItem, maxW int32, m legendMeasure) []string {
 	return cut
 }
 
-// fitMeasure is m, or m with smaller gaps when only those fit items on
-// fewer lines: a tighter line reads better than a second one.
+// fitMeasure is m, or m with smaller gaps when only those fit fewer lines
 func fitMeasure(items []LegendItem, maxW int32, m legendMeasure) legendMeasure {
 	n := len(wrapLegend(items, maxW, m))
 	if n <= 1 {
@@ -255,8 +238,7 @@ func fitMeasure(items []LegendItem, maxW int32, m legendMeasure) legendMeasure {
 	return m
 }
 
-// lineWidth is the width of one wrapped line, as drawn: an item wider than
-// maxW shows its buttons only.
+// lineWidth is one wrapped line's drawn width. A too-wide item shows buttons only.
 func lineWidth(line []LegendItem, maxW int32, m legendMeasure) int32 {
 	var w int32
 	for i, it := range line {
@@ -272,8 +254,7 @@ func lineWidth(line []LegendItem, maxW int32, m legendMeasure) int32 {
 	return w
 }
 
-// tooWide says whether it is wider than maxW: it is then drawn without its
-// text.
+// tooWide reports width over maxW. Such an item is drawn without its text.
 func tooWide(it LegendItem, maxW int32, m legendMeasure) bool {
 	return m.width(it) > maxW
 }

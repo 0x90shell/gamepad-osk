@@ -11,8 +11,7 @@ import (
 	"time"
 )
 
-// fakeMonitors makes GetPrimaryMonitor see the given displays (id: bounds,
-// ok false: bounds cannot be read) and primary.
+// fakeMonitors fakes the displays GetPrimaryMonitor sees (ok false: bounds unreadable)
 func fakeMonitors(t *testing.T, ids []uint32, primary uint32, bounds map[uint32]Rect) {
 	t.Helper()
 	d, p, b := sdlDisplays, sdlPrimaryDisplay, sdlDisplayBounds
@@ -22,10 +21,9 @@ func fakeMonitors(t *testing.T, ids []uint32, primary uint32, bounds map[uint32]
 	sdlDisplayBounds = func(id uint32) (Rect, bool) { r, ok := bounds[id]; return r, ok }
 }
 
-// U80: the keyboard opens on the primary monitor, wherever it is; then the
-// first display; with none, 1920x1080. The ID is that monitor's SDL display
-// (Wayland takes its output from it). The owner's desktop: three monitors,
-// the primary in the middle at +1920+0.
+// The keyboard opens on the primary monitor, else the first display, else
+// 1920x1080. The ID is its SDL display (Wayland takes its output from it).
+// The case is three monitors, with the primary in the middle at +1920+0.
 func TestPrimaryMonitor(t *testing.T) {
 	three := map[uint32]Rect{
 		1: {X: 0, Y: 221, W: 1920, H: 1080},
@@ -59,15 +57,15 @@ func TestPrimaryMonitor(t *testing.T) {
 	}
 }
 
-// struts returns a fake panel reader with fixed insets, and how often it was asked.
+// struts returns a fake panel reader with fixed insets and a call count
 func struts(top, bottom, left, right int32) (func(MonitorRect) (int32, int32, int32, int32), *int) {
 	n := 0
 	return func(MonitorRect) (int32, int32, int32, int32) { n++; return top, bottom, left, right }, &n
 }
 
-// U81: the area the keyboard is placed in: the workarea cut to the monitor;
-// the panels' struts only when the workarea left nothing out (the owner's
-// desktop: one 6400x1440 workarea over three monitors, a 35 px bottom panel).
+// The placement area is the workarea cut to the monitor. Panel struts apply
+// only when the workarea left nothing out (one 6400x1440 workarea over three
+// monitors, a 35 px bottom panel).
 func TestPlacementArea(t *testing.T) {
 	mon := MonitorRect{X: 1920, Y: 0, W: 2560, H: 1440}
 	none, _ := struts(0, 0, 0, 0)
@@ -99,7 +97,7 @@ func TestPlacementArea(t *testing.T) {
 	if *asked != 0 {
 		t.Error("the struts were read although the workarea already left the panel out")
 	}
-	// The bench reads these lines (the last "effective:" is the area used).
+	// The bench reads these lines.
 	var out bytes.Buffer
 	v := Verbose
 	log.SetOutput(&out)
@@ -120,9 +118,8 @@ func TestPlacementArea(t *testing.T) {
 	}
 }
 
-// placedApp is an app placed on the owner's primary monitor, a 35 px bottom
-// panel, margin 20, a 546 px high window; fullscreen says whether the focused
-// window is fullscreen.
+// placedApp is an app on the primary monitor with a 35 px bottom panel,
+// margin 20, a 546 px window. fullscreen says if the focused window is.
 func placedApp(t *testing.T, top bool, fullscreen *bool) *App {
 	t.Helper()
 	f := fullscreenActive
@@ -132,8 +129,8 @@ func placedApp(t *testing.T, top bool, fullscreen *bool) *App {
 		winH: 546, margin: 20, posTop: top, rend: &Renderer{}}
 }
 
-// U82: the Y of the window: margin px inside the area (the panel left out);
-// over a fullscreen window (a game) margin px from the bare monitor edge.
+// The window Y is margin px inside the area, panel left out. Over a
+// fullscreen window it is margin px from the bare monitor edge.
 func TestComputeY(t *testing.T) {
 	for _, c := range []struct {
 		top, fullscreen bool
@@ -162,8 +159,8 @@ func TestComputeY(t *testing.T) {
 	}
 }
 
-// fakeMove records where togglePosition moves the window, on X11 or with
-// layer shell, and the window's hide count at each move (the threaded test).
+// fakeMove records where togglePosition moves the window and the hide
+// count at each move
 type fakeMove struct {
 	layer     bool
 	hides     func() int
@@ -207,8 +204,8 @@ func fakeMoves(t *testing.T, layer bool) *fakeMove {
 	return m
 }
 
-// U83: Start (togglePosition) flips the side, says so, moves the window and
-// saves the side: on X11 by Y, with layer shell by the anchor.
+// togglePosition flips the side, says so, moves the window and saves it:
+// by Y on X11, by anchor with layer shell.
 func TestTogglePosition(t *testing.T) {
 	for _, layer := range []bool{false, true} {
 		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -239,10 +236,9 @@ func TestTogglePosition(t *testing.T) {
 	}
 }
 
-// U84: Start in the running app (a job on main): twice quickly ends where it
-// began, moved twice; while hidden it does nothing. Start, then a hide while
-// main is busy drawing: both wait in the queue, and the move runs before the
-// hide.
+// Start in the running app: twice quickly ends where it began, moved twice;
+// while hidden it does nothing. A move and a hide while main is busy drawing
+// both queue, and the move runs first.
 func TestPositionToggleThreaded(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m := fakeMoves(t, true)

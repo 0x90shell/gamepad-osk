@@ -5,8 +5,7 @@ import (
 	"time"
 )
 
-// A close shows the keyboard again; a second close within 2 s hides it, so
-// a compositor with no output for it cannot make the app loop.
+// A second close within 2 s hides the keyboard, so it cannot loop.
 func TestReattachAfterClose(t *testing.T) {
 	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
 	for _, tt := range []struct {

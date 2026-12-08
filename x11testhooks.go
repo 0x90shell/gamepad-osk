@@ -135,7 +135,7 @@ static void test_pointer(int *x, int *y) {
 */
 import "C"
 
-// Test hooks: a fake desktop on Xvfb for the focus and pointer tests.
+// Test hooks: a fake desktop on Xvfb.
 
 func testWindow(parent uint64, x, y, w, h int) uint64 {
 	return uint64(C.test_window(C.ulong(parent), C.int(x), C.int(y), C.int(w), C.int(h)))

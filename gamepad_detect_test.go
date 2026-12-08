@@ -2,11 +2,8 @@ package main
 
 import "testing"
 
-// U47: hasJoystickButtons looks at BTN_JOYSTICK to BTN_THUMBR (0x120 to 0x13f)
-// only. A touchpad node (the DS4 and DualSense Touchpad, a laptop pad) has
-// BTN_TOUCH (0x14a) and BTN_TOOL_* (0x145 and up), and must not count as a
-// pad. The bitmaps are built by hand from the kernel's key-bit layout: the
-// words print most significant first, 64 bits a word.
+// A touchpad node (DS4 Touchpad, laptop pad) has BTN_TOUCH and BTN_TOOL_*
+// and must not count as a pad. Words print highest first, 64 bits each.
 func TestHasJoystickButtonsByKeyBits(t *testing.T) {
 	for _, tt := range []struct {
 		name string

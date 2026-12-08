@@ -23,18 +23,17 @@ type ComboButton struct {
 	AxisVal  int32    // axis value that satisfies (-1 for dpad_up, 1 for dpad_down)
 }
 
-// isSwapXY: swap_xy trades the codes of "x" and "y" (xpad driver quirk).
+// isSwapXY says whether swap_xy is on. It trades the codes of x and y (xpad driver quirk).
 func isSwapXY(cfg GamepadConfig) bool {
 	return cfg.SwapXY == "true"
 }
 
-// isSwapAB: swap_ab trades the codes of "a" and "b" (Switch 2 Pro driver quirk).
+// isSwapAB says whether swap_ab is on. It trades the codes of a and b (Switch 2 Pro driver quirk).
 func isSwapAB(cfg GamepadConfig) bool {
 	return cfg.SwapAB == "true"
 }
 
-// buttonTable returns the mapping from button name to evdev info, with x
-// and y trading codes when swapXY is set.
+// buttonTable maps button names to evdev info, with x and y swapped when swapXY is set.
 func buttonTable(swapXY bool) map[string]ButtonInfo {
 	xBtn := uint16(BTN_WEST)
 	yBtn := uint16(BTN_NORTH)
@@ -57,8 +56,7 @@ func buttonTable(swapXY bool) map[string]ButtonInfo {
 	}
 }
 
-// padTable is buttonTable with both driver fixes: swap_xy and swap_ab trade
-// codes only, so the glyphs stay with the buttons' places.
+// padTable is buttonTable with both driver fixes. Codes trade, glyphs stay with the places.
 func padTable(cfg GamepadConfig) map[string]ButtonInfo {
 	table := buttonTable(isSwapXY(cfg))
 	if isSwapAB(cfg) {
@@ -77,8 +75,7 @@ type ActionMap struct {
 	AxisRelease map[uint16]ActionType // ABS axis release actions (for repeat stop)
 }
 
-// BuildActionMap maps the pad to actions. Without clicks ([mouse] enabled =
-// false) the click buttons and the mouse stick's click are free for others.
+// BuildActionMap maps the pad to actions. With clicks off ([mouse] enabled = false) the click buttons are free for others.
 func BuildActionMap(cfg GamepadConfig, clicks bool) ActionMap {
 	table := padTable(cfg)
 	press := make(map[uint16]ActionType)
@@ -106,9 +103,8 @@ func BuildActionMap(cfg GamepadConfig, clicks bool) ActionMap {
 	}
 
 	b := cfg.Buttons
-	// Press: the reader turns the press button into press start and press
-	// (the app does the hold timing); a trigger axis does the same on its
-	// edges. Digital triggers go through the press button too.
+	// The reader turns the press button into press start and press. The app times the hold.
+	// A trigger axis does the same on its edges.
 	if info, ok := table[b.Press]; ok && info.IsAxis {
 		axes[info.EvdevAxis] = ActionPressStart
 		axesRelease[info.EvdevAxis] = ActionPress
@@ -161,7 +157,7 @@ func BuildActionMap(cfg GamepadConfig, clicks bool) ActionMap {
 		release[info.EvdevBtn] = ActionShiftOff
 	}
 
-	// Mouse clicks: need both press and release for hold/drag. A trigger
+	// Mouse clicks need both press and release for hold/drag. A trigger
 	// gets the axis and, for digital triggers, the button.
 	for _, c := range []struct {
 		name     string
@@ -187,9 +183,7 @@ func BuildActionMap(cfg GamepadConfig, clicks bool) ActionMap {
 	return ActionMap{BtnPress: press, BtnRelease: release, AxisActions: axes, AxisRelease: axesRelease}
 }
 
-// BuildKeyGlyphs maps keyboard evdev codes to Promptfont glyphs, with the
-// button name as text for when Promptfont is missing, based on which
-// controller button triggers that action.
+// BuildKeyGlyphs maps keys to Promptfont glyphs, with the button name as text when Promptfont is missing.
 func BuildKeyGlyphs(cfg GamepadConfig) map[int]HintItem {
 	table := padTable(cfg)
 	glyphs := make(map[int]HintItem)
@@ -199,22 +193,19 @@ func BuildKeyGlyphs(cfg GamepadConfig) map[int]HintItem {
 		}
 	}
 
-	// Theme key always gets the gear icon; without Promptfont it shows only
-	// if the label font has it (see asciiFallback)
+	// The Theme key always gets the gear icon. Without Promptfont it shows only
+	// if the label font has it (asciiFallback).
 	glyphs[0] = HintItem{Glyph: "\u2699", Text: "\u2699"}
 
 	return glyphs
 }
 
-// keyButton is a key that a button of its own types.
 type keyButton struct {
 	code   int
 	button string
 }
 
-// keyButtons lists the keys that have a button of their own: Backspace,
-// Space, Enter, both Shifts, and Caps on the click of the stick that does
-// not move the mouse.
+// keyButtons lists the keys with a button of their own. Caps is on the click of the stick that does not move the mouse.
 func keyButtons(cfg GamepadConfig) []keyButton {
 	b := cfg.Buttons
 	caps := "l3"
@@ -231,8 +222,7 @@ func keyButtons(cfg GamepadConfig) []keyButton {
 	}
 }
 
-// capsStick says whether the pad has the stick whose click is Caps Lock:
-// the one that does not move the mouse.
+// capsStick says whether the pad has the stick whose click is Caps Lock.
 func capsStick(cfg GamepadConfig, sticks padSticks) bool {
 	if cfg.MouseStick == "left" {
 		return sticks.right
@@ -240,10 +230,8 @@ func capsStick(cfg GamepadConfig, sticks padSticks) bool {
 	return sticks.left
 }
 
-// padMarks sets what kb shows for the open pad: key badges or glyphs, the
-// status bar hints and the legend. Caps Lock shows no button when the pad
-// lacks its stick. Each field is replaced whole, so a published frame keeps
-// the old ones.
+// padMarks sets what kb shows for the open pad.
+// Fields are replaced whole, so a published frame keeps the old ones.
 func padMarks(kb *KeyboardState, cfg Config, p ControllerProfile, sticks padSticks, daemon bool) {
 	hints := cfg.Theme.KeyHints
 	badges, glyphs := BuildKeyBadges(cfg.Gamepad, hints, p), BuildKeyHints(cfg.Gamepad, hints)
@@ -259,9 +247,7 @@ func padMarks(kb *KeyboardState, cfg Config, p ControllerProfile, sticks padStic
 	}
 }
 
-// BuildKeyHints is what the keys show for their buttons with key_hints =
-// generic: the glyphs. Any other value leaves only the Theme key's gear
-// (pad and text draw from KeyboardState.Badges instead).
+// BuildKeyHints returns what the keys show with key_hints = generic. Other values leave only the Theme gear.
 func BuildKeyHints(cfg GamepadConfig, hints string) map[int]HintItem {
 	glyphs := BuildKeyGlyphs(cfg)
 	if hints != "generic" {
@@ -278,11 +264,9 @@ type HintItem struct {
 	Label string   // what the control does
 }
 
-// dpadLeftRight is the Promptfont d-pad left and right glyphs.
 const dpadLeftRight = "\u219e\u21a0"
 
-// BuildPopupHint lists the accent popup controls with the buttons they are
-// mapped to, drawn as the legend draws them for hints and p.
+// BuildPopupHint lists the accent popup controls with their buttons.
 func BuildPopupHint(cfg GamepadConfig, hints string, p ControllerProfile) []HintItem {
 	table := padTable(cfg)
 	hints, p = chipStyle(hints, p)
@@ -299,8 +283,7 @@ func BuildPopupHint(cfg GamepadConfig, hints string, p ControllerProfile) []Hint
 	return items
 }
 
-// BuildSuperHint is the hint on the Super key, with the press button once:
-// the same button, only the hold differs.
+// BuildSuperHint is the hint on the Super key, with the press button once. The hold differs.
 func BuildSuperHint(cfg GamepadConfig, hints string, p ControllerProfile) []HintItem {
 	table := padTable(cfg)
 	if _, ok := table[cfg.Buttons.Press]; !ok {
@@ -314,7 +297,6 @@ func BuildSuperHint(cfg GamepadConfig, hints string, p ControllerProfile) []Hint
 // comboButtonTable returns the full set of buttons available for toggle combos.
 // This is separate from buttonTable because combos need d-pad and guide which
 // aren't assignable to OSK actions, and need dual-input info (axis + button codes).
-// swapXY and swapAB trade codes as padTable does.
 func comboButtonTable(swapXY, swapAB bool) map[string]ComboButton {
 	xBtn, yBtn := uint16(BTN_WEST), uint16(BTN_NORTH)
 	if swapXY {
@@ -357,7 +339,6 @@ func parseComboString(combo string) ([]ComboButton, error) {
 	return parseComboSwap(combo, false, false)
 }
 
-// parseComboSwap is parseComboString for a pad with swap_xy or swap_ab in effect.
 func parseComboSwap(combo string, swapXY, swapAB bool) ([]ComboButton, error) {
 	combo = strings.TrimSpace(combo)
 	if combo == "" {

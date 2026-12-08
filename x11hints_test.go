@@ -52,10 +52,8 @@ func TestIsFullscreenActiveWithDisplay(t *testing.T) {
 	t.Logf("IsFullscreenActive() = %v (depends on current desktop state)", result)
 }
 
-// startXvfb starts a private X server with one screen of size (WxHxD) and
-// returns its DISPLAY, so a test can change root properties without touching
-// the user's desktop. -noreset: by default Xvfb wipes properties and atoms
-// when its last client disconnects.
+// Starts a private Xvfb and returns its DISPLAY.
+// -noreset: else Xvfb wipes atoms when its last client disconnects.
 func startXvfb(t *testing.T, size string) string {
 	t.Helper()
 	bin, err := exec.LookPath("Xvfb")
@@ -80,15 +78,12 @@ func startXvfb(t *testing.T, size string) string {
 	return ":" + strings.TrimSpace(line)
 }
 
-// B4: the active window or a listed client can close while the app reads
-// it. Xlib's default error handler then ends the process. The reads run in
-// a child process, so a crash fails this test instead of the whole run.
+// The reads run in a child process, so an Xlib crash fails only this test.
 func TestX11BadWindowReads(t *testing.T) {
-	const gone = 0x3fffff0 // a window ID that does not exist
+	const gone = 0x3fffff0
 	if os.Getenv("OSK_X11_BADWINDOW_CHILD") == "1" {
 		hasX11 = true
-		// A bare Xvfb lacks these atoms and the app would return before
-		// the read: setting any property creates them
+		// A bare Xvfb lacks these atoms, setting a property creates them
 		for _, atom := range []string{"_NET_WM_STATE", "_NET_WM_STATE_FULLSCREEN", "_NET_WM_STRUT_PARTIAL"} {
 			setRootWindowsForTest(atom, 0)
 		}
@@ -112,9 +107,7 @@ func TestX11BadWindowReads(t *testing.T) {
 	}
 }
 
-// TestGoneDeviceErrorCodes: the X error handler lets through only XInput's
-// BadDevice (its first error), and passes every other error on: XInput's next
-// errors, the core ones, and any error when the server has no XInput.
+// Only XInput's BadDevice goes through, every other error is passed on.
 func TestGoneDeviceErrorCodes(t *testing.T) {
 	for _, c := range []struct {
 		code, first int
@@ -135,9 +128,7 @@ func TestGoneDeviceErrorCodes(t *testing.T) {
 	}
 }
 
-// TestGoneDeviceSurvives: on Xvfb, an XIQueryDevice for a device that does not
-// exist (what SDL sends for one that vanished) gets BadDevice. Xlib's default
-// handler would end the process; with the app's handler it carries on.
+// An XIQueryDevice for a missing device gets BadDevice, the handler survives it.
 func TestGoneDeviceSurvives(t *testing.T) {
 	x11Child(t, "TestGoneDeviceSurvives", func(t *testing.T) {
 		if got := installGoneDeviceHandler(); got != 1 {
@@ -147,7 +138,7 @@ func TestGoneDeviceSurvives(t *testing.T) {
 		if got := testQueryMissingDevice(); got != 0 {
 			t.Fatalf("raw XIQueryDevice: %d", got)
 		}
-		// the server answered BadDevice and the handler let it through (not another error)
+		// BadDevice, let through by the handler
 		if hits := goneDeviceHitsForTest() - before; hits != 1 {
 			t.Fatalf("%d BadDevice errors let through, want 1", hits)
 		}

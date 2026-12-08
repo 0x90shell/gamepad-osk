@@ -21,19 +21,17 @@ func TestCloseCancelsAccentPopup(t *testing.T) {
 		t.Fatal("close with the popup open must not quit")
 	}
 
-	// The press button is still held; its release must type nothing
+	// The press button is still held, its release types nothing
 	app.handleAction(Action{Type: ActionPress}, kb, nil, rend)
 	if !kb.CtrlActive || kb.SkipPress {
 		t.Errorf("release after cancel typed a key (ctrl=%v skip=%v)", kb.CtrlActive, kb.SkipPress)
 	}
 
-	// The next press types normally
 	app.handleAction(Action{Type: ActionPress}, kb, nil, rend)
 	if kb.CtrlActive {
 		t.Error("press after the skipped release should type")
 	}
 
-	// Without a popup, close still quits
 	app.handleAction(Action{Type: ActionClose}, kb, nil, rend)
 	if app.running.Load() {
 		t.Error("close without a popup should quit")
@@ -99,8 +97,7 @@ func TestChooseVideoDriver(t *testing.T) {
 	}
 }
 
-// A pad that disconnects mid-hold never sends its releases: repeat, a held
-// Shift and the accent popup end; toggled keys stay.
+// Pad lost mid-hold: repeat, held Shift and accent popup end, toggled keys stay
 func TestReleasePadHolds(t *testing.T) {
 	app := &App{visible: true}
 	app.running.Store(true)
@@ -125,7 +122,7 @@ func TestReleasePadHolds(t *testing.T) {
 		t.Error("toggled Caps or Ctrl was cleared")
 	}
 
-	// Shift toggled with the Shift key (not held) stays on
+	// Shift toggled with the key stays on
 	kb.ShiftActive, kb.ShiftHeld = true, false
 	app.releasePadHolds(kb, nil)
 	if !kb.ShiftActive {
@@ -133,8 +130,8 @@ func TestReleasePadHolds(t *testing.T) {
 	}
 }
 
-// LT is Shift only while the keyboard is shown: a press it never saw (made
-// while hidden, for the game) does not shift the first keys after a show.
+// LT shifts only while shown: a press made while hidden doesn't
+// shift the first keys after a show
 func TestShiftTriggerAcrossHide(t *testing.T) {
 	app := &App{visible: true}
 	app.running.Store(true)

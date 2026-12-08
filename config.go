@@ -36,8 +36,8 @@ type ThemeConfig struct {
 	Name      string
 	KeyStyle  string // "square" or "rounded"
 	KeyShadow bool
-	KeyHints  string // "pad", "pad_color", "generic", "text" or "off": button hints on the keys
-	Legend    bool   // what the other buttons do, in lines under the keys
+	KeyHints  string // "pad", "pad_color", "generic", "text" or "off"
+	Legend    bool   // button actions under the keys
 }
 
 type WindowConfig struct {
@@ -54,8 +54,7 @@ type KeysConfig struct {
 	Scale         int // percentage of screen width (30-100, default 50)
 	RepeatDelayMs int // ms before key repeat starts (default 400)
 	RepeatRateMs  int // ms between repeats (default 80)
-	// FollowCapsLock: a physical keyboard's Caps Lock flips the case of
-	// our letters too, so they are sent with Shift flipped (default true)
+	// Caps Lock on a physical keyboard flips letter case (default true)
 	FollowCapsLock bool
 }
 
@@ -75,11 +74,11 @@ type GamepadConfig struct {
 	Device        string
 	Grab          bool
 	Deadzone      float64
-	NavCurve      int // 0-100: a small nav stick tilt repeats slower, 0 = off
+	NavCurve      int // 0-100: a small tilt repeats slower, 0 = off
 	LongPressMs   int
-	SwapXY        string // "auto", "true", "false": x and y trade codes (Xbox driver fix)
-	SwapAB        string // "auto", "true", "false": a and b trade codes (Switch 2 Pro driver fix)
-	Controller    string // auto, xbox, xbox360, playstation, ps4, ps3, nintendo, 8bitdo, generic (button names)
+	SwapXY        string // "auto", "true", "false": Xbox driver fix
+	SwapAB        string // "auto", "true", "false": Switch 2 Pro driver fix
+	Controller    string // auto, xbox, xbox360, playstation, ps4, ps3, nintendo, 8bitdo, generic
 	MouseStick    string // "left" or "right" (nav uses the other stick)
 	ToggleCombo   string // e.g. "select+start", empty = disabled
 	ComboPeriodMs int    // timing window for combo detection (default 200)
@@ -89,7 +88,7 @@ type GamepadConfig struct {
 type MouseConfig struct {
 	Enabled     bool
 	Sensitivity int
-	Curve       int // 0-100: a small tilt moves the pointer slower, full tilt unchanged; 0 = off
+	Curve       int // 0-100: a small tilt moves slower, 0 = off
 }
 
 func DefaultConfig() Config {
@@ -124,10 +123,7 @@ func DefaultConfig() Config {
 
 // --- INI config parser/writer ---
 
-// iniNote is one problem found while reading a config file: a value that
-// is not valid, an unknown key or section, a key set twice, a line that
-// is not key = value. The value it names is ignored and the setting keeps
-// its default (or the earlier line's value).
+// iniNote is one problem found in a config file
 type iniNote struct {
 	Line int    // 1-based line number
 	Key  string // section.key, empty for lines that have no key
@@ -142,8 +138,7 @@ func (n iniNote) String() string {
 	return fmt.Sprintf("line %d: %s", n.Line, n.Msg)
 }
 
-// parseINI reads an INI-style config file into a Config and logs every
-// problem it finds, so ignored values are never silent.
+// parseINI reads an INI config and logs every problem
 // Supports [section] and [section.subsection] headers, key = value pairs,
 // # comments, and inline # comments.
 func parseINI(r io.Reader, cfg *Config) error {
@@ -154,15 +149,12 @@ func parseINI(r io.Reader, cfg *Config) error {
 	return err
 }
 
-// iniLine trims a raw line and a UTF-8 byte order mark, which some
-// editors write at the start of a file.
+// iniLine trims a line and a UTF-8 BOM
 func iniLine(raw string) string {
 	return strings.TrimSpace(strings.TrimPrefix(raw, "\ufeff"))
 }
 
-// iniSection reports whether a trimmed line is a section header and
-// returns its lower-case name. It allows an inline comment after the
-// header and spaces inside the brackets: "[ Theme ]  # look".
+// iniSection returns the lower-case name of a [section] header
 func iniSection(line string) (string, bool) {
 	if idx := strings.Index(line, "#"); idx > 0 {
 		line = strings.TrimSpace(line[:idx])
@@ -173,12 +165,10 @@ func iniSection(line string) (string, bool) {
 	return strings.ToLower(strings.TrimSpace(line[1 : len(line)-1])), true
 }
 
-// removedKeys were valid in older versions. They are ignored, with a note
-// that the line can be deleted.
+// Keys from older versions, ignored with a note
 var removedKeys = map[string]bool{"keys.font_size": true}
 
-// parseINIKeys parses r into cfg and returns the problems it found,
-// without logging them.
+// parseINIKeys is parseINI but returns the problems
 func parseINIKeys(r io.Reader, cfg *Config) ([]iniNote, error) {
 	scanner := bufio.NewScanner(r)
 	section := ""
@@ -202,14 +192,13 @@ func parseINIKeys(r io.Reader, cfg *Config) ([]iniNote, error) {
 		}
 	}
 	setFloat := func(dst *float64) {
-		// ParseFloat takes "nan" and "inf", and NaN passes every range check
+		// ParseFloat takes "nan" and "inf". NaN passes every range check.
 		if f, err := strconv.ParseFloat(val, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
 			*dst = f
 		} else {
 			bad("a number (use a dot: 0.8)", *dst)
 		}
 	}
-	// setWord takes a value from a fixed list (names, auto, true, ...) in any case
 	setWord := func(dst *string) { *dst = strings.ToLower(val) }
 	setBool := func(dst *bool) {
 		if b, err := strconv.ParseBool(val); err == nil {
@@ -529,7 +518,6 @@ func migrateFromTOML(tomlPath, newPath string) error {
 
 var sudoHomeResolved string // cached sudo-aware home dir (log once)
 
-// configDir returns the gamepad-osk config directory (XDG standard).
 // When run via sudo, resolves the real user's home via SUDO_USER.
 func configDir() string {
 	xdg := os.Getenv("XDG_CONFIG_HOME")
@@ -548,7 +536,6 @@ func configDir() string {
 	return filepath.Join(xdg, "gamepad-osk")
 }
 
-// UserConfigPath returns the user's config file path.
 func UserConfigPath() string {
 	return filepath.Join(configDir(), "config")
 }
@@ -558,10 +545,8 @@ func legacyConfigPath() string {
 	return filepath.Join(configDir(), "config.toml")
 }
 
-// configSearchPaths returns the read-only config locations searched after
-// the user config: system config, then next to the binary. The working
-// directory is not searched: a stray file named config there would be read
-// and copied into the user config. Portable use: -c config.
+// Read-only config paths after the user config. Not the working
+// directory: a stray file there would be read and copied.
 // A variable so tests can replace it.
 var configSearchPaths = func() []string {
 	paths := []string{"/etc/gamepad-osk/config"}
@@ -571,20 +556,17 @@ var configSearchPaths = func() []string {
 	return paths
 }
 
-// configSource records which file LoadConfig read.
 var configSource struct {
-	Path     string // empty: no file found, defaults used
-	FromFlag bool   // Path came from --config
+	Path     string // empty: defaults used
+	FromFlag bool   // from --config
 }
 
-// LoadConfig reads the config (see loadConfig) and, without --config,
-// creates the user config on first run.
+// LoadConfig reads the config, creating the user config on first run
 func LoadConfig(overridePath string) Config {
 	return loadConfig(overridePath, true)
 }
 
-// ReadConfig reads the config like LoadConfig but never writes a file:
-// no first-run creation, no TOML migration. For --help and --setup.
+// ReadConfig is LoadConfig without writing any file
 func ReadConfig(overridePath string) Config {
 	return loadConfig(overridePath, false)
 }
@@ -606,14 +588,14 @@ func loadConfig(overridePath string, create bool) Config {
 		}
 	}
 
-	// Priority: user config > system config > next to binary > cwd.
-	// --config replaces the search: it is the only file read.
+	// Priority: user config > system config > next to binary.
+	// --config reads only that file
 	paths := []string{overridePath}
 	if overridePath == "" {
 		paths = append([]string{userPath}, configSearchPaths()...)
 	}
 
-	// Saves go to the --config file even if reading it fails below.
+	// Saves go to the --config file even if reading it fails
 	configSource.Path, configSource.FromFlag = overridePath, overridePath != ""
 	for _, p := range paths {
 		if _, err := os.Stat(p); err == nil { //nolint:gosec // G703: config paths are trusted
@@ -671,10 +653,8 @@ func loadConfig(overridePath string, create bool) Config {
 	return cfg
 }
 
-// saveValue sets one key in the config file that saves go to (the
-// --config file, else the user config). Only that line changes; comments,
-// blank lines and unknown keys stay as the user wrote them. A missing file
-// is created with the defaults first.
+// saveValue sets one key in the saved config file and keeps the
+// other lines as they are
 func saveValue(section, key, value string) {
 	path := UserConfigPath()
 	if configSource.FromFlag {
@@ -712,12 +692,9 @@ func saveValue(section, key, value string) {
 	}
 }
 
-// writeConfigFile replaces a config file so that a crash or a full disk
-// leaves the old file or the new one, never a cut one: it writes a temp
-// file next to the real file and renames it over. It follows symlinks, so a
-// dotfile manager's link stays a link, and the new file keeps the old one's
-// mode and owner. A read-only file is not replaced. In a folder the app
-// cannot write to, it writes in place as before.
+// writeConfigFile writes a temp file and renames it, so a crash leaves
+// the old or new file. Follows symlinks, keeps mode and owner, skips
+// read-only files, and writes in place if the folder is not writable.
 func writeConfigFile(path string, data []byte) error {
 	target, err := filepath.EvalSymlinks(path)
 	if os.IsNotExist(err) {
@@ -740,7 +717,7 @@ func writeConfigFile(path string, data []byte) error {
 	name := tmp.Name()
 	defer func() {
 		if name != "" {
-			_ = os.Remove(name) // failed before the rename
+			_ = os.Remove(name)
 		}
 	}()
 	if _, err := tmp.Write(data); err != nil {
@@ -771,10 +748,9 @@ func writeConfigFile(path string, data []byte) error {
 	return nil
 }
 
-// checkINIEdit guards every save: the edited file must load to exactly
-// the old settings plus the one new value, with the same notes about
-// every other key (unknown keys, bad values).
-// Anything else means the edit misread the file, and nothing is written.
+// checkINIEdit checks that the edited file loads to the old settings
+// plus the one new value, with the same notes on every other key.
+// If not, nothing is written.
 func checkINIEdit(old, edited []byte, section, key, value string) error {
 	want := DefaultConfig()
 	wantNotes, err := parseINIKeys(strings.NewReader(string(old)), &want)
@@ -795,8 +771,8 @@ func checkINIEdit(old, edited []byte, section, key, value string) error {
 	return nil
 }
 
-// otherNotes returns the messages of notes about anything but key. Line
-// numbers are left out: an added line moves the lines below it.
+// otherNotes returns the messages of notes not about key. Line numbers are left out.
+// An added line moves the ones below it.
 func otherNotes(notes []iniNote, key string) []string {
 	var out []string
 	for _, n := range notes {
@@ -807,10 +783,9 @@ func otherNotes(notes []iniNote, key string) []string {
 	return out
 }
 
-// setINIValue returns data with section.key set to value. It replaces
-// the last matching line (the one parseINI uses), keeping its indent,
-// quotes and inline comment. A missing key goes after the section's last
-// key, a missing section at the end. Line endings follow the file.
+// setINIValue sets section.key on the last matching line (the one parseINI uses), keeping its
+// indent, quotes and inline comment. A missing key goes after the section's
+// last key, a missing section at the end.
 func setINIValue(data []byte, section, key, value string) []byte {
 	text := string(data)
 	eol := "\n"
@@ -863,9 +838,7 @@ func setINIValue(data []byte, section, key, value string) []byte {
 	return []byte(strings.Join(lines, "\n") + "\n")
 }
 
-// replaceINIValue swaps the value in one key = value line. The inline
-// comment stays at its column when the new value fits, and quotes stay
-// if the old value had them.
+// replaceINIValue swaps the value in one line, keeping quotes and comment
 func replaceINIValue(line, value string) string {
 	eq := strings.Index(line, "=")
 	end, comment := len(line), ""
@@ -885,8 +858,7 @@ func replaceINIValue(line, value string) string {
 	return out + " " + comment
 }
 
-// saveWarned is set after the first failed save, so a read-only config
-// warns once, not on every theme change.
+// saveWarned makes a failed save warn once
 var saveWarned bool
 
 func saveFailed(path string, err error) {
@@ -896,8 +868,7 @@ func saveFailed(path string, err error) {
 	}
 }
 
-// checkConfigFlag returns the absolute path of a --config file, or an
-// error if it is missing, a directory or unreadable.
+// checkConfigFlag returns the absolute path of a --config file
 func checkConfigFlag(path string) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -918,8 +889,7 @@ func checkConfigFlag(path string) (string, error) {
 	return abs, nil
 }
 
-// pathErr drops the operation and path from an *os.PathError, which the
-// caller already names.
+// pathErr drops the op and path, which the caller names
 func pathErr(err error) error {
 	if pe, ok := errors.AsType[*os.PathError](err); ok {
 		return pe.Err
@@ -965,10 +935,9 @@ func copyFile(src, dst string) error {
 	return err
 }
 
-// Under sudo the user config lives in the real user's home (configDir).
-// Folders and files the app creates there are given to that user, so a
-// sudo run never leaves root-owned files the user cannot save to.
-// Variables so tests can fake root and record the calls.
+// Under sudo, files created in the real user's home go to that user,
+// so a sudo run never leaves root-owned files the user can't save to.
+// Variables so tests can fake root.
 var (
 	geteuid  = os.Geteuid
 	lchown   = os.Lchown
@@ -981,8 +950,7 @@ var (
 	}
 )
 
-// sudoOwner returns the user who ran sudo, when the app runs as root
-// through sudo.
+// sudoOwner returns the sudo user when running as root
 func sudoOwner() (uid, gid int, home string, ok bool) {
 	if geteuid() != 0 {
 		return 0, 0, "", false
@@ -999,8 +967,7 @@ func sudoOwner() (uid, gid int, home string, ok bool) {
 	return uid, gid, home, true
 }
 
-// ownBySudoUser gives a path the app just created to the sudo user, if it
-// is inside that user's home. Elsewhere (root's own home) it stays root's.
+// ownBySudoUser gives a new path to the sudo user if it is in their home
 func ownBySudoUser(path string) {
 	uid, gid, home, ok := sudoOwner()
 	if !ok || !strings.HasPrefix(path, home+string(filepath.Separator)) {
@@ -1011,8 +978,7 @@ func ownBySudoUser(path string) {
 	}
 }
 
-// mkdirOwned is os.MkdirAll that gives each folder it creates to the sudo
-// user (see ownBySudoUser). Folders that already existed are not touched.
+// mkdirOwned is MkdirAll that gives new folders to the sudo user
 func mkdirOwned(dir string) error {
 	var missing []string
 	for d := dir; d != filepath.Dir(d); d = filepath.Dir(d) {
@@ -1056,22 +1022,19 @@ func checkConfigFile(path string) []string {
 	return issues
 }
 
-// configRule is one check on a loaded config. checkConfig (--setup) lists
-// every failing rule; ValidateConfig (start) logs it and, if the rule has
-// a fix, applies it. Both use this one list, so they always agree.
+// configRule is one config check, used by checkConfig and ValidateConfig
 type configRule struct {
 	bad func(c Config) bool
 	msg func(c Config) string
-	fix func(c *Config, def Config) string // sets the fallback, returns it as text; nil: warn only
+	fix func(c *Config, def Config) string // sets the fallback, returns it as text; nil = warn only
 }
 
-// minOpacity keeps the keyboard visible: at opacity 0 it would be invisible
-// but still take the controller.
+// Opacity 0 would be invisible but still take the controller
 const minOpacity = 0.2
 
 func outside[T int | float64](v, lo, hi T) bool { return v < lo || v > hi }
 
-// rangeRule checks an int setting against [lo, hi]; the fix is the default.
+// rangeRule checks an int in [lo, hi], the fix is the default
 func rangeRule(name string, lo, hi int, get func(*Config) *int) configRule {
 	return configRule{
 		bad: func(c Config) bool { return outside(*get(&c), lo, hi) },
@@ -1080,7 +1043,7 @@ func rangeRule(name string, lo, hi int, get func(*Config) *int) configRule {
 	}
 }
 
-// swapRule checks a driver fix: auto, true or false (empty means auto).
+// swapRule checks auto, true or false
 func swapRule(name string, get func(*Config) *string) configRule {
 	return configRule{
 		bad: func(c Config) bool {
@@ -1094,8 +1057,7 @@ func swapRule(name string, get func(*Config) *string) configRule {
 	}
 }
 
-// buttonRule checks a [gamepad.buttons] name. Empty is allowed only where
-// it means "disabled".
+// buttonRule checks a button name, empty only where it means disabled
 func buttonRule(name string, emptyOK bool, get func(*Config) *string) configRule {
 	return configRule{
 		bad: func(c Config) bool {
@@ -1149,7 +1111,7 @@ var configRules = []configRule{
 		msg: func(c Config) string {
 			return fmt.Sprintf("opacity %.2f out of range [%.1f,1]", c.Window.Opacity, minOpacity)
 		},
-		// Clamp rather than reset: 0.05 means "as clear as allowed".
+		// Clamp, not reset. 0.05 means "as clear as allowed".
 		fix: func(c *Config, _ Config) string {
 			c.Window.Opacity = min(max(c.Window.Opacity, minOpacity), 1)
 			return strconv.FormatFloat(c.Window.Opacity, 'f', -1, 64)
@@ -1213,8 +1175,7 @@ var configRules = []configRule{
 	buttonRule("right_click", false, func(c *Config) *string { return &c.Gamepad.Buttons.RightClick }),
 	buttonRule("position_toggle", true, func(c *Config) *string { return &c.Gamepad.Buttons.PositionToggle }),
 	{
-		// Which action the user meant for the button is unknown, and
-		// reverting one pair can clash with another: put back all buttons.
+		// Unknown which action was meant, so put back all buttons
 		bad: func(c Config) bool { return len(buttonClashes(c)) > 0 },
 		msg: func(c Config) string { return strings.Join(buttonClashes(c), "; ") },
 		fix: func(c *Config, def Config) string {
@@ -1227,16 +1188,15 @@ var configRules = []configRule{
 	rangeRule("nav_curve", 0, 100, func(c *Config) *int { return &c.Gamepad.NavCurve }),
 }
 
-// buttonList names each action's button, in config file order.
 func buttonList(b ButtonsConfig) string {
 	return fmt.Sprintf("press = %s, close = %s, backspace = %s, space = %s, shift = %s, "+
 		"enter = %s, left_click = %s, right_click = %s, position_toggle = %s",
 		b.Press, b.Close, b.Backspace, b.Space, b.Shift, b.Enter, b.LeftClick, b.RightClick, b.PositionToggle)
 }
 
-// buttonClashes lists buttons given to two actions. Stick clicks are taken
-// by Caps Lock and left click (by mouse_stick), so an action on l3 or r3
-// never fires. With the mouse off the clicks take no button.
+// buttonClashes lists buttons given to two actions. l3 and r3 are
+// taken by Caps Lock and left click, so an action there never fires.
+// With the mouse off, the clicks take no button.
 func buttonClashes(c Config) []string {
 	b := c.Gamepad.Buttons
 	caps, mouse := "l3", "r3"
@@ -1269,7 +1229,6 @@ func buttonClashes(c Config) []string {
 	return out
 }
 
-// checkConfig lists every rule the config breaks (for --setup).
 func checkConfig(cfg Config) []string {
 	var issues []string
 	for _, r := range configRules {
@@ -1280,8 +1239,7 @@ func checkConfig(cfg Config) []string {
 	return issues
 }
 
-// ValidateConfig logs every rule the config breaks and applies the fixes,
-// taking fallback values from DefaultConfig so the log and the value agree.
+// ValidateConfig logs every broken rule and applies the fixes
 func ValidateConfig(cfg *Config) {
 	def := DefaultConfig()
 	for _, r := range configRules {
@@ -1297,7 +1255,7 @@ func ValidateConfig(cfg *Config) {
 	}
 }
 
-// validController accepts auto, a profile ID, or empty (same as auto).
+// validController accepts auto, a profile ID or empty
 func validController(id string) bool {
 	if id == "" || id == ProfileAuto {
 		return true

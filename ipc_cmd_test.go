@@ -28,7 +28,6 @@ func TestParseCommand(t *testing.T) {
 	}
 }
 
-// serveApp runs an IPC server for app on a temp socket.
 func serveApp(t *testing.T, app *App) *IPCServer {
 	t.Helper()
 	useTempSocket(t)
@@ -40,8 +39,7 @@ func serveApp(t *testing.T, app *App) *IPCServer {
 	return s
 }
 
-// ask sends cmd as a new client does and returns the open connection and
-// the first reply line ("" when the server closed with no reply).
+// Sends cmd as a client does, returns the connection and first reply line
 func ask(t *testing.T, cmd string) (net.Conn, string) {
 	t.Helper()
 	conn, err := net.Dial("unix", sockPath) //nolint:noctx // Unix socket, as in IPCSend
@@ -64,7 +62,7 @@ func (s *syncPad) ungrabs() int {
 	return s.p.ungrabs
 }
 
-// toggleBoth asks for a show both ways: IPC toggle and the toggle combo.
+// Shows both ways: IPC toggle and toggle combo
 func toggleBoth(t *testing.T, l *threadedLoop) {
 	t.Helper()
 	if !IPCSend("toggle") {
@@ -95,8 +93,7 @@ func TestIPCReplies(t *testing.T) {
 	}
 }
 
-// A hold hides the keyboard, releases the grab and blocks every show until
-// the client closes; the keyboard then stays hidden.
+// A hold hides the keyboard, releases the grab and blocks shows until the client closes
 func TestHoldBlocksShows(t *testing.T) {
 	l := startThreaded(t, nil)
 	serveApp(t, l.app)
@@ -129,8 +126,8 @@ func TestHoldBlocksShows(t *testing.T) {
 	}
 }
 
-// The reply waits for main to hide the window: a client that grabs the pad
-// on "ok" must not race the keyboard's own grab.
+// The reply waits for main to hide, so a client grabbing the pad on "ok"
+// can't race our grab
 func TestHoldWaitsForHide(t *testing.T) {
 	l := startThreaded(t, nil)
 	serveApp(t, l.app)
@@ -142,7 +139,7 @@ func TestHoldWaitsForHide(t *testing.T) {
 	}
 }
 
-// A hold outlasts the one-second limit on the first command.
+// A hold outlasts the first command's one-second limit
 func TestHoldOutlastsReadLimit(t *testing.T) {
 	l := startThreaded(t, nil)
 	serveApp(t, l.app)
@@ -153,12 +150,11 @@ func TestHoldOutlastsReadLimit(t *testing.T) {
 	}
 }
 
-// slowDraw starts a frame that main draws slowly (slowMs), and returns once
-// main is in it.
+// Starts a frame main draws slowly (slowMs), returns once main is in it
 func slowDraw(t *testing.T, l *threadedLoop) {
 	t.Helper()
 	l.pad.send(Action{Type: ActionNavigate, DX: 1})
-	// the first frame may be the slow one, if it had not started yet
+	// The first frame may be the slow one, if not started yet
 	for end := time.Now().Add(5 * time.Second); !l.win.inDraw.Load(); {
 		if time.Now().After(end) {
 			t.Fatal("main is not in a slow draw")
@@ -167,7 +163,7 @@ func slowDraw(t *testing.T, l *threadedLoop) {
 	}
 }
 
-// Holds count: the keyboard stays held until the last one closes.
+// Holds count: held until the last one closes
 func TestHoldsCount(t *testing.T) {
 	l := startThreaded(t, nil)
 	serveApp(t, l.app)
@@ -191,7 +187,7 @@ func TestHoldsCount(t *testing.T) {
 	}
 }
 
-// Stop (shutdown, restart) ends open holds.
+// Stop (shutdown, restart) ends open holds
 func TestStopEndsHold(t *testing.T) {
 	l := startThreaded(t, nil)
 	s := serveApp(t, l.app)
@@ -206,7 +202,7 @@ func TestStopEndsHold(t *testing.T) {
 	}
 }
 
-// flagConn records whether the restart flag was set when the reply was written.
+// Records whether the restart flag was set when the reply was written
 type flagConn struct {
 	bytes.Buffer
 	app       *App
@@ -233,7 +229,7 @@ func TestRestartCommand(t *testing.T) {
 	}
 }
 
-// No binary found at start: restart says so and the keyboard keeps running.
+// No binary found at start: restart says so, keyboard keeps running
 func TestRestartRefused(t *testing.T) {
 	app := &App{visible: true, restartErr: errors.New("not found")}
 	app.running.Store(true)
@@ -258,8 +254,7 @@ func TestQuitDropsRestart(t *testing.T) {
 	}
 }
 
-// A toggle and a hold in the same pass: the hold wins, shown or hidden, and
-// is answered in that pass.
+// Toggle and hold in one pass: the hold wins, answered in that pass
 func TestToggleWithHold(t *testing.T) {
 	for _, shown := range []bool{true, false} {
 		l := newTestLoop(t)
@@ -278,7 +273,7 @@ func TestToggleWithHold(t *testing.T) {
 	}
 }
 
-// A grab still pending from a show (combo held) never lands once held.
+// A grab pending from a show never lands once held
 func TestHoldCancelsPendingGrab(t *testing.T) {
 	l := newTestLoop(t)
 	l.app.config.Gamepad.Grab = true
@@ -309,7 +304,7 @@ func TestTimedOutHoldDoesNotHide(t *testing.T) {
 	}
 }
 
-// Main too slow to hide: the hold answers error: timeout and does not stay counted.
+// Main too slow to hide: hold answers error: timeout, not counted
 func TestHoldTimeout(t *testing.T) {
 	l := startThreaded(t, nil)
 	serveApp(t, l.app)
@@ -361,7 +356,6 @@ func TestTakeStartHidden(t *testing.T) {
 	}
 }
 
-// selfPath finds a bare name on PATH and makes every path absolute.
 func TestSelfPath(t *testing.T) {
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "osk-test-bin")

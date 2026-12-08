@@ -2,23 +2,19 @@ package main
 
 import "math"
 
-// keyRadiusFrac is the corner radius of rounded keys as a fraction of key height.
+// keyRadiusFrac is the corner radius of rounded keys, as a fraction of key height.
 const keyRadiusFrac = 0.16
 
-// roundRect is a rounded rectangle split into pieces on whole pixels: up to
-// three plain rectangles (Rects) and four Rad x Rad corner squares (Corners:
-// top-left, top-right, bottom-left, bottom-right), each filled with one
-// quadrant of a circle mask. Rad 0 means a plain rectangle, no corners.
+// roundRect is a rounded rectangle in pixel pieces: up to three plain rects and
+// four Rad x Rad corners (top-left, top-right, bottom-left, bottom-right). Rad 0 means a plain rect.
 type roundRect struct {
 	Rects   []FRect
 	Corners [4]FRect
 	Rad     int32
 }
 
-// roundRectPieces splits a rounded rectangle into pieces. Coordinates are
-// rounded to whole pixels here, once, so the pieces never overlap or leave
-// gaps. The radius is clamped to half the width and height; under 1 px the
-// plain rectangle is returned.
+// roundRectPieces rounds to whole pixels once, so pieces don't overlap or leave gaps.
+// The radius is clamped to half the width and height.
 func roundRectPieces(rect FRect, radius float32) roundRect {
 	if radius < 1 {
 		return roundRect{Rects: []FRect{rect}}
@@ -51,9 +47,7 @@ func roundRectPieces(rect FRect, radius float32) roundRect {
 	return p
 }
 
-// circleMask returns the alpha coverage (0-255) of a circle of radius rad in a
-// 2rad x 2rad grid, row by row, from 4x4 samples per pixel. Each quadrant is
-// the corner shape for one corner of a rounded rectangle.
+// circleMask is the alpha (0-255) of a circle of radius rad in a 2rad grid, from 4x4 samples per pixel.
 func circleMask(rad int32) []uint8 {
 	const n = 4 // samples per pixel side
 	size := int(2 * rad)
@@ -77,8 +71,7 @@ func circleMask(rad int32) []uint8 {
 	return mask
 }
 
-// shapeMask returns the coverage (0-255) of a w x h rounded rectangle, row
-// by row: 255 for the straight parts, circleMask quadrants for the corners.
+// shapeMask is the coverage of a w x h rounded rect. The straight parts are 255 and the corners come from circleMask.
 func shapeMask(w, h int32, radius float32) []uint8 {
 	mask := make([]uint8, w*h)
 	p := roundRectPieces(FRect{W: float32(w), H: float32(h)}, radius)
@@ -104,25 +97,20 @@ func shapeMask(w, h int32, radius float32) []uint8 {
 	return mask
 }
 
-// shapeSpec describes one shape (key, pill, popup) drawn from a cached
-// texture. It is the cache key, so equal shapes share one texture. Every
-// input that changes how a shape looks must be a field here, or the cache
-// keeps serving the old image. Sizes are window pixels; HiDPI drawing would
-// need them scaled to device pixels.
+// shapeSpec is a shape's cache key, so every input that changes its look must be a field.
+// Sizes are window pixels, not scaled for HiDPI.
 type shapeSpec struct {
 	W, H      int32
 	Radius    float32
 	Bg        Color
 	Border    Color // drawn as the outer shape, Bg BorderW px inside it
-	BorderW   int32 // border width; Bordered shapes use at least 1
+	BorderW   int32 // Bordered shapes use at least 1
 	Bordered  bool
 	Shadow    Color // drawn ShadowOff px below the shape
 	ShadowOff int32 // 0 = no shadow
 }
 
-// rasterShape draws the shape into RGBA bytes (straight alpha), W wide and
-// H+ShadowOff high: shadow first, then border, then fill, each blended over
-// the layers below.
+// rasterShape renders straight-alpha RGBA in this order: shadow, border, fill.
 func rasterShape(s shapeSpec) []byte {
 	ih := s.H + s.ShadowOff
 	px := make([]byte, s.W*ih*4)
@@ -150,7 +138,6 @@ func rasterShape(s shapeSpec) []byte {
 	return px
 }
 
-// blendOver blends col at coverage a (0-1) over the RGBA pixel dst, in place.
 func blendOver(dst []byte, col Color, a float64) {
 	da := float64(dst[3]) / 255
 	oa := a + da*(1-a)
@@ -166,15 +153,12 @@ func blendOver(dst []byte, col Color, a float64) {
 	dst[3] = byte(oa*255 + 0.5)
 }
 
-// maxShapeTex bounds the shape cache. A layout and theme need about 13. On
-// amdgpu, VRAM grows far faster than the pixel data past a few dozen
-// textures (about 100 MB at 500), so the cache is cleared and rebuilt
-// instead of growing past this.
+// maxShapeTex bounds the shape cache. A layout needs about 13.
+// On amdgpu, VRAM grows far faster than the pixels (100 MB at 500 textures),
+// so the cache is cleared instead of growing.
 const maxShapeTex = 64
 
-// drawShape draws a shape at (x, y) from the shape cache, rasterizing it on
-// first use: one draw call per shape. If the texture cannot be created (GPU
-// out of memory or lost), it falls back to plain SDL fills.
+// drawShape draws from the cache, or with SDL fills if the texture can't be made.
 func (r *Renderer) drawShape(x, y float32, s shapeSpec) {
 	tex, ok := r.shapeTex[s]
 	if !ok {
@@ -182,7 +166,7 @@ func (r *Renderer) drawShape(x, y float32, s shapeSpec) {
 			r.flushShapeCache()
 		}
 		tex = SDL3CreateTextureRGBA(r.renderer, s.W, s.H+s.ShadowOff, rasterShape(s))
-		r.shapeTex[s] = tex // nil is cached too, so a failure is not retried every frame
+		r.shapeTex[s] = tex // nil too, so a failure isn't retried
 	}
 	if tex == nil {
 		r.drawShapeFallback(x, y, s)
@@ -192,8 +176,7 @@ func (r *Renderer) drawShape(x, y float32, s shapeSpec) {
 	SDL3RenderTexture(r.renderer, tex, nil, &dst)
 }
 
-// drawShapeFallback draws s square with SDL fills: shadow strip, fill, then
-// a BorderW px outline. Rounded corners are lost.
+// drawShapeFallback draws square SDL fills: shadow, fill, outline.
 func (r *Renderer) drawShapeFallback(x, y float32, s shapeSpec) {
 	rect := FRect{X: x, Y: y, W: float32(s.W), H: float32(s.H)}
 	if s.ShadowOff > 0 {
@@ -218,8 +201,7 @@ func (r *Renderer) flushShapeCache() {
 	}
 }
 
-// shapeFor returns the cache key for a shape of rect's size. Square keys
-// use radius 0.
+// shapeFor builds the cache key. Square keys use radius 0.
 func (r *Renderer) shapeFor(rect FRect, radius float32, bg Color, shadow bool) shapeSpec {
 	if !r.roundKeys {
 		radius = 0
@@ -232,21 +214,17 @@ func (r *Renderer) shapeFor(rect FRect, radius float32, bg Color, shadow bool) s
 	return s
 }
 
-// fillShape fills rect, with rounded corners when key_style is rounded.
 func (r *Renderer) fillShape(rect FRect, radius float32, col Color) {
 	r.drawShape(rect.X, rect.Y, r.shapeFor(rect, radius, col, false))
 }
 
-// fillBorderedShape draws a key-like shape: optional shadow, then bg with a
-// bw px border. The border is the outer shape and bg the same shape bw px
-// inside it, so on square shapes it matches a bw px outline.
+// fillBorderedShape draws a key-like shape with an optional shadow and bg inside a bw px border.
 func (r *Renderer) fillBorderedShape(rect FRect, radius float32, bg, border Color, bw int32, shadow bool) {
 	s := r.shapeFor(rect, radius, bg, shadow)
 	s.Border, s.BorderW, s.Bordered = border, bw, true
 	r.drawShape(rect.X, rect.Y, s)
 }
 
-// keyRadius is the corner radius of a key of height h.
 func keyRadius(h int32) float32 {
 	return keyRadiusFrac * float32(h)
 }

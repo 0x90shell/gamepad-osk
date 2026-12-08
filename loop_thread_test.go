@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-// syncPad is a fakePad the test feeds while the input goroutine reads it.
+// A fakePad fed by the test while the input goroutine reads
 type syncPad struct {
 	mu sync.Mutex
 	p  fakePad
@@ -92,8 +92,7 @@ func (s *syncPad) SetSensitivity(v int) {
 	s.p.SetSensitivity(v)
 }
 
-// threadWindow is a fake window for the threaded app. It records each call
-// made off the main thread, and draw reads the frame like Renderer.Draw.
+// Fake window that records calls made off the main thread
 type threadWindow struct {
 	rend    *Renderer
 	mainTid int // set on the main goroutine before runThreaded
@@ -130,7 +129,6 @@ func (w *threadWindow) record(call string, count *int) {
 	}
 }
 
-// show and reattach mark the frame dirty, as sdlWindow does.
 func (w *threadWindow) show() { w.record("show", &w.shows); w.rend.MarkDirty() }
 func (w *threadWindow) hide() { w.record("hide", &w.hides) }
 func (w *threadWindow) quitRequested() bool {
@@ -149,8 +147,7 @@ func (w *threadWindow) reattach() {
 	w.rend.MarkDirty()
 }
 
-// draw skips like Renderer.Draw: nothing when no frame is dirty or the
-// surface is not ready.
+// Skips like Renderer.Draw: nothing dirty, or surface not ready
 func (w *threadWindow) draw(kb *KeyboardState) {
 	w.record("draw", &w.drawCalls)
 	if w.rend.dirtyFrames <= 0 || w.notReady.Load() {
@@ -170,7 +167,6 @@ func (w *threadWindow) draw(kb *KeyboardState) {
 	}
 	if ms := w.slowMs.Load(); ms > 0 {
 		w.inDraw.Store(true)
-		// slow until the time is up or the test sets slowMs back to 0
 		for end := time.Now().Add(time.Duration(ms) * time.Millisecond); time.Now().Before(end) && w.slowMs.Load() > 0; {
 			time.Sleep(2 * time.Millisecond)
 		}
@@ -184,15 +180,13 @@ func (w *threadWindow) counts() (shows, hides, draws int) {
 	return w.shows, w.hides, w.draws
 }
 
-// timedKey is one EV_KEY event and when the recorder read it.
 type timedKey struct {
 	keyEvent
 	at     time.Time
 	inDraw bool // the fake Draw was blocked when it arrived
 }
 
-// threadedLoop runs the app as Run does (runThreaded) on fakes, with the
-// real clock and a recorder on the injector pipe.
+// Runs the app as runThreaded does, on fakes, with a recorder on the injector pipe
 type threadedLoop struct {
 	app     *App
 	pad     *syncPad
@@ -207,7 +201,6 @@ type threadedLoop struct {
 	once sync.Once
 }
 
-// startThreaded builds the app, lets setup change it, then starts it.
 func startThreaded(t *testing.T, setup func(app *App)) *threadedLoop {
 	t.Helper()
 	pr, pw, err := os.Pipe()
@@ -258,7 +251,6 @@ func startThreaded(t *testing.T, setup func(app *App)) *threadedLoop {
 	return l
 }
 
-// stop ends the app the way SIGTERM does and waits for Run's part to return.
 func (l *threadedLoop) stop() {
 	l.once.Do(func() {
 		l.win.slowMs.Store(0)
@@ -287,7 +279,6 @@ func (l *threadedLoop) events() []timedKey {
 	return append([]timedKey(nil), l.evs...)
 }
 
-// waitKey waits for an EV_KEY event with code and value after from.
 func (l *threadedLoop) waitKey(code uint16, value int32, from time.Time, timeout time.Duration) (timedKey, bool) {
 	deadline := time.Now().Add(timeout)
 	for {
@@ -303,7 +294,6 @@ func (l *threadedLoop) waitKey(code uint16, value int32, from time.Time, timeout
 	}
 }
 
-// waitFor polls cond for up to 1 s.
 func waitFor(cond func() bool) bool {
 	deadline := time.Now().Add(time.Second)
 	for time.Now().Before(deadline) {
@@ -315,7 +305,6 @@ func waitFor(cond func() bool) bool {
 	return cond()
 }
 
-// stillHeld lists the codes whose last event is a press.
 func stillHeld(evs []timedKey) []uint16 {
 	last := map[uint16]int32{}
 	var order []uint16
@@ -334,10 +323,9 @@ func stillHeld(evs []timedKey) []uint16 {
 	return held
 }
 
-// holdEverything sets up a held Shift, Alt+Tab, mouse drag and key repeat.
 func holdEverything(t *testing.T, l *threadedLoop) {
 	t.Helper()
-	// Alt+Tab first: with Shift on, the AltTab key does something else
+	// Alt+Tab first, Shift changes the AltTab key
 	l.pad.send(Action{Type: ActionPressStart}, Action{Type: ActionPress}) // cursor on AltTab
 	if _, ok := l.waitKey(KEY_TAB, 1, time.Time{}, time.Second); !ok {
 		t.Fatal("no Alt+Tab")
@@ -346,7 +334,6 @@ func holdEverything(t *testing.T, l *threadedLoop) {
 	if _, ok := l.waitKey(0x110, 1, time.Time{}, time.Second); !ok {
 		t.Fatal("no mouse button press")
 	}
-	// The repeat is running: Backspace comes again
 	first, _ := l.waitKey(KEY_BACKSPACE, 1, time.Time{}, time.Second)
 	if _, ok := l.waitKey(KEY_BACKSPACE, 1, first.at.Add(time.Nanosecond), time.Second); !ok {
 		t.Fatal("Backspace does not repeat")
@@ -360,7 +347,7 @@ func onAltTab(t *testing.T) func(app *App) {
 	}
 }
 
-// L07: pad events while Draw is blocked for 1.5 s reach the injector at once.
+// Pad events reach the injector while Draw is blocked
 func TestKeysDoNotWaitForDraw(t *testing.T) {
 	l := startThreaded(t, func(app *App) { app.config.Keys.RepeatDelayMs = 5000 })
 	l.win.slowMs.Store(1500)
@@ -389,8 +376,7 @@ func TestKeysDoNotWaitForDraw(t *testing.T) {
 	}
 }
 
-// L08: window, renderer and file work from the input side is queued, runs
-// on the main thread, and runs in order.
+// Input-side window, renderer and file work is queued and runs on main, in order
 func TestWindowWorkIsQueued(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	l := newTestLoop(t)
@@ -423,8 +409,7 @@ func TestWindowWorkIsQueued(t *testing.T) {
 		t.Error("the pad did not get the new sensitivity at once")
 	}
 
-	// Run the queue the way main does; positionToggle needs SDL, so check
-	// that job by count and leave it out.
+	// positionToggle needs SDL: count it, don't run it
 	app.jobs.mu.Lock()
 	jobs := app.jobs.jobs
 	app.jobs.jobs = nil
@@ -471,7 +456,7 @@ func TestWindowWorkIsQueued(t *testing.T) {
 	}
 }
 
-// L08: in the running app, every window call is made on the main thread.
+// Every window call is made on the main thread
 func TestWindowCallsOnMainThread(t *testing.T) {
 	l := startThreaded(t, nil)
 	l.pad.send(Action{Type: ActionNavigate, DX: 1})
@@ -515,7 +500,7 @@ func TestWindowCallsOnMainThread(t *testing.T) {
 	}
 }
 
-// L09: hide during a held Shift, Alt+Tab, mouse drag and repeat: nothing stays held.
+// Hide during held Shift, Alt+Tab, drag and repeat leaves nothing held
 func TestHideReleasesEverything(t *testing.T) {
 	l := startThreaded(t, onAltTab(t))
 	holdEverything(t, l)
@@ -526,8 +511,7 @@ func TestHideReleasesEverything(t *testing.T) {
 		t.Fatal("no hide")
 	}
 	hidden := time.Now()
-	// The hide publishes a frame: its copy of the state shows what hide cleared
-	// (reading app.kb itself would race with the input side)
+	// Read the published frame, app.kb would race
 	if f := l.app.frame.Load(); f.ShiftActive || f.ShiftHeld || f.AltTabHeld || f.CapsActive {
 		t.Errorf("frame after hide: Shift %v held %v, Alt+Tab %v, Caps %v",
 			f.ShiftActive, f.ShiftHeld, f.AltTabHeld, f.CapsActive)
@@ -546,9 +530,7 @@ func TestHideReleasesEverything(t *testing.T) {
 	}
 }
 
-// L10: on exit (SIGTERM, or the window's quit event) the input goroutine lets
-// go of everything before Run closes the injector: a release sent after the
-// close is lost, so the key would show as held here.
+// On exit the input goroutine releases everything before Run closes the injector
 func TestExitReleasesBeforeClose(t *testing.T) {
 	for _, how := range []string{"sigterm", "quit event"} {
 		t.Run(how, func(t *testing.T) {
@@ -560,7 +542,7 @@ func TestExitReleasesBeforeClose(t *testing.T) {
 				l.win.quit.Store(true)
 			}
 			l.waitStopped()
-			// The recorder read to EOF: what is here was written before the close.
+			// Recorder read to EOF, so all writes came before the close
 			if held := stillHeld(l.events()); len(held) > 0 {
 				t.Errorf("held when the injector closed: %v", held)
 			}
@@ -568,8 +550,7 @@ func TestExitReleasesBeforeClose(t *testing.T) {
 	}
 }
 
-// L11: an IPC toggle while the input side handles a stream of actions gives
-// exactly one hide, then one show, with no race.
+// IPC toggle during a stream of actions: one hide, one show, no race
 func TestIPCToggleDuringActions(t *testing.T) {
 	l := startThreaded(t, nil)
 	stop := make(chan struct{})
@@ -612,8 +593,7 @@ func TestIPCToggleDuringActions(t *testing.T) {
 	}
 }
 
-// The frame main draws is a full copy: every field Draw reads, and its own
-// accent popup, so IsFlashed and the popup never touch the input side's state.
+// The drawn frame is a full copy, with its own accent popup
 func TestPublishCopiesState(t *testing.T) {
 	l := newTestLoop(t)
 	app, kb := l.app, l.app.kb
@@ -638,8 +618,7 @@ func TestPublishCopiesState(t *testing.T) {
 	}
 }
 
-// Main runs queued jobs in the order they came, so a show never runs after
-// a hide that came later.
+// Jobs run in order, so a show never runs after a later hide
 func TestJobQueueOrder(t *testing.T) {
 	var q jobQueue
 	var got []int
@@ -653,7 +632,7 @@ func TestJobQueueOrder(t *testing.T) {
 	}
 }
 
-// A change on the input side reaches the frame main draws.
+// Input-side changes reach the drawn frame
 func TestFrameFollowsState(t *testing.T) {
 	l := startThreaded(t, nil)
 	if !waitFor(func() bool { _, _, d := l.win.counts(); return d > 0 }) {
@@ -666,8 +645,8 @@ func TestFrameFollowsState(t *testing.T) {
 	}
 }
 
-// Main acts on its own copy of visible: a layer surface closed while a show
-// is still queued is left for the show job, not reattached early.
+// Main uses its own copy of visible: a layer close during a queued show
+// waits for the show job
 func TestLayerCloseUsesMainsShown(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
@@ -678,8 +657,7 @@ func TestLayerCloseUsesMainsShown(t *testing.T) {
 		t.Errorf("hidden on main: reattaches %d, drops %d, toggle %v", l.win.reattaches, l.win.drops, app.togglePending)
 	}
 
-	// The other way: hidden on the input side, the hide job not run yet. Main
-	// still shows the keyboard, so it reattaches; the hide job follows.
+	// Hidden on the input side, hide job not run: main still shows, so it reattaches
 	app.visible, app.shown = false, true
 	l.win.closed = true
 	app.pollWindow()
@@ -688,7 +666,6 @@ func TestLayerCloseUsesMainsShown(t *testing.T) {
 	}
 }
 
-// userConfigValue reads key from the user config file ("" if missing).
 func userConfigValue(t *testing.T, key string) string {
 	t.Helper()
 	data, err := os.ReadFile(UserConfigPath())
@@ -705,8 +682,7 @@ func userConfigValue(t *testing.T, key string) string {
 	return ""
 }
 
-// A setting changed just before the exit is still saved: main runs the
-// queued save after the input side stops.
+// A setting changed just before exit is still saved
 func TestExitKeepsQueuedSave(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	l := startThreaded(t, func(app *App) {
@@ -731,8 +707,7 @@ func TestExitKeepsQueuedSave(t *testing.T) {
 	}
 }
 
-// After hide and show, main draws the cleared state, not the frame from
-// before the hide (Shift was on).
+// After hide and show, main draws the cleared state
 func TestShowDrawsClearedState(t *testing.T) {
 	l := startThreaded(t, nil)
 	l.pad.send(Action{Type: ActionShiftOn})
@@ -758,8 +733,7 @@ func TestShowDrawsClearedState(t *testing.T) {
 	}
 }
 
-// While the surface cannot draw (layer surface not configured), main waits
-// between tries instead of spinning.
+// Main waits between tries while the surface can't draw
 func TestNoSpinWhileNotDrawable(t *testing.T) {
 	l := startThreaded(t, nil)
 	if !waitFor(func() bool { _, _, d := l.win.counts(); return d > 0 }) {
@@ -794,8 +768,8 @@ func TestSlowDrawSetting(t *testing.T) {
 	}
 }
 
-// main.go keeps the main goroutine on the first OS thread (SDL needs it).
-// Nothing at run time shows a missing lock reliably, so check the source.
+// SDL needs the main goroutine on the first OS thread. A missing lock
+// shows unreliably, so check the source
 func TestMainLocksOSThread(t *testing.T) {
 	f, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
 	if err != nil {
@@ -828,9 +802,8 @@ func TestMainLocksOSThread(t *testing.T) {
 	}
 }
 
-// The input side makes no SDL, X11, layer-shell, renderer, window or config
-// file call itself: each goes through a job (a func literal passed to Later).
-// The race detector cannot see a call on the wrong thread, so check the source.
+// The input side makes no window, SDL, renderer or config file call itself,
+// only through Later jobs. The race detector can't see these, so check the source
 func TestInputSideMakesNoWindowCalls(t *testing.T) {
 	inputSide := map[string]bool{"inputLoop": true, "applyToggle": true, "releaseHeld": true, "pollPad": true,
 		"checkGrab": true, "checkReconnect": true, "checkTimers": true, "expireKeyFlash": true, "pollMs": true, "waitInput": true, "idleWait": true, "wakeInput": true,
@@ -865,7 +838,7 @@ func TestInputSideMakesNoWindowCalls(t *testing.T) {
 					bad = append(bad, where+": "+name)
 				}
 			}
-			// Any use of the renderer or window, also a copy into a local
+			// Any renderer or window use, also copied to a local
 			if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "rend" || sel.Sel.Name == "win" ||
 				sel.Sel.Name == "window") {
 				bad = append(bad, where+": ."+sel.Sel.Name)
@@ -884,7 +857,7 @@ func TestInputSideMakesNoWindowCalls(t *testing.T) {
 			if !ok || fn.Body == nil {
 				continue
 			}
-			// keyboard.go is all input side; elsewhere the listed App methods
+			// keyboard.go is all input side, elsewhere the listed methods
 			if file == "keyboard.go" || (fn.Recv != nil && inputSide[fn.Name.Name]) {
 				check(file+" "+fn.Name.Name, fn.Body)
 				seen[fn.Name.Name] = true
@@ -901,7 +874,6 @@ func TestInputSideMakesNoWindowCalls(t *testing.T) {
 	}
 }
 
-// syncLog collects log output written from several goroutines.
 type syncLog struct {
 	mu sync.Mutex
 	b  bytes.Buffer
@@ -913,14 +885,12 @@ func (s *syncLog) Write(p []byte) (int, error) {
 	return s.b.Write(p)
 }
 
-// shown counts the "Window shown" lines so far.
 func (s *syncLog) shown() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return strings.Count(s.b.String(), "Window shown")
 }
 
-// verboseLog sends the log, with --verbose lines, to a buffer for the test.
 func verboseLog(t *testing.T) *syncLog {
 	t.Helper()
 	out := &syncLog{}
@@ -931,7 +901,7 @@ func verboseLog(t *testing.T) *syncLog {
 	return out
 }
 
-// "Window shown" comes with the first frame, not before: the bench waits for it.
+// "Window shown" logs with the first frame, not before
 func TestWindowShownWaitsForAFrame(t *testing.T) {
 	out := verboseLog(t)
 	l := startThreaded(t, func(app *App) { app.win.(*threadWindow).notReady.Store(true) })
@@ -950,7 +920,7 @@ func TestWindowShownWaitsForAFrame(t *testing.T) {
 	}
 }
 
-// A hide and a show that run in one main pass still log the new show.
+// Hide and show in one main pass still log the new show
 func TestWindowShownAfterHideAndShowInOnePass(t *testing.T) {
 	out := verboseLog(t)
 	l := startThreaded(t, nil)
@@ -981,7 +951,7 @@ func TestWindowShownAfterHideAndShowInOnePass(t *testing.T) {
 	}
 }
 
-// A layer surface the compositor closed and the app attached again logs its own first frame.
+// A reattached layer surface logs its own first frame
 func TestWindowShownAfterReattach(t *testing.T) {
 	out := verboseLog(t)
 	l := startThreaded(t, nil)

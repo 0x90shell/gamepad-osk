@@ -161,8 +161,7 @@ func TestFindPromptFont_FontconfigHit(t *testing.T) {
 	}
 }
 
-// A packager's path, set with -ldflags "-X main.promptFontPath=...", wins over
-// the search. -X can only set a string var: as a const this does not compile.
+// A path set with -ldflags -X wins over the search; -X needs a string var, not a const
 func TestFindPromptFont_PackagerPath(t *testing.T) {
 	dir := t.TempDir()
 	want := touchFont(t, filepath.Join(dir, "nix", "store", "promptfont.ttf"))

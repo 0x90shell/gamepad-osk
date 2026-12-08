@@ -11,7 +11,7 @@ func swapAB(setting string) GamepadConfig {
 	return cfg.Gamepad
 }
 
-// swap_ab = true: a and b trade codes for every action; glyphs, x and y stay.
+// swap_ab = true: a and b trade codes; glyphs, x and y stay
 func TestSwapABMovesCodes(t *testing.T) {
 	for _, swapXY := range []string{"false", "true"} {
 		g := swapAB("true")
@@ -39,8 +39,8 @@ func TestSwapABMovesCodes(t *testing.T) {
 	}
 }
 
-// Confirm on the right (Nintendo style) is press = b, close = a: actions,
-// the press button and the hints move; combos keep naming places.
+// Confirm on the right (press = b, close = a): actions, press button and
+// hints move, combos keep naming places.
 func TestConfirmOnRightByButtons(t *testing.T) {
 	plain := buttonTable(false)
 	cfg := DefaultConfig()

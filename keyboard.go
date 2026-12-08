@@ -13,16 +13,16 @@ type KeyboardState struct {
 	ShiftActive     bool
 	ShiftHeld       bool // true when held via gamepad trigger (not auto-released)
 	CapsActive      bool
-	KeyboardLock    bool // a physical keyboard's Caps Lock is on: plain letters go out with Shift flipped
+	KeyboardLock    bool // physical Caps Lock is on
 	CtrlActive      bool
 	AltActive       bool
 	MetaActive      bool
 	LongPressStart  time.Time
 	LongPressActive bool
-	longPressAt     [2]int // the key the hold started on: moving off it cancels the hold
+	longPressAt     [2]int // the key the hold started on
 	AccentPopup     *AccentPopupState
-	SkipPress       bool // the popup was cancelled; the next press release types nothing
-	LoneSuper       bool // a hold on Super fired: the loop sends Super on its own
+	SkipPress       bool // popup cancelled, the next release types nothing
+	LoneSuper       bool // Super hold fired, sent alone
 	targetX         float64
 	targetXSet      bool
 
@@ -30,18 +30,14 @@ type KeyboardState struct {
 	AltTabHeld    bool
 	AltTabLastTab time.Time // last Tab press, for auto-release timeout
 
-	// Badges: the pad icons or name chips on keys (key_hints = pad,
-	// pad_color or text), from the pad's profile. Replaced whole on a
-	// reconnect, never changed in place, so a published copy can read it.
+	// Badges, Glyphs, PopupHint, SuperHint and Legend are replaced whole (padMarks),
+	// never changed in place: a published frame reads them.
+	// Badges are the pad icons or name chips on keys.
 	Badges map[int]KeyBadge
-	// Glyphs: the generic glyphs (key_hints = generic) and the Theme key's
-	// gear. PopupHint and SuperHint: the status bar hints in the accent
-	// popup and on an unarmed Super, in the pad's buttons. All replaced
-	// with Badges (padMarks).
+	// Glyphs are the generic glyphs. PopupHint and SuperHint are the status bar hints for the popup and an unarmed Super.
 	Glyphs               map[int]HintItem
 	PopupHint, SuperHint []HintItem
-	// Legend: what the other buttons do (legend = true), replaced whole
-	// with Badges.
+	// Legend is what the other buttons do (legend = true).
 	Legend []LegendItem
 
 	// Visual flash for shortcut keys
@@ -56,7 +52,6 @@ type KeyboardState struct {
 	OnSensitivityUp   func()
 	OnSensitivityDown func()
 
-	// OnNotice shows a short message in the status bar
 	OnNotice func(msg string)
 }
 
@@ -138,14 +133,12 @@ func (kb *KeyboardState) DisplayLabel(key KeyDef) string {
 	return key.Label
 }
 
-// isLetter: the a to z keys, the only keys Caps changes.
+// isLetter is true for the a to z keys, the only ones Caps changes.
 func isLetter(key KeyDef) bool {
 	return len(key.Label) == 1 && key.Label[0] >= 'a' && key.Label[0] <= 'z'
 }
 
-// Shifted reports whether key gets its Shift meaning. Caps changes letters
-// only, as on a PC keyboard (Caps and Shift together give lowercase); every
-// other key follows Shift alone.
+// Shifted reports whether key gets its Shift meaning. Caps changes letters only, as on a PC keyboard. Other keys follow Shift.
 func (kb *KeyboardState) Shifted(key KeyDef) bool {
 	if isLetter(key) {
 		return kb.ShiftActive != kb.CapsActive
@@ -153,9 +146,7 @@ func (kb *KeyboardState) Shifted(key KeyDef) bool {
 	return kb.ShiftActive
 }
 
-// AccentText is the popup accent as shown and typed: a capital with Caps on
-// (Shift is taken as the popup trigger). Letters with no single capital keep
-// their form (ß).
+// AccentText is the accent as typed: a capital with Caps on, except letters with no single capital (ß).
 func (kb *KeyboardState) AccentText(a AccentDef) (string, int) {
 	if !kb.CapsActive {
 		return a.Label, a.Codepoint
@@ -171,7 +162,7 @@ func (kb *KeyboardState) PressCurrent(inj *Injector) {
 			inj.TypeUnicode(cp)
 		}
 		kb.CloseAccentPopup()
-		if !kb.ShiftHeld { // a tapped Shift opened the popup: the accent uses it up
+		if !kb.ShiftHeld { // tapped Shift is used up
 			kb.ShiftActive = false
 		}
 		kb.clearArmed()
@@ -206,7 +197,7 @@ func (kb *KeyboardState) PressCurrent(inj *Injector) {
 			if kb.OnThemeCycleReverse != nil {
 				kb.OnThemeCycleReverse()
 			}
-			if !kb.ShiftHeld { // a held trigger keeps Shift on
+			if !kb.ShiftHeld {
 				kb.ShiftActive = false
 			}
 		} else if kb.OnThemeCycle != nil {
@@ -244,7 +235,7 @@ func (kb *KeyboardState) PressCurrent(inj *Injector) {
 		} else if key.Code == KEY_DOWN && kb.OnSensitivityDown != nil {
 			kb.OnSensitivityDown()
 		}
-		if !kb.ShiftHeld { // a held trigger keeps Shift on
+		if !kb.ShiftHeld {
 			kb.ShiftActive = false
 		}
 		kb.clearArmed()
@@ -252,8 +243,7 @@ func (kb *KeyboardState) PressCurrent(inj *Injector) {
 	}
 
 	// Shortcut row: default sends the key or its combo, Shift sends the F-key.
-	// Home, End, PgUp, PgDn and the F-keys take the armed modifiers (Ctrl+Home,
-	// Alt+F4); the fixed shortcuts and the media keys ignore them.
+	// Home, End, PgUp, PgDn and F-keys take armed modifiers. Fixed shortcuts and media keys do not.
 	if len(key.Combo) > 0 || key.ShiftCode != 0 {
 		code, mods := key.Code, key.Combo
 		if shiftOn && key.ShiftCode != 0 {
@@ -264,7 +254,7 @@ func (kb *KeyboardState) PressCurrent(inj *Injector) {
 		if !kb.blockRisky(code) && inj != nil {
 			inj.PressKey(code, mods)
 		}
-		if !kb.ShiftHeld { // a held trigger keeps Shift on
+		if !kb.ShiftHeld {
 			kb.ShiftActive = false
 		}
 		kb.clearArmed()
@@ -291,10 +281,8 @@ func (kb *KeyboardState) PressCurrent(inj *Injector) {
 	kb.clearArmed()
 }
 
-// sendShift reports whether key goes out with Shift. With a physical Caps Lock
-// on, the desktop flips the case of every letter, so a plain letter goes out
-// with Shift flipped and arrives as shown. A shortcut (Ctrl, Alt or Super
-// armed) goes out as is.
+// sendShift reports whether key goes out with Shift. Caps Lock on the real keyboard flips letter case,
+// so plain letters go out with Shift flipped. A shortcut (Ctrl, Alt or Super armed) goes out as is.
 func (kb *KeyboardState) sendShift(key KeyDef, shiftOn, armed bool) bool {
 	if kb.KeyboardLock && isLetter(key) && !armed {
 		return !shiftOn
@@ -302,8 +290,7 @@ func (kb *KeyboardState) sendShift(key KeyDef, shiftOn, armed bool) bool {
 	return shiftOn
 }
 
-// riskyCombos are the keys that, with Ctrl+Alt, can leave a couch user stuck
-// with no keyboard in reach. They are not sent (blockRisky).
+// riskyCombos are the keys that, with Ctrl+Alt, can strand a couch user with no keyboard. They are not sent.
 var riskyCombos = map[int]bool{
 	KEY_ESC:       true, // KDE kill-window mode: the next click kills a window
 	KEY_BACKSPACE: true, // X11 with zap on: ends the session
@@ -312,9 +299,8 @@ var riskyCombos = map[int]bool{
 	KEY_F7: true, KEY_F8: true, KEY_F9: true, KEY_F10: true, KEY_F11: true, KEY_F12: true,
 }
 
-// blockRisky reports whether Ctrl+Alt+code is a risky combo, and says so in
-// the status bar. The caller then sends nothing; the armed modifiers are
-// used up as for any key.
+// blockRisky reports a risky Ctrl+Alt combo and says so in the status bar.
+// The caller sends nothing. Armed modifiers are used up.
 func (kb *KeyboardState) blockRisky(code int) bool {
 	if !riskyCombos[code] || !kb.CtrlActive || !kb.AltActive {
 		return false
@@ -325,7 +311,6 @@ func (kb *KeyboardState) blockRisky(code int) bool {
 	return true
 }
 
-// armedMods is the armed Ctrl, Alt and Super, in that order.
 func (kb *KeyboardState) armedMods() []int {
 	var mods []int
 	if kb.CtrlActive {
@@ -340,8 +325,7 @@ func (kb *KeyboardState) armedMods() []int {
 	return mods
 }
 
-// clearArmed ends the armed Ctrl, Alt and Super: any key press but a
-// modifier uses them up, so they never carry over to a later key.
+// clearArmed ends the armed Ctrl, Alt and Super. Any key but a modifier uses them up.
 func (kb *KeyboardState) clearArmed() {
 	kb.CtrlActive = false
 	kb.AltActive = false
@@ -387,13 +371,13 @@ func (kb *KeyboardState) CheckLongPress(thresholdMs int) bool {
 		return false
 	}
 	if kb.longPressAt != [2]int{kb.CursorRow, kb.CursorCol} {
-		kb.LongPressActive = false // the cursor left the key the hold started on
+		kb.LongPressActive = false
 		return false
 	}
 	if time.Since(kb.LongPressStart).Milliseconds() >= int64(thresholdMs) {
 		key := kb.CurrentKey()
 		if key.ModifierType == "meta" {
-			// Super held: sent alone, not armed. The release must not arm it.
+			// Super is sent alone. The release must not arm it.
 			kb.LongPressActive = false
 			kb.MetaActive = false
 			kb.SkipPress = true
@@ -414,8 +398,7 @@ func (kb *KeyboardState) CloseAccentPopup() {
 	kb.LongPressActive = false
 }
 
-// CancelAccentPopup closes the popup without typing. The press button is
-// still held, so its release must not type the plain key either.
+// CancelAccentPopup closes the popup without typing. The release types nothing either.
 func (kb *KeyboardState) CancelAccentPopup() {
 	kb.CloseAccentPopup()
 	kb.SkipPress = true
