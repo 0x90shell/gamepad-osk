@@ -11,6 +11,8 @@ type ControllerProfile struct {
 	Labels map[string]string
 	// Chip colors, missing = neutral
 	Colors map[string]Color
+	// Icons by button, where the label's icon belongs to another family
+	Icons map[string]string
 }
 
 const (
@@ -42,7 +44,7 @@ var ControllerProfiles = map[string]ControllerProfile{
 		Labels: map[string]string{
 			"a": "A", "b": "B", "x": "X", "y": "Y",
 			"lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT",
-			"l3": "LS", "r3": "RS", "select": "View", "start": "Menu", "guide": "Xbox",
+			"l3": "LSB", "r3": "RSB", "select": "View", "start": "Menu", "guide": "Xbox",
 		},
 		Colors: xboxColors,
 	},
@@ -52,7 +54,7 @@ var ControllerProfiles = map[string]ControllerProfile{
 		Labels: map[string]string{
 			"a": "A", "b": "B", "x": "X", "y": "Y",
 			"lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT",
-			"l3": "LS", "r3": "RS", "select": "Back", "start": "Start", "guide": "Xbox",
+			"l3": "LSB", "r3": "RSB", "select": "Back", "start": "Start", "guide": "Xbox",
 		},
 		Colors: xboxColors,
 	},
@@ -91,8 +93,9 @@ var ControllerProfiles = map[string]ControllerProfile{
 		Labels: map[string]string{
 			"a": "A", "b": "B", "x": "X", "y": "Y",
 			"lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT",
-			"l3": "LS", "r3": "RS", "select": "−", "start": "+", "guide": "Home",
+			"l3": "L3", "r3": "R3", "select": "−", "start": "+", "guide": "Home",
 		},
+		Icons: map[string]string{"l3": "\u21ba", "r3": "\u21bb"}, // printed L3, but not the PlayStation ring
 	},
 	ProfileNintendo: {
 		// Nintendo prints B at the bottom and A on the right.
@@ -100,7 +103,7 @@ var ControllerProfiles = map[string]ControllerProfile{
 		Labels: map[string]string{
 			"a": "B", "b": "A", "x": "Y", "y": "X",
 			"lb": "L", "rb": "R", "lt": "ZL", "rt": "ZR",
-			"l3": "LS", "r3": "RS", "select": "−", "start": "+", "guide": "Home",
+			"l3": "LSB", "r3": "RSB", "select": "−", "start": "+", "guide": "Home",
 		},
 	},
 	ProfileGeneric: {
@@ -108,7 +111,7 @@ var ControllerProfiles = map[string]ControllerProfile{
 		Labels: map[string]string{
 			"a": "A", "b": "B", "x": "X", "y": "Y",
 			"lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT",
-			"l3": "L3", "r3": "R3", "select": "Select", "start": "Start", "guide": "Guide",
+			"l3": "LSB", "r3": "RSB", "select": "Select", "start": "Start", "guide": "Guide",
 		},
 	},
 }
@@ -144,7 +147,7 @@ var padIcons = map[string]string{
 	"LB": "\u2198", "RB": "\u2199", "LT": "\u21dc", "RT": "\u21dd",
 	"L1": "\u21b0", "R1": "\u21b1", "L2": "\u21b2", "R2": "\u21b3",
 	"L": "\u219c", "R": "\u219d", "ZL": "\u219a", "ZR": "\u219b",
-	"LS": "\u21ba", "RS": "\u21bb", "L3": "\u21ef", "R3": "\u21f0",
+	"LSB": "\u21ba", "RSB": "\u21bb", "L3": "\u21ef", "R3": "\u21f0",
 	"View": "\u21fa", "Menu": "\u21fb", "Back": "\u21ff", "Start": "\u21f8", "Select": "\u21f7",
 	"Share": "\u21e6", "Create": "\u21e6", "Options": "\u21e8", // no Create icon: Share's button
 	"−": "\u21fd", "+": "\u21fe",
@@ -177,6 +180,9 @@ func buttonBadge(button, hints string, p ControllerProfile, table map[string]But
 		b.Icon = padIcons[b.Label]
 		if g := table[button].Glyph; g != "" && (b.Icon == "" || p.ID == ProfileGeneric) {
 			b.Icon = g
+		}
+		if ic, ok := p.Icons[button]; ok {
+			b.Icon = ic
 		}
 	}
 	if hints == "pad_color" {

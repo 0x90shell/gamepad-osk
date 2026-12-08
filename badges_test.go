@@ -9,10 +9,14 @@ import (
 func TestKeyTextPerProfile(t *testing.T) {
 	g := DefaultConfig().Gamepad  // backspace = x, space = y, enter = rt, shift = lt, caps on l3
 	want := map[string][6]string{ // Backspace, Space, Enter, left and right Shift, Caps
-		ProfileXbox:        {"X", "Y", "RT", "LT", "LT", "LS"},
+		ProfileXbox:        {"X", "Y", "RT", "LT", "LT", "LSB"},
+		ProfileXbox360:     {"X", "Y", "RT", "LT", "LT", "LSB"},
 		ProfilePlayStation: {"□", "△", "R2", "L2", "L2", "L3"},
-		ProfileNintendo:    {"Y", "X", "ZR", "ZL", "ZL", "LS"}, // Y on the left, X on top
-		ProfileGeneric:     {"X", "Y", "RT", "LT", "LT", "L3"},
+		ProfilePS4:         {"□", "△", "R2", "L2", "L2", "L3"},
+		ProfilePS3:         {"□", "△", "R2", "L2", "L2", "L3"},
+		ProfileNintendo:    {"Y", "X", "ZR", "ZL", "ZL", "LSB"}, // Y on the left, X on top
+		Profile8BitDo:      {"X", "Y", "RT", "LT", "LT", "L3"},
+		ProfileGeneric:     {"X", "Y", "RT", "LT", "LT", "LSB"},
 	}
 	for id, w := range want {
 		got := BuildKeyBadges(g, "text", ControllerProfiles[id])
@@ -39,6 +43,9 @@ func TestKeyPadIcons(t *testing.T) {
 			{"\u21b2", Color{}}, {"\u21b2", Color{}}, {"\u21ef", Color{}}},
 		ProfileNintendo: {{"\u21d1", Color{}}, {"\u21d0", Color{}}, {"\u219b", Color{}},
 			{"\u219a", Color{}}, {"\u219a", Color{}}, {"\u21ba", Color{}}},
+		// 8BitDo prints L3, but its stick click keeps the generic icon, not the PlayStation ring
+		Profile8BitDo: {{"\u21d0", Color{}}, {"\u21d1", Color{}}, {"\u21dd", Color{}},
+			{"\u21dc", Color{}}, {"\u21dc", Color{}}, {"\u21ba", Color{}}},
 		ProfileGeneric: {{gen[KEY_BACKSPACE].Glyph, Color{}}, {gen[KEY_SPACE].Glyph, Color{}}, {gen[KEY_ENTER].Glyph, Color{}},
 			{gen[KEY_LEFTSHIFT].Glyph, Color{}}, {gen[KEY_RIGHTSHIFT].Glyph, Color{}}, {gen[KEY_CAPSLOCK].Glyph, Color{}}},
 	}
@@ -89,7 +96,7 @@ func TestKeyBadgesFollowRemapNotSwap(t *testing.T) {
 	cfg.Gamepad.MouseStick = "left"
 	xbox := ControllerProfiles[ProfileXbox]
 	want := map[int]string{KEY_BACKSPACE: "LB", KEY_SPACE: "RB", KEY_ENTER: "View",
-		KEY_LEFTSHIFT: "Y", KEY_RIGHTSHIFT: "Y", KEY_CAPSLOCK: "RS"}
+		KEY_LEFTSHIFT: "Y", KEY_RIGHTSHIFT: "Y", KEY_CAPSLOCK: "RSB"}
 	for _, h := range []string{"pad", "pad_color", "text"} {
 		base := BuildKeyBadges(cfg.Gamepad, h, xbox)
 		for code, label := range want {

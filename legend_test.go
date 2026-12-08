@@ -28,10 +28,10 @@ func TestLegendDefault(t *testing.T) {
 	got := BuildLegend(DefaultConfig(), "pad", ControllerProfiles[ProfileXbox], false, bothSticks)
 	want := []LegendItem{
 		{Chips: []KeyBadge{{Label: "A", Icon: "⇓"}}, Text: "Type"},
-		{Chips: []KeyBadge{{Label: "D-pad", Icon: iconDpad}, {Label: "L stick", Icon: iconLStick}}, Text: "Move"},
+		{Chips: []KeyBadge{{Label: "D-pad", Icon: iconDpad}, {Label: "LS", Icon: iconLStick}}, Text: "Move"},
 		{Chips: []KeyBadge{{Label: "B", Icon: "⇒"}}, Text: "Close"},
-		{Chips: []KeyBadge{{Label: "R stick", Icon: iconRStick}}, Text: "Mouse"},
-		{Chips: []KeyBadge{{Label: "RB", Icon: "↙"}, {Label: "RS", Icon: "↻"}}, Text: "Left click"},
+		{Chips: []KeyBadge{{Label: "RS", Icon: iconRStick}}, Text: "Mouse"},
+		{Chips: []KeyBadge{{Label: "RB", Icon: "↙"}, {Label: "RSB", Icon: "↻"}}, Text: "Left click"},
 		{Chips: []KeyBadge{{Label: "LB", Icon: "↘"}}, Text: "Right click"},
 		{Chips: []KeyBadge{{Label: "Menu", Icon: "⇻"}}, Text: "Flip view"},
 	}
@@ -143,7 +143,7 @@ func TestLegendFollowsConfig(t *testing.T) {
 	if _, ok := legendItem(got, "Flip view"); ok {
 		t.Error("position_toggle empty: still listed")
 	}
-	if it, _ := legendItem(got, "Left click"); len(it.Chips) != 1 || it.Chips[0].Label != "RS" {
+	if it, _ := legendItem(got, "Left click"); len(it.Chips) != 1 || it.Chips[0].Label != "RSB" {
 		t.Errorf("left_click empty: Left click on %+v, want the mouse stick's click alone", it.Chips)
 	}
 
@@ -157,10 +157,10 @@ func TestLegendFollowsConfig(t *testing.T) {
 	if it, _ := legendItem(got, "Move"); it.Chips[1].Icon != iconRStick {
 		t.Errorf("mouse_stick = left: Move on %+v", it.Chips)
 	}
-	if it, _ := legendItem(got, "Left click"); it.Chips[1].Label != "LS" {
+	if it, _ := legendItem(got, "Left click"); it.Chips[1].Label != "LSB" {
 		t.Errorf("mouse_stick = left: Left click on %+v", it.Chips)
 	}
-	if it, _ := legendItem(got, "Caps Lock"); it.Chips[0].Label != "RS" {
+	if it, _ := legendItem(got, "Caps Lock"); it.Chips[0].Label != "RSB" {
 		t.Errorf("mouse_stick = left: Caps Lock on %+v", it.Chips)
 	}
 
@@ -184,12 +184,12 @@ func TestLegendMouseOffFreedButtons(t *testing.T) {
 	if it, _ := legendItem(got, "Enter"); len(it.Chips) != 1 || it.Chips[0].Label != "RB" {
 		t.Errorf("enter = rb: Enter on %+v", it.Chips)
 	}
-	if it, _ := legendItem(got, "Space"); len(it.Chips) != 1 || it.Chips[0].Label != "RS" {
+	if it, _ := legendItem(got, "Space"); len(it.Chips) != 1 || it.Chips[0].Label != "RSB" {
 		t.Errorf("space = r3: Space on %+v", it.Chips)
 	}
 	badges := BuildKeyBadges(cfg.Gamepad, "pad", x)
-	if badges[KEY_ENTER].Label != "RB" || badges[KEY_SPACE].Label != "RS" {
-		t.Errorf("badges: enter %+v, space %+v; want RB, RS", badges[KEY_ENTER], badges[KEY_SPACE])
+	if badges[KEY_ENTER].Label != "RB" || badges[KEY_SPACE].Label != "RSB" {
+		t.Errorf("badges: enter %+v, space %+v; want RB, RSB", badges[KEY_ENTER], badges[KEY_SPACE])
 	}
 }
 
@@ -442,18 +442,110 @@ func TestLegendStickNamesDistinct(t *testing.T) {
 	}
 }
 
-// Pads that name their clicks LS and RS spell the sticks out
-func TestLegendStickNames(t *testing.T) {
-	for id, want := range map[string][2]string{
-		ProfileXbox: {"L stick", "R stick"}, ProfileXbox360: {"L stick", "R stick"},
-		ProfileNintendo: {"L stick", "R stick"}, Profile8BitDo: {"L stick", "R stick"},
-		ProfilePlayStation: {"LS", "RS"}, ProfilePS4: {"LS", "RS"}, ProfilePS3: {"LS", "RS"}, ProfileGeneric: {"LS", "RS"},
-	} {
-		items := BuildLegend(DefaultConfig(), "text", ControllerProfiles[id], false, bothSticks)
-		move, _ := legendItem(items, "Move")
-		mouse, _ := legendItem(items, "Mouse")
-		if got := [2]string{move.Chips[1].Label, mouse.Chips[0].Label}; got != want {
-			t.Errorf("%s: sticks %q, want %q", id, got, want)
+// A stick move and a stick click never look alike, in any profile or hint mode: moves are
+// LS and RS with the stick icons; clicks are L3 and R3 where the pad prints that
+// (PlayStation, 8BitDo), else LSB and RSB, with a click icon.
+func TestStickMoveVsClick(t *testing.T) {
+	clicks := map[string][2]string{
+		ProfileXbox: {"LSB", "RSB"}, ProfileXbox360: {"LSB", "RSB"}, ProfileNintendo: {"LSB", "RSB"},
+		ProfileGeneric: {"LSB", "RSB"}, Profile8BitDo: {"L3", "R3"},
+		ProfilePlayStation: {"L3", "R3"}, ProfilePS4: {"L3", "R3"}, ProfilePS3: {"L3", "R3"},
+	}
+	ring := map[string]bool{ProfilePlayStation: true, ProfilePS4: true, ProfilePS3: true}
+	if len(clicks) != len(ControllerProfiles) {
+		t.Fatalf("%d profiles, %d in this test", len(ControllerProfiles), len(clicks))
+	}
+	for id, want := range clicks {
+		for _, hints := range []string{"pad", "pad_color", "generic", "text", "off"} {
+			cfg := DefaultConfig()
+			cfg.Theme.KeyHints = hints
+			items := BuildLegend(cfg, hints, ControllerProfiles[id], false, bothSticks)
+			move, _ := legendItem(items, "Move")
+			mouse, _ := legendItem(items, "Mouse")
+			click, _ := legendItem(items, "Left click")
+			if len(move.Chips) != 2 || len(mouse.Chips) != 1 || len(click.Chips) != 2 {
+				t.Fatalf("%s %s: Move %+v, Mouse %+v, Left click %+v", id, hints, move.Chips, mouse.Chips, click.Chips)
+			}
+			ls, rs, rsb := move.Chips[1], mouse.Chips[0], click.Chips[1]
+			if ls.Label != "LS" || rs.Label != "RS" {
+				t.Errorf("%s %s: moves %q %q, want LS RS", id, hints, ls.Label, rs.Label)
+			}
+			// the generic mode draws every pad as the generic profile
+			wantR := want[1]
+			if hints == "generic" {
+				wantR = clicks[ProfileGeneric][1]
+			}
+			if rsb.Label != wantR {
+				t.Errorf("%s %s: right stick click %q, want %q", id, hints, rsb.Label, wantR)
+			}
+			if hints == "text" {
+				if ls.Icon != "" || rsb.Icon != "" {
+					t.Errorf("%s text: icons %q %q, want names only", id, ls.Icon, rsb.Icon)
+				}
+				continue
+			}
+			wantIcon := "\u21bb"
+			if ring[id] && hints != "generic" {
+				wantIcon = "\u21f0"
+			}
+			if ls.Icon != iconLStick || rs.Icon != iconRStick || rsb.Icon != wantIcon {
+				t.Errorf("%s %s: icons move %q %q, click %q; want %q %q, %q", id, hints, ls.Icon, rs.Icon, rsb.Icon,
+					iconLStick, iconRStick, wantIcon)
+			}
+			// Caps Lock is the left click: on its key, or in the legend with hints off
+			var caps KeyBadge
+			switch hints {
+			case "off":
+				it, _ := legendItem(items, "Caps Lock")
+				caps = it.Chips[0]
+			case "generic":
+				// the generic mode draws glyphs on keys, not badges: the click glyph, not a stick's
+				if g := BuildKeyHints(cfg.Gamepad, hints)[KEY_CAPSLOCK].Glyph; g != "↺" {
+					t.Errorf("%s generic: Caps Lock glyph %q, want the left stick click", id, g)
+				}
+				continue
+			default:
+				caps = BuildKeyBadges(cfg.Gamepad, hints, ControllerProfiles[id])[KEY_CAPSLOCK]
+			}
+			if caps.Label != want[0] || caps.Label == ls.Label {
+				t.Errorf("%s %s: Caps Lock (left stick click) %q, want %q", id, hints, caps.Label, want[0])
+			}
+			wantL := "\u21ba"
+			if ring[id] {
+				wantL = "\u21ef"
+			}
+			if caps.Icon != wantL {
+				t.Errorf("%s %s: Caps Lock icon %q, want %q", id, hints, caps.Icon, wantL)
+			}
+			// A combo on the stick clicks names and draws them as clicks too
+			cfg.Gamepad.ToggleCombo = "l3+r3"
+			combo, _ := legendItem(BuildLegend(cfg, hints, ControllerProfiles[id], false, bothSticks), textOnOff)
+			if len(combo.Chips) != 2 || combo.Chips[0] != (KeyBadge{Label: want[0], Icon: wantL}) ||
+				combo.Chips[1] != (KeyBadge{Label: want[1], Icon: wantIcon}) {
+				t.Errorf("%s %s: l3+r3 combo %+v, want %s %s as clicks", id, hints, combo.Chips, want[0], want[1])
+			}
+		}
+	}
+}
+
+// With text hints, LSB and RSB (wider than the old LS and RS) still leave the legend only the items
+// it may drop on the smallest keys
+func TestStickClickNamesFit(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Theme.Legend = true
+	cfg.Theme.KeyHints = "text"
+	cfg.Gamepad.ToggleCombo = "select+start"
+	const pad = 4
+	for unit := int32(20); unit <= 30; unit++ {
+		f := openTestFonts(t, unit)
+		width, _ := CalcWindowSize(LayoutQWERTY, unit, pad, 20)
+		for id, p := range ControllerProfiles {
+			items := BuildLegend(cfg, "text", p, false, bothSticks)
+			for _, text := range legendCut(items, width-2*pad, f.legendMeasure(unit)) {
+				if !slices.Contains(legendDropOrder, text) {
+					t.Errorf("unit %d, %s: the legend cuts %q, want only %q", unit, id, text, legendDropOrder)
+				}
+			}
 		}
 	}
 }
@@ -566,12 +658,12 @@ func TestLegendStickless(t *testing.T) {
 		move, click []string
 		mouse, caps bool
 	}{
-		{"both", "right", bothSticks, []string{"D-pad", "L stick"}, []string{"RB", "RS"}, true, true},
+		{"both", "right", bothSticks, []string{"D-pad", "LS"}, []string{"RB", "RSB"}, true, true},
 		{"none", "right", padSticks{}, []string{"D-pad"}, []string{"RB"}, false, false},
-		{"left only", "right", padSticks{left: true}, []string{"D-pad", "L stick"}, []string{"RB"}, false, true},
-		{"right only", "right", padSticks{right: true}, []string{"D-pad"}, []string{"RB", "RS"}, true, false},
-		{"left only, mouse left", "left", padSticks{left: true}, []string{"D-pad"}, []string{"RB", "LS"}, true, false},
-		{"right only, mouse left", "left", padSticks{right: true}, []string{"D-pad", "R stick"}, []string{"RB"}, false, true},
+		{"left only", "right", padSticks{left: true}, []string{"D-pad", "LS"}, []string{"RB"}, false, true},
+		{"right only", "right", padSticks{right: true}, []string{"D-pad"}, []string{"RB", "RSB"}, true, false},
+		{"left only, mouse left", "left", padSticks{left: true}, []string{"D-pad"}, []string{"RB", "LSB"}, true, false},
+		{"right only, mouse left", "left", padSticks{right: true}, []string{"D-pad", "RS"}, []string{"RB"}, false, true},
 	} {
 		cfg := DefaultConfig()
 		cfg.Gamepad.MouseStick = tc.stick
