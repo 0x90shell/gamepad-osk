@@ -72,16 +72,9 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool, sti
 		}
 	}
 
-	// LS and RS, unless the pad gives those names to the stick clicks
-	// (Xbox, Nintendo, 8BitDo)
-	stickName := func(click, short, long string) string {
-		if p.Label(click) == short {
-			return long
-		}
-		return short
-	}
-	mouseStick := stick(iconRStick, stickName("r3", "RS", "R stick"))
-	navStick := stick(iconLStick, stickName("l3", "LS", "L stick"))
+	// Moves are LS and RS on every pad; no profile gives those names to a click
+	mouseStick := stick(iconRStick, "RS")
+	navStick := stick(iconLStick, "LS")
 	mouseClick, navClick := "r3", "l3"
 	mouseHas, navHas := sticks.right, sticks.left
 	if g.MouseStick == "left" {
