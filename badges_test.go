@@ -5,8 +5,7 @@ import (
 	"testing"
 )
 
-// key_hints = text: each key with a button of its own shows the name the
-// pad prints for that place, in the theme's colours.
+// key_hints = text: each key with its own button shows the pad's name for that place
 func TestKeyTextPerProfile(t *testing.T) {
 	g := DefaultConfig().Gamepad  // backspace = x, space = y, enter = rt, shift = lt, caps on l3
 	want := map[string][6]string{ // Backspace, Space, Enter, left and right Shift, Caps
@@ -25,9 +24,7 @@ func TestKeyTextPerProfile(t *testing.T) {
 	}
 }
 
-// key_hints = pad_color: the pad's own icons, in brand colours where it has
-// them; a pad without a known ID gets the generic glyphs. pad is the same in
-// the theme's glyph colour.
+// key_hints = pad_color: pad icons in brand colors, generic glyphs for an unknown pad; pad uses the glyph color
 func TestKeyPadIcons(t *testing.T) {
 	g := DefaultConfig().Gamepad
 	gen := BuildKeyGlyphs(g)
@@ -100,7 +97,7 @@ func TestKeyBadgesFollowRemapNotSwap(t *testing.T) {
 				t.Errorf("%s key %d: %q, want %q", h, code, base[code].Label, label)
 			}
 		}
-		// the driver fixes trade codes; a badge names a place and stays
+		// badges name places, so swaps don't change them
 		swapped := cfg
 		swapped.Gamepad.SwapXY, swapped.Gamepad.SwapAB = "true", "true"
 		if got := BuildKeyBadges(swapped.Gamepad, h, xbox); !reflect.DeepEqual(got, base) {
@@ -109,8 +106,7 @@ func TestKeyBadgesFollowRemapNotSwap(t *testing.T) {
 	}
 }
 
-// A key shows a generic glyph or a badge, never both: pad and text leave the
-// glyphs only the gear, and generic and off have no badges.
+// A key shows a generic glyph or a badge, never both
 func TestKeyHintsBadgeOrGlyph(t *testing.T) {
 	g := DefaultConfig().Gamepad
 	xbox := ControllerProfiles[ProfileXbox]
@@ -130,7 +126,7 @@ func TestKeyHintsBadgeOrGlyph(t *testing.T) {
 	}
 }
 
-// L05b: a reconnect to another pad brings that pad's names, in a new frame.
+// A reconnect to another pad brings that pad's names
 func TestReconnectRenamesBadges(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
@@ -161,9 +157,7 @@ func TestReconnectRenamesBadges(t *testing.T) {
 	}
 }
 
-// The hints on a DualSense: pad icons with key_hints = off (the hint stays:
-// it is the only place that says how to cancel), names without icons with
-// text.
+// DualSense hints: icons with key_hints = off (the hint says how to cancel), names with text
 func TestHintsOffAndText(t *testing.T) {
 	cfg, p := DefaultConfig(), ControllerProfiles[ProfilePlayStation]
 	off := BuildPopupHint(cfg.Gamepad, "off", p)
@@ -176,9 +170,7 @@ func TestHintsOffAndText(t *testing.T) {
 	}
 }
 
-// 3.9: the status bar hints show the buttons as the legend does, in every
-// profile and key_hints style (off included: the hint is the only place that
-// says how to cancel), through remaps and swap_ab.
+// Status bar hints show buttons as the legend does, in every profile and style
 func TestHintsMatchLegend(t *testing.T) {
 	cfg := DefaultConfig()
 	for _, swap := range []string{"false", "true"} {
@@ -204,8 +196,7 @@ func TestHintsMatchLegend(t *testing.T) {
 	}
 }
 
-// A pad icon keeps its brand colour where it stands out from the key, and
-// otherwise takes the theme's glyph colour like a generic glyph.
+// A pad icon keeps its brand color where it stands out, else takes the glyph color
 func TestIconColor(t *testing.T) {
 	for name, th := range Themes {
 		for _, keyBg := range []Color{th.KeyBg, th.ModifierBg, th.ModifierActiveBg, th.HighlightBg, flashColor(th), th.Bg} {
@@ -224,9 +215,7 @@ func TestIconColor(t *testing.T) {
 	}
 }
 
-// Every theme, every key fill a badge can sit on (plain, modifier, armed,
-// cursor, blink; the window behind the legend), every chip: the chip stands out from the key or has an
-// outline that does, and its text is readable on it.
+// Every theme and key fill: the chip stands out or has an outline that does, and its text is readable
 func TestBadgeColorsReadable(t *testing.T) {
 	var chips []KeyBadge
 	chips = append(chips, KeyBadge{Label: "LT"})
@@ -249,7 +238,6 @@ func TestBadgeColorsReadable(t *testing.T) {
 				if contrastRatio(edge, keyBg) < badgeMinContrast {
 					t.Errorf("%s: chip %v on key %v: contrast %.2f", name, edge, keyBg, contrastRatio(edge, keyBg))
 				}
-				// a neutral chip keeps a theme fill whenever one stands out
 				fits := max(contrastRatio(th.KeyBg, keyBg), contrastRatio(th.ModifierBg, keyBg)) >= badgeMinContrast
 				if b.Color.A == 0 && fits && chip != th.KeyBg && chip != th.ModifierBg {
 					t.Errorf("%s: neutral chip on key %v is %v, want the key or modifier fill", name, keyBg, chip)
@@ -262,7 +250,7 @@ func TestBadgeColorsReadable(t *testing.T) {
 	}
 }
 
-// A chip never runs past its key, and a name is shown whole or not at all.
+// A chip never runs past its key; a name is shown whole or not at all
 func TestFitBadge(t *testing.T) {
 	for _, c := range []struct {
 		tw, h, maxW, want int32
@@ -279,8 +267,7 @@ func TestFitBadge(t *testing.T) {
 	}
 }
 
-// Each generation shows the Select and Start its pad prints, with that
-// button's icon; the DualSense's Create has none and shows Share's.
+// Each generation shows its pad's Select and Start with that icon; DualSense Create has none and shows Share's
 func TestGenerationSelectStart(t *testing.T) {
 	g := DefaultConfig().Gamepad
 	g.Buttons.Backspace, g.Buttons.Space = "select", "start"
@@ -320,8 +307,7 @@ func TestLegendTextReadable(t *testing.T) {
 	}
 }
 
-// #20: Caps Lock shows no button on a pad without its stick, in every style,
-// and the Theme key keeps its gear.
+// Caps Lock shows no button on a pad without its stick; the Theme key keeps its gear
 func TestPadMarksCapsStick(t *testing.T) {
 	for _, hints := range []string{"pad", "pad_color", "text", "generic"} {
 		for _, tc := range []struct {
@@ -371,8 +357,7 @@ func TestPadMarksCapsStick(t *testing.T) {
 	}
 }
 
-// The marks name places, not codes: swap_xy and swap_ab (set per pad on
-// open) leave them alone, so a reconnect can build them from the config.
+// The marks name places, so swap_xy and swap_ab leave them alone
 func TestPadMarksIgnoreSwaps(t *testing.T) {
 	for _, hints := range []string{"pad", "pad_color", "text", "generic", "off"} {
 		cfg := DefaultConfig()

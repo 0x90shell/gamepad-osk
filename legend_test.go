@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// runes counts the letters of s.
 func runes(s string) (n int32) {
 	for range s {
 		n++
@@ -24,8 +23,7 @@ func legendItem(items []LegendItem, text string) (LegendItem, bool) {
 	return LegendItem{}, false
 }
 
-// The default legend on an Xbox pad: only what no key shows, in the pad's
-// icons, typing first.
+// The default Xbox legend: only what no key shows, typing first
 func TestLegendDefault(t *testing.T) {
 	got := BuildLegend(DefaultConfig(), "pad", ControllerProfiles[ProfileXbox], false, bothSticks)
 	want := []LegendItem{
@@ -42,8 +40,7 @@ func TestLegendDefault(t *testing.T) {
 	}
 }
 
-// Actions a key shows are left out while keys show hints, and listed with
-// hints off, in the pad style.
+// Actions a key shows are left out with key hints on, listed with hints off
 func TestLegendLeavesOutKeyHints(t *testing.T) {
 	keyed := []string{"Delete", "Space", "Enter", "Shift (hold)", "Caps Lock"}
 	cfg := DefaultConfig()
@@ -126,8 +123,7 @@ func TestLegendStyles(t *testing.T) {
 	}
 }
 
-// The legend follows the config: remaps, empty buttons, the mouse stick,
-// the mouse switch and daemon mode.
+// The legend follows the config: remaps, empty buttons, mouse, daemon mode
 func TestLegendFollowsConfig(t *testing.T) {
 	x := ControllerProfiles[ProfileXbox]
 
@@ -178,9 +174,7 @@ func TestLegendFollowsConfig(t *testing.T) {
 	}
 }
 
-// With the mouse off, an action moved to a click button or the mouse
-// stick's click shows there: in the legend with hints off, on its key with
-// hints on.
+// With the mouse off, a moved action shows in the legend (hints off) or on its key (hints on)
 func TestLegendMouseOffFreedButtons(t *testing.T) {
 	x := ControllerProfiles[ProfileXbox]
 	cfg := DefaultConfig()
@@ -233,8 +227,7 @@ func TestLegendCombo(t *testing.T) {
 	}
 }
 
-// The driver fixes trade codes, not places: the legend names the same
-// buttons with swap_xy and swap_ab, as the keys do.
+// swap_xy and swap_ab change what the driver reports, not the places the legend names
 func TestLegendIgnoresSwaps(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Gamepad.ToggleCombo = "a+x"
@@ -293,9 +286,7 @@ func TestWrapLegend(t *testing.T) {
 	}
 }
 
-// The reserved lines are the most any profile needs: names differ in width
-// with key_hints = text, so a narrow window wraps some pads more. Options
-// is made very wide here, so only the PlayStation pads need the most.
+// Reserved lines are the most any profile needs, as text names differ in width
 func TestLegendLines(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Gamepad.ToggleCombo = "select+start"
@@ -324,8 +315,7 @@ func TestLegendLines(t *testing.T) {
 	}
 }
 
-// A drawn line is its items and the gaps between them; an item too wide
-// for the window shows its buttons only.
+// An item too wide for the window shows its buttons only
 func TestLineWidth(t *testing.T) {
 	a := LegendItem{Chips: []KeyBadge{{}}, Text: "aa"}        // 23
 	wide := LegendItem{Chips: []KeyBadge{{}, {}}, Text: "xx"} // 35, 22 without the text
@@ -361,8 +351,7 @@ func TestTooWide(t *testing.T) {
 	}
 }
 
-// Gaps shrink only when that saves a line, and the gap between buttons
-// never below its + or /.
+// Gaps shrink only when that saves a line, never below the + or /
 func TestFitMeasure(t *testing.T) {
 	wide := testMeasure
 	wide.chipGap, wide.sep = 12, 10
@@ -390,8 +379,7 @@ func TestFitMeasure(t *testing.T) {
 	}
 }
 
-// The reserved lines count the squeezed gaps: a window as wide as the
-// widest squeezed legend keeps one line, though the full gaps need two.
+// Reserved lines count the squeezed gaps
 func TestLegendLinesSqueeze(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Gamepad.ToggleCombo = "select+start"
@@ -411,9 +399,7 @@ func TestLegendLinesSqueeze(t *testing.T) {
 	}
 }
 
-// The stick chips share no name with each other or a button, whatever
-// the mouse stick, mouse switch or buttons on the clicks: with key_hints =
-// text, or without Promptfont, a chip shows only its name.
+// Stick chips share no name with each other or a button
 func TestLegendStickNamesDistinct(t *testing.T) {
 	for _, stick := range []string{"right", "left"} {
 		for _, mouse := range []bool{true, false} {
@@ -456,8 +442,7 @@ func TestLegendStickNamesDistinct(t *testing.T) {
 	}
 }
 
-// Pads that name their clicks LS and RS spell the sticks out; the others
-// keep the short names.
+// Pads that name their clicks LS and RS spell the sticks out
 func TestLegendStickNames(t *testing.T) {
 	for id, want := range map[string][2]string{
 		ProfileXbox: {"L stick", "R stick"}, ProfileXbox360: {"L stick", "R stick"},
@@ -473,9 +458,7 @@ func TestLegendStickNames(t *testing.T) {
 	}
 }
 
-// Past two lines the legend drops Flip view, then On/Off, and never shows
-// a third line; within two lines nothing goes.
-// legendCut names what the cap leaves out, in order, past the drops too.
+// Past two lines the legend drops Flip view, then On/Off, and never shows a third
 func TestLegendCut(t *testing.T) {
 	m := legendMeasure{
 		chip: func(KeyBadge) int32 { return 0 },
@@ -534,9 +517,7 @@ func TestLegendCap(t *testing.T) {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}
-	// The gaps are picked again after a drop. Here all four items fit on
-	// fewer lines with squeezed gaps, the three left after Flip view goes do
-	// not: they get the full gaps back.
+	// The gaps are picked again after a drop: four items fit squeezed, the remaining three get full gaps
 	wide := legendMeasure{
 		chip:    func(KeyBadge) int32 { return 0 },
 		text:    func(s string) int32 { return map[bool]int32{true: 100, false: 45}[len(s) == 1] },
@@ -554,8 +535,7 @@ func TestLegendCap(t *testing.T) {
 	}
 }
 
-// The reserved lines follow the cap too: a window that would need three
-// lines keeps two.
+// Reserved lines follow the cap: a window needing three keeps two
 func TestLegendLinesCapped(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Gamepad.ToggleCombo = "select+start"
@@ -567,8 +547,7 @@ func TestLegendLinesCapped(t *testing.T) {
 	}
 }
 
-// A stick the pad lacks leaves the legend with its click: the d-pad alone
-// moves, the mouse item goes, Left click keeps its button.
+// A stick the pad lacks leaves the legend with its click
 func TestLegendStickless(t *testing.T) {
 	x := ControllerProfiles[ProfileXbox]
 	texts := func(items []LegendItem) map[string][]string {
@@ -609,8 +588,7 @@ func TestLegendStickless(t *testing.T) {
 		if got["Right click"] == nil {
 			t.Errorf("%s: Right click gone", tc.name)
 		}
-		// the same in the other styles and in daemon mode, where the keys
-		// show Caps Lock
+		// same in the other styles and in daemon mode, where keys show Caps Lock
 		for _, hints := range []string{"pad", "pad_color", "generic", "text"} {
 			got := texts(BuildLegend(cfg, hints, x, true, tc.sticks))
 			if _, ok := got["Mouse"]; ok != tc.mouse || len(got["Move"]) != len(tc.move) ||
@@ -621,8 +599,7 @@ func TestLegendStickless(t *testing.T) {
 	}
 }
 
-// The reserved lines count both sticks, whatever the pad has: a pad with
-// sticks plugged in later never needs more room.
+// Reserved lines count both sticks, whatever the pad has
 func TestLegendLinesCountSticks(t *testing.T) {
 	cfg := DefaultConfig()
 	x := ControllerProfiles[ProfileXbox]

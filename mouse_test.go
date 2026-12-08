@@ -10,10 +10,8 @@ import (
 	"time"
 )
 
-// padWithEvents returns a reader whose fd is a regular file holding the given
-// evdev events. ReadEvents reads them and then hits end of file. A pipe would
-// hang: ReadEvents calls fd.Fd(), which puts the pipe in blocking mode, and
-// the next read waits forever.
+// padWithEvents returns a reader over a regular file of evdev events.
+// A pipe would hang: ReadEvents calls fd.Fd(), which makes it blocking.
 func padWithEvents(t *testing.T, sensitivity int, evs ...[3]int32) *GamepadReader {
 	t.Helper()
 	cfg := DefaultConfig()
@@ -43,14 +41,11 @@ func padWithEvents(t *testing.T, sensitivity int, evs ...[3]int32) *GamepadReade
 	return gp
 }
 
-// mousePixels pushes ABS_RX to the given fraction of full deflection and
-// returns the DX of the first loop pass.
 func mousePixels(t *testing.T, sensitivity int, push float64) int {
 	t.Helper()
 	return mouseTotal(t, sensitivity, push, 1)
 }
 
-// mouseTotal is the pixels moved over n loop passes with the stick held.
 func mouseTotal(t *testing.T, sensitivity int, push float64, n int) int {
 	t.Helper()
 	gp := padWithEvents(t, sensitivity, [3]int32{evdevEV_ABS, ABS_RX, int32(push * 32767)})
@@ -65,9 +60,7 @@ func mouseTotal(t *testing.T, sensitivity int, push float64, n int) int {
 	return total
 }
 
-// U30: over many passes the pointer moves push * sensitivity pixels per pass
-// on average: the fraction of a pixel carries to the next pass (fixed
-// 2026-11-21: before, each pass dropped it).
+// Over many passes the pointer moves push * sensitivity per pass; the pixel fraction carries over
 func TestMousePixelsPerPass(t *testing.T) {
 	cases := []struct {
 		sens int
@@ -86,8 +79,7 @@ func TestMousePixelsPerPass(t *testing.T) {
 	}
 }
 
-// U31: at the lowest settings any push past the deadzone moves the pointer
-// within a few passes (sensitivity 1 at 30%: a pixel every 3 or 4 passes).
+// At the lowest settings any push past the deadzone moves the pointer within a few passes
 func TestMouseLowSensitivityStillMoves(t *testing.T) {
 	for _, sens := range []int{1, 2, 3} {
 		for _, push := range []float64{0.3, 0.5, 0.75, 1.0} {
@@ -114,7 +106,7 @@ func TestMouseNoDriftAfterRelease(t *testing.T) {
 	}
 }
 
-// U32: the move grows with the push and with the sensitivity (never goes down).
+// The move grows with push and sensitivity
 func TestMouseMonotonic(t *testing.T) {
 	prev := -1
 	for _, push := range []float64{0.3, 0.5, 0.75, 1.0} {
@@ -134,8 +126,7 @@ func TestMouseMonotonic(t *testing.T) {
 	}
 }
 
-// U33: inside the deadzone nothing moves; mouse disabled moves nothing; a negative
-// push moves the other way with the same size.
+// Nothing moves inside the deadzone or with the mouse off; a negative push moves the other way
 func TestMouseDeadzoneDisabledAndSign(t *testing.T) {
 	if first := mousePixels(t, 10, 0.1); first != 0 {
 		t.Errorf("push inside the deadzone moved %d px", first)
@@ -154,7 +145,7 @@ func TestMouseDeadzoneDisabledAndSign(t *testing.T) {
 	}
 }
 
-// U34: SetSensitivity changes the next pass at once.
+// SetSensitivity changes the next pass at once
 func TestMouseSetSensitivityTakesEffect(t *testing.T) {
 	gp := padWithEvents(t, 10, [3]int32{evdevEV_ABS, ABS_RX, 32767})
 	gp.ReadEvents()
@@ -170,8 +161,7 @@ func TestMouseSetSensitivityTakesEffect(t *testing.T) {
 	}
 }
 
-// One axis centered while the other still moves: no leftover fraction moves
-// the centered axis.
+// A centered axis keeps no leftover fraction while the other moves
 func TestMouseNoDriftOneAxis(t *testing.T) {
 	gp := padWithEvents(t, 1, [3]int32{evdevEV_ABS, ABS_RX, 29490}, [3]int32{evdevEV_ABS, ABS_RY, 29490})
 	gp.ReadEvents() // X and Y pushed 90%: each keeps a 0.9 px fraction
@@ -206,8 +196,7 @@ func TestMouseNoDriftOneAxis(t *testing.T) {
 	}
 }
 
-// pushedPad is a reader with an axis held at push (negative: the other way)
-// and a clock that moves only when the test says.
+// pushedPad is a reader with an axis held at push and a clock the test controls
 func pushedPad(t *testing.T, sensitivity int, axis uint16, push float64) (*GamepadReader, *time.Time) {
 	t.Helper()
 	gp := padWithEvents(t, sensitivity, [3]int32{evdevEV_ABS, int32(axis), int32(push * 32767)})
@@ -216,7 +205,6 @@ func pushedPad(t *testing.T, sensitivity int, axis uint16, push float64) (*Gamep
 	return gp, &now
 }
 
-// passMove is the pointer movement of one pass.
 func passMove(gp *GamepadReader) (dx, dy int) {
 	for _, a := range gp.ReadEvents() {
 		if a.Type == ActionMouseMove {
@@ -227,11 +215,7 @@ func passMove(gp *GamepadReader) (dx, dy int) {
 	return dx, dy
 }
 
-// U72: the pointer speed does not follow the poll rate. One second of a held
-// stick moves the same distance polled every 4 ms (the input goroutine with
-// the stick held) or every 16 ms (one pass per frame): 60 steps of
-// sensitivity * push (fixed 2026-11-22: it moved one step per pass, so 4x
-// faster once the pad had its own goroutine).
+// The pointer speed does not follow the poll rate: a held second moves the same at 4 ms and 16 ms polls
 func TestMouseSpeedIgnoresPollRate(t *testing.T) {
 	for _, every := range []time.Duration{4 * time.Millisecond, 16 * time.Millisecond, time.Second / 60} {
 		for _, c := range []struct {
@@ -263,8 +247,7 @@ func TestMouseSpeedIgnoresPollRate(t *testing.T) {
 	}
 }
 
-// A pass after a stall (the system was busy) moves exactly maxMouseSteps (4)
-// steps: the pointer neither jumps nor stops.
+// A pass after a stall moves exactly maxMouseSteps (4) steps
 func TestMouseStallDoesNotJump(t *testing.T) {
 	if maxMouseSteps != 4 {
 		t.Fatalf("maxMouseSteps is %v: check the stall values below", maxMouseSteps)
@@ -277,8 +260,7 @@ func TestMouseStallDoesNotJump(t *testing.T) {
 	}
 }
 
-// Pushed again after centering, the first pass moves one step: the time
-// spent centered does not count.
+// Pushed again after centering, the first pass moves one step
 func TestMouseRestartIsOneStep(t *testing.T) {
 	gp, now := pushedPad(t, 10, ABS_RX, 1.0)
 	passMove(gp)
@@ -295,8 +277,7 @@ func TestMouseRestartIsOneStep(t *testing.T) {
 	}
 }
 
-// [mouse] enabled = false turns off the clicks with the pointer: no button,
-// stick click or trigger clicks; every other action stays.
+// [mouse] enabled = false turns off clicks, not other actions
 func TestMouseOffDropsClicks(t *testing.T) {
 	clickActions := []ActionType{ActionLeftClick, ActionLeftClickRelease, ActionRightClick, ActionRightClickRelease}
 	for _, tc := range []struct {
@@ -343,9 +324,7 @@ func TestMouseOffDropsClicks(t *testing.T) {
 	}
 }
 
-// With the mouse off, the buttons left_click and right_click name and the
-// mouse stick's click take other actions: the config loads unchanged and
-// the pad sends those actions. With the mouse on the same file clashes.
+// With the mouse off, the click buttons and stick click take other actions; with it on the file clashes
 func TestMouseOffFreesClickButtons(t *testing.T) {
 	for _, tc := range []struct {
 		stick           string
@@ -402,8 +381,7 @@ func TestMouseOffFreesClickButtons(t *testing.T) {
 	}
 }
 
-// A trigger freed from a click takes its new action on the axis and, for
-// digital triggers, the button, with both releases.
+// A trigger freed from a click takes its new action on the axis and button, with both releases
 func TestMouseOffFreesTrigger(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Mouse.Enabled = false

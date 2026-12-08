@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// fakePad stands in for GamepadReader in loop tests.
+// fakePad stands in for GamepadReader.
 type fakePad struct {
 	fd          int
 	held        bool
@@ -77,14 +77,12 @@ func (w *fakeWindow) reattach()             { w.reattaches++ }
 func (w *fakeWindow) followFocus()          { w.follows++ }
 func (w *fakeWindow) draw(_ *KeyboardState) { w.draws++ }
 
-// keyEvent is one EV_KEY event the injector wrote.
 type keyEvent struct {
 	code  uint16
 	value int32
 }
 
-// testLoop is an App wired to fakes: a pipe injector, a fake pad and window,
-// and a clock the test moves.
+// testLoop is an App on fakes, with a pipe injector and a clock the test moves.
 type testLoop struct {
 	app *App
 	pad *fakePad
@@ -115,7 +113,6 @@ func newTestLoop(t *testing.T) *testLoop {
 
 func (l *testLoop) advance(ms int) { l.t = l.t.Add(time.Duration(ms) * time.Millisecond) }
 
-// keys returns the EV_KEY events written since the last call.
 func (l *testLoop) keys() []keyEvent {
 	l.tst.Helper()
 	_ = l.pw.Close()
@@ -140,7 +137,6 @@ func (l *testLoop) keys() []keyEvent {
 	return out
 }
 
-// backspaces counts the Backspace presses in evs.
 func backspaces(evs []keyEvent) int {
 	n := 0
 	for _, e := range evs {
@@ -151,7 +147,7 @@ func backspaces(evs []keyEvent) int {
 	return n
 }
 
-// L01: the sleep after a pass, from today's numbers.
+// Sleep after a pass.
 func TestSleepMs(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -195,7 +191,7 @@ func TestSleepMs(t *testing.T) {
 	}
 }
 
-// L02: show arms the deferred grab; hide lets go of everything.
+// Show arms the deferred grab, hide lets go of everything
 func TestApplyToggle(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
@@ -244,7 +240,7 @@ func TestApplyToggle(t *testing.T) {
 		}
 	}
 
-	// A held Alt+Tab ends on hide too
+	// Held Alt+Tab ends on hide too
 	app.togglePending = true
 	app.applyToggle() // show
 	kb.AltTabHeld = true
@@ -255,7 +251,7 @@ func TestApplyToggle(t *testing.T) {
 	}
 }
 
-// L03: first repeat after repeat_delay_ms, then every repeat_rate_ms, none after release.
+// First repeat after repeat_delay_ms, then every repeat_rate_ms
 func TestKeyRepeatTiming(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
@@ -293,7 +289,7 @@ func TestKeyRepeatTiming(t *testing.T) {
 	}
 }
 
-// L04: the deferred grab waits for released buttons or the deadline, never after hide.
+// Deferred grab waits for released buttons or the deadline, never after hide
 func TestCheckGrab(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
@@ -332,7 +328,7 @@ func TestCheckGrab(t *testing.T) {
 	}
 }
 
-// L05: reconnect at most every 2 s; on success flash, and grab only when shown with grab on.
+// Reconnect at most every 2 s, grab only when shown with grab on
 func TestCheckReconnect(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
@@ -373,7 +369,7 @@ func TestCheckReconnect(t *testing.T) {
 	}
 }
 
-// L06: an ended flash marks the frame dirty once and clears.
+// An ended flash marks the frame dirty once
 func TestExpireFlash(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
@@ -411,7 +407,7 @@ func TestExpireFlash(t *testing.T) {
 	}
 }
 
-// The loop's parts in order: a pad press while shown reaches the injector and draws.
+// A pad press while shown reaches the injector and draws
 func TestLoopPass(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
@@ -429,7 +425,7 @@ func TestLoopPass(t *testing.T) {
 	}
 }
 
-// A closed layer surface is shown again once, then hidden if it closes again soon.
+// Shown again once, hidden if it closes again soon
 func TestLayerClosed(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
@@ -448,7 +444,7 @@ func TestLayerClosed(t *testing.T) {
 	}
 }
 
-// Theme and sensitivity steps keep their ranges.
+// Theme and sensitivity steps stay in their ranges.
 func TestCycleAndSensitivity(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
@@ -465,7 +461,7 @@ func TestCycleAndSensitivity(t *testing.T) {
 	}
 }
 
-// Sensitivity steps land on even values with 1 at the bottom, from any start.
+// Steps land on even values, with 1 at the bottom.
 func TestSensitivitySteps(t *testing.T) {
 	walk := func(start, step, n int) []int {
 		l := newTestLoop(t)
@@ -499,10 +495,8 @@ func TestSensitivitySteps(t *testing.T) {
 	}
 }
 
-// U48: the pad's X, Y and RT (Backspace, Space, Enter) always send the plain
-// key: no armed Ctrl, Alt or Super, and no Shift even with LT held (LT + RT
-// must not become Shift+Enter, a new line in chat apps). They leave armed
-// modifiers for the next on-screen key.
+// X, Y and RT send the plain key: no armed modifiers, no Shift even with LT held.
+// Armed modifiers stay for the next on-screen key
 func TestPadButtonsIgnoreModifiers(t *testing.T) {
 	for _, c := range []struct {
 		action ActionType
@@ -529,10 +523,8 @@ func TestPadButtonsIgnoreModifiers(t *testing.T) {
 	}
 }
 
-// U49: the pad goes away while shown, mid-sentence: what a held button or
-// trigger did ends (held LT, repeat, the accent popup), but the armed Ctrl,
-// Alt, Super and Caps stay for the next key once a pad is back, and the
-// keyboard stays up and says so.
+// Pad lost while shown: held button state ends, armed Ctrl, Alt, Super and Caps
+// stay, and the keyboard stays up and says so
 func TestPadLostKeepsArmedModifiers(t *testing.T) {
 	l := newTestLoop(t)
 	app, kb := l.app, l.app.kb
@@ -557,8 +549,7 @@ func TestPadLostKeepsArmedModifiers(t *testing.T) {
 	}
 }
 
-// U50: moving the mouse cursor does not redraw the keyboard (nothing on it
-// changes); navigating and pressing still do.
+// Moving the mouse cursor does not redraw the keyboard
 func TestMouseMoveNoRedraw(t *testing.T) {
 	l := newTestLoop(t)
 	app, kb := l.app, l.app.kb
@@ -579,8 +570,7 @@ func TestMouseMoveNoRedraw(t *testing.T) {
 	}
 }
 
-// U95: while the keyboard is shown, main looks for a program started since
-// the save (followFocus) 4 times a second, not on every pass; hidden, never.
+// followFocus runs 4 times a second while shown, never hidden
 func TestFollowFocusWhileShown(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
@@ -605,7 +595,7 @@ func TestFollowFocusWhileShown(t *testing.T) {
 	}
 }
 
-// The bench waits for "Window shown" before its first screenshot; a late frame must say so.
+// A late first frame must say so. The bench reads the "Window shown" line.
 func TestNoteShownLogsFirstFrameOrStall(t *testing.T) {
 	l := newTestLoop(t)
 	var out bytes.Buffer
@@ -642,7 +632,7 @@ func TestNoteShownLogsFirstFrameOrStall(t *testing.T) {
 		t.Fatalf("want one first-frame line at 3500 ms, got %q", got)
 	}
 
-	// hidden, then shown again: the next show logs its own first frame
+	// Hidden, then shown: the next show logs its own first frame
 	l.app.showFrom = time.Time{}
 	l.app.noteShown(false)
 	l.advance(40)
@@ -652,9 +642,7 @@ func TestNoteShownLogsFirstFrameOrStall(t *testing.T) {
 	}
 }
 
-// A pad that cannot say when it has events (fakePad has no Ready) is polled:
-// waitInput sleeps the poll interval, never returns at once and spins, and
-// polls faster while the stick moves.
+// A pad that can't say when it has events is polled, faster while the stick moves
 func TestWaitInputPollsWithoutReady(t *testing.T) {
 	slept := map[bool]time.Duration{}
 	for _, c := range []struct {

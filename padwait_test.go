@@ -31,8 +31,7 @@ func watchedPipe(t *testing.T) (*padWatch, *os.File, *os.File) {
 	return w, pr, pw
 }
 
-// The watcher fires on data, stays quiet once the reader drained it, and
-// fires again on the next write.
+// Fires on data, quiet once drained, fires on the next write
 func TestPadWatchSignalsEachEvent(t *testing.T) {
 	w, pr, pw := watchedPipe(t)
 	w.start(pr)
@@ -54,7 +53,7 @@ func TestPadWatchSignalsEachEvent(t *testing.T) {
 	}
 }
 
-// Data that came before the watcher started is not lost.
+// Data from before the watcher started isn't lost
 func TestPadWatchSeesDataFromBeforeStart(t *testing.T) {
 	w, pr, pw := watchedPipe(t)
 	_, _ = pw.Write([]byte{1})
@@ -64,7 +63,7 @@ func TestPadWatchSeesDataFromBeforeStart(t *testing.T) {
 	}
 }
 
-// Data still unread when the reader says it drained fires again at once.
+// Unread data when the reader says drained fires again
 func TestPadWatchUnreadDataFiresAgain(t *testing.T) {
 	w, pr, pw := watchedPipe(t)
 	w.start(pr)
@@ -78,8 +77,8 @@ func TestPadWatchUnreadDataFiresAgain(t *testing.T) {
 	}
 }
 
-// The watcher of a closed fd never marks the next fd's watch broken, even
-// when the fd closes before that watcher first runs (pad gone at once).
+// A closed fd's watcher never marks the next fd broken, even if it
+// first runs after the close
 func TestPadWatchOldWatcherLeavesNewAlone(t *testing.T) {
 	w := newPadWatch()
 	defer w.end()
@@ -110,7 +109,7 @@ func TestPadWatchOldWatcherLeavesNewAlone(t *testing.T) {
 	}
 }
 
-// A regular file is never waited on: the input side polls instead.
+// A regular file is polled, never waited on
 func TestPadWatchRegularFileFails(t *testing.T) {
 	f, err := os.Create(filepath.Join(t.TempDir(), "pad"))
 	if err != nil {
@@ -148,7 +147,6 @@ func TestGamepadReaderReady(t *testing.T) {
 	gp.Close()
 }
 
-// After ReadEvents drains the pad, the next event fires ready again.
 func TestGamepadReaderReadyAfterRead(t *testing.T) {
 	var fds [2]int
 	if err := syscall.Pipe2(fds[:], syscall.O_NONBLOCK|syscall.O_CLOEXEC); err != nil {
@@ -173,8 +171,7 @@ func TestGamepadReaderReadyAfterRead(t *testing.T) {
 	}
 }
 
-// A pad fd that reads nothing (EOF) yet always polls readable is polled,
-// not watched: watching it would spin.
+// A pad fd that reads EOF yet polls readable is polled, watching would spin
 func TestGamepadReaderEOFPolls(t *testing.T) {
 	var fds [2]int
 	if err := syscall.Pipe2(fds[:], syscall.O_NONBLOCK|syscall.O_CLOEXEC); err != nil {
@@ -192,7 +189,7 @@ func TestGamepadReaderEOFPolls(t *testing.T) {
 	}
 }
 
-// A read error (the pad is gone) stops the watcher when the pad closes.
+// A read error stops the watcher when the pad closes
 func TestGamepadReaderDisconnectEndsWatch(t *testing.T) {
 	var fds [2]int
 	if err := syscall.Pipe2(fds[:], syscall.O_NONBLOCK|syscall.O_CLOEXEC); err != nil {
@@ -212,9 +209,8 @@ func TestGamepadReaderDisconnectEndsWatch(t *testing.T) {
 	}
 }
 
-// Open keeps the pad fd non-blocking after Fd(), which ReadEvents calls:
-// a blocking fd would hang the input side on an idle pad. A FIFO goes into
-// Go's netpoller like an evdev node.
+// Open keeps the pad fd non-blocking after Fd(), or an idle pad hangs
+// the input side. A FIFO goes into the netpoller like evdev.
 func TestOpenKeepsPadNonBlocking(t *testing.T) {
 	log.SetOutput(io.Discard)
 	defer log.SetOutput(os.Stderr)
@@ -319,7 +315,6 @@ func TestIdleWait(t *testing.T) {
 	}
 }
 
-// waitPad is a syncPad that can say when it has events, like GamepadReader.
 type waitPad struct {
 	*syncPad
 	ready chan struct{}
@@ -346,7 +341,6 @@ func startWaiting(t *testing.T, visible bool, setup ...func(app *App, wp *waitPa
 	return l, wp
 }
 
-// within polls cond every ms; false when d passed first.
 func within(d time.Duration, cond func() bool) bool {
 	for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(time.Millisecond) {
 		if cond() {
@@ -356,8 +350,7 @@ func within(d time.Duration, cond func() bool) bool {
 	return cond()
 }
 
-// Hidden with a pad that says when it has events, the input side sleeps:
-// a few passes a second, not one every 16 ms.
+// Hidden with an event-capable pad, input sleeps: a few passes a second
 func TestHiddenInputSideSleeps(t *testing.T) {
 	_, wp := startWaiting(t, false)
 	time.Sleep(100 * time.Millisecond)
@@ -368,7 +361,7 @@ func TestHiddenInputSideSleeps(t *testing.T) {
 	}
 }
 
-// Hidden, main pumps SDL events every hiddenIdle, not every 16 ms.
+// Hidden, main pumps SDL events every hiddenIdle
 func TestHiddenMainSleeps(t *testing.T) {
 	l, _ := startWaiting(t, false)
 	time.Sleep(100 * time.Millisecond)
@@ -379,7 +372,7 @@ func TestHiddenMainSleeps(t *testing.T) {
 	}
 }
 
-// Shown, main still runs every 16 ms (SDL events, flash expiry, focus follow).
+// Shown, main runs every 16 ms
 func TestShownMainPolls(t *testing.T) {
 	l, _ := startWaiting(t, true)
 	time.Sleep(100 * time.Millisecond)
@@ -390,8 +383,7 @@ func TestShownMainPolls(t *testing.T) {
 	}
 }
 
-// The toggle combo, read on the input side itself, shows the keyboard at
-// once while the buttons are still held (no further pad events).
+// The toggle combo shows the keyboard at once while buttons are held
 func TestComboShowsAtOnce(t *testing.T) {
 	l, wp := startWaiting(t, false)
 	time.Sleep(100 * time.Millisecond)
@@ -402,7 +394,7 @@ func TestComboShowsAtOnce(t *testing.T) {
 	}
 }
 
-// Close in daemon mode hides the keyboard at once.
+// Close in daemon mode hides at once
 func TestDaemonCloseHidesAtOnce(t *testing.T) {
 	l, wp := startWaiting(t, true, func(app *App, _ *waitPad) { app.daemon = true })
 	time.Sleep(100 * time.Millisecond)
@@ -413,8 +405,7 @@ func TestDaemonCloseHidesAtOnce(t *testing.T) {
 	}
 }
 
-// While a stick is off center the input side polls every 4 ms: a pad that
-// reports every ms does not get a pass per report.
+// A stick off center polls every 4 ms, not once per pad report
 func TestStickPollsNotPerReport(t *testing.T) {
 	_, wp := startWaiting(t, true, func(_ *App, wp *waitPad) { wp.p.polling = true })
 	time.Sleep(50 * time.Millisecond)
@@ -427,7 +418,7 @@ func TestStickPollsNotPerReport(t *testing.T) {
 	}
 }
 
-// A pad event wakes the input side at once.
+// A pad event wakes the input side
 func TestPadEventWakesInputSide(t *testing.T) {
 	l, wp := startWaiting(t, true)
 	time.Sleep(100 * time.Millisecond)
@@ -443,7 +434,7 @@ func TestPadEventWakesInputSide(t *testing.T) {
 	}
 }
 
-// An IPC toggle wakes the hidden input side at once.
+// An IPC toggle wakes the hidden input side
 func TestToggleWakesInputSide(t *testing.T) {
 	l, _ := startWaiting(t, false)
 	time.Sleep(100 * time.Millisecond)
@@ -460,8 +451,7 @@ func TestToggleWakesInputSide(t *testing.T) {
 	}
 }
 
-// stop (SIGTERM) wakes both loops itself: main may be busy in a slow draw
-// and unable to pass the wake on.
+// stop wakes both loops itself, main may be stuck in a slow draw
 func TestStopWakesBothLoops(t *testing.T) {
 	app := &App{wake: make(chan struct{}, 1), inputWake: make(chan struct{}, 1)}
 	app.running.Store(true)
@@ -478,8 +468,7 @@ func TestStopWakesBothLoops(t *testing.T) {
 	}
 }
 
-// Main quits (window closed while shown): the input side, asleep with no
-// pad events, stops at once, not after maxIdleWait.
+// Main quits while input sleeps: input stops at once, not after maxIdleWait
 func TestWindowQuitStopsAtOnce(t *testing.T) {
 	l, _ := startWaiting(t, true)
 	time.Sleep(100 * time.Millisecond)
@@ -495,7 +484,7 @@ func TestWindowQuitStopsAtOnce(t *testing.T) {
 	}
 }
 
-// The stop (SIGTERM) wakes both hidden loops at once.
+// stop wakes both hidden loops
 func TestStopWakesInputSide(t *testing.T) {
 	l, _ := startWaiting(t, false)
 	time.Sleep(100 * time.Millisecond)

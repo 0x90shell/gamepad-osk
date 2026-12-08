@@ -5,9 +5,7 @@ import (
 	"testing"
 )
 
-// paintRoundRect paints the pieces into a pixel grid of alpha values (0-1),
-// using circleMask for the corners. Fails the test if a piece is not on whole
-// pixels or a pixel is painted twice.
+// paintRoundRect paints pieces into an alpha grid; fails on a piece off whole pixels or a pixel painted twice
 func paintRoundRect(t *testing.T, p roundRect) map[[2]int]float64 {
 	t.Helper()
 	alpha := make(map[[2]int]float64)
@@ -113,7 +111,6 @@ func TestRoundRectCoverage(t *testing.T) {
 			t.Errorf("%+v: rad = %d, want %d", tc.rect, p.Rad, rad)
 		}
 
-		// Pieces tile the bounding box exactly
 		if len(alpha) != w*h {
 			t.Errorf("%+v: painted %d pixels, want %d", tc.rect, len(alpha), w*h)
 		}
@@ -122,7 +119,6 @@ func TestRoundRectCoverage(t *testing.T) {
 				t.Errorf("%+v: pixel %v outside rect", tc.rect, px)
 			}
 		}
-		// The solid cross is fully opaque
 		for y := y0; y < y0+h; y++ {
 			for x := x0; x < x0+w; x++ {
 				inCross := (x >= x0+rad && x < x0+w-rad) || (y >= y0+rad && y < y0+h-rad)
@@ -131,7 +127,6 @@ func TestRoundRectCoverage(t *testing.T) {
 				}
 			}
 		}
-		// Left-right and top-bottom symmetric
 		for px, a := range alpha {
 			mx := [2]int{2*x0 + w - 1 - px[0], px[1]}
 			my := [2]int{px[0], 2*y0 + h - 1 - px[1]}
@@ -235,7 +230,6 @@ func TestRasterShape(t *testing.T) {
 		}
 	}
 
-	// Without border and shadow: plain fill, no extra rows
 	plain := rasterShape(shapeSpec{W: 30, H: 20, Radius: 10, Bg: bg})
 	if len(plain) != 30*20*4 {
 		t.Fatalf("plain raster size %d, want %d", len(plain), 30*20*4)
@@ -251,13 +245,11 @@ func TestBlendOver(t *testing.T) {
 	if (Color{R: px[0], G: px[1], B: px[2], A: px[3]}) != c(200, 100, 50) {
 		t.Errorf("opaque over transparent = %v", px)
 	}
-	// Half coverage over an opaque pixel mixes the colors, stays opaque
 	px = []byte{0, 0, 0, 255}
 	blendOver(px, c(200, 100, 50), 0.5)
 	if px[0] != 100 || px[1] != 50 || px[2] != 25 || px[3] != 255 {
 		t.Errorf("half over opaque black = %v, want [100 50 25 255]", px)
 	}
-	// Half coverage over transparent keeps the color, halves alpha
 	px = []byte{0, 0, 0, 0}
 	blendOver(px, c(200, 100, 50), 0.5)
 	if px[0] != 200 || px[3] != 128 {
@@ -274,8 +266,7 @@ func BenchmarkRasterKeyShape(b *testing.B) {
 }
 
 func TestRasterSquareShape(t *testing.T) {
-	// Radius 0 must match the old square drawing: fill, 1 px outline on
-	// every edge pixel including corners, shadow strip below.
+	// Radius 0 is a plain square: fill, 1 px outline on every edge, shadow strip below
 	bg, border, shadow := c(55, 55, 65), c(70, 70, 80), c(21, 21, 24)
 	s := shapeSpec{W: 40, H: 30, Bg: bg, Border: border, Bordered: true, Shadow: shadow, ShadowOff: 2}
 	px := rasterShape(s)
@@ -296,7 +287,6 @@ func TestRasterSquareShape(t *testing.T) {
 }
 
 func TestRasterThickBorder(t *testing.T) {
-	// A square shape with BorderW 3 has a 3 px outline on every edge.
 	bg, border := c(15, 15, 15), c(255, 85, 255)
 	s := shapeSpec{W: 40, H: 30, Bg: bg, Border: border, BorderW: 3, Bordered: true}
 	px := rasterShape(s)

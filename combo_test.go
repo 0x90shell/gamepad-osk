@@ -13,7 +13,7 @@ import (
 
 var updateCombos = flag.Bool("update-combos", false, "rewrite testdata/combos.golden from the current code")
 
-// comboStates are the armed and held modifier states the matrix presses each key in.
+// Armed and held modifier states each key is pressed in
 var comboStates = []struct {
 	name                               string
 	shift, held, caps, ctrl, alt, meta bool
@@ -35,8 +35,7 @@ var comboStates = []struct {
 	{name: "ctrl+alt+super+shift", ctrl: true, alt: true, meta: true, shift: true},
 }
 
-// comboKeys are the keys with their own branch in PressCurrent, plus one of each
-// plain kind (letter, digit, symbol, Tab, Enter, Space, Backspace).
+// Keys with their own branch in PressCurrent, plus one of each plain kind
 var comboKeys = []string{
 	"q", "e", "1", "[", "Tab", "Enter", "Space", "Bksp",
 	"Esc", "Del", "←", "→", "↑", "↓",
@@ -63,14 +62,14 @@ func keyNames() map[uint16]string {
 	return names
 }
 
-// comboRow presses one key in one state and describes what was sent and what
-// stays armed: "+Ctrl +v -v -Ctrl | armed: ctrl".
+// comboRow presses one key in one state and describes what was sent and
+// what stays armed: "+Ctrl +v -v -Ctrl | armed: ctrl".
 func comboRow(t *testing.T, names map[uint16]string, st int, label string) string {
 	t.Helper()
 	return comboRowLock(t, names, st, label, false)
 }
 
-// comboRowLock is comboRow with a physical keyboard's Caps Lock on or off.
+// comboRowLock is comboRow with a physical Caps Lock on or off
 func comboRowLock(t *testing.T, names map[uint16]string, st int, label string, lock bool) string {
 	t.Helper()
 	s := comboStates[st]
@@ -128,10 +127,8 @@ func comboRowLock(t *testing.T, names map[uint16]string, st int, label string, l
 	return fmt.Sprintf("%-20s %-6s %s | armed: %s", s.name, label, strings.Join(sent, " "), strings.Join(armed, ","))
 }
 
-// U42: every key with its own branch, pressed in every armed state, against a
-// table in testdata/combos.golden. A change to what any combo sends, or to what
-// stays armed after it, shows up as a diff of that file. Rewrite it on purpose
-// with: go test -run TestComboMatrix -update-combos
+// Every key with its own branch in every armed state, against
+// testdata/combos.golden. Rewrite on purpose with: go test -run TestComboMatrix -update-combos
 func TestComboMatrix(t *testing.T) {
 	old := keyHoldDuration
 	keyHoldDuration = 0

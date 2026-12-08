@@ -630,7 +630,7 @@ func TestWriteINIRoundTrip(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Theme.Name = "cobalt"
 	cfg.Theme.KeyStyle = "rounded"
-	cfg.Theme.KeyShadow = false // not the default, so the round trip is tested
+	cfg.Theme.KeyShadow = false // not the default
 	cfg.Theme.Legend = true
 	cfg.Window.Opacity = 0.98
 	cfg.Gamepad.Buttons.Press = "b"
@@ -1049,8 +1049,7 @@ func TestTriggerDualMap(t *testing.T) {
 }
 
 func TestBorderlessThemes(t *testing.T) {
-	// Only the phone-style themes are designed without key borders; other
-	// themes rely on the border where keys are close to the background.
+	// Only phone-style themes go without key borders
 	for name, theme := range Themes {
 		want := name == "light" || name == "night"
 		if theme.Borderless != want {
@@ -1059,9 +1058,8 @@ func TestBorderlessThemes(t *testing.T) {
 	}
 }
 
-// isolateConfig points the user config and the read-only search paths at
-// temp dirs, so a config in /etc or next to the test binary is never read.
-// It returns the user config path and the dir holding the search paths.
+// isolateConfig points the config paths at temp dirs. It returns
+// the user config path and the search dir.
 func isolateConfig(t *testing.T) (userPath, searchDir string) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -1077,8 +1075,7 @@ func isolateConfig(t *testing.T) (userPath, searchDir string) {
 	return UserConfigPath(), searchDir
 }
 
-// resetConfigState clears what LoadConfig and saves remember, before and
-// after the test, so a --config test cannot redirect a later save.
+// resetConfigState clears LoadConfig and save state around the test
 func resetConfigState(t *testing.T) {
 	t.Helper()
 	reset := func() {
@@ -1154,8 +1151,7 @@ func TestLoadConfigSearchOrder(t *testing.T) {
 	})
 }
 
-// Every value the parser ignores is reported with its line, in the log
-// at start and in --setup. Nothing is ignored silently.
+// Every ignored value is reported with its line
 func TestConfigNotes(t *testing.T) {
 	tests := []struct {
 		name, in string
@@ -1220,7 +1216,6 @@ func TestConfigNotes(t *testing.T) {
 				t.Errorf("setting changed: %+v", cfg)
 			}
 
-			// The same notes reach the log and --setup.
 			var buf strings.Builder
 			log.SetOutput(&buf)
 			defer log.SetOutput(os.Stderr)
@@ -1247,8 +1242,7 @@ func TestConfigNotes(t *testing.T) {
 	}
 }
 
-// [gamepad] opens with the driver fix, apart from the user's choices, in the
-// shipped example and in a freshly written default file alike.
+// [gamepad] opens with the driver fix, in the example and a new default file
 func TestGamepadSectionGroups(t *testing.T) {
 	example, err := os.ReadFile("config.example")
 	if err != nil {
@@ -1276,8 +1270,7 @@ func TestGamepadSectionGroups(t *testing.T) {
 	}
 }
 
-// The shipped example and a freshly written default file both load to
-// exactly DefaultConfig() and raise no issues.
+// The shipped example loads to DefaultConfig() with no issues
 func TestExampleMatchesDefaults(t *testing.T) {
 	for _, src := range []string{"example", "written"} {
 		var data []byte
@@ -1317,7 +1310,7 @@ func TestExampleMatchesDefaults(t *testing.T) {
 	}
 }
 
-// Issue #3: --config is the only file read and written.
+// --config is the only file read and written
 func TestConfigFlag(t *testing.T) {
 	t.Run("does not create the user config", func(t *testing.T) {
 		user, dir := isolateConfig(t)
@@ -1513,8 +1506,7 @@ func TestCheckINIEditRejects(t *testing.T) {
 	}
 }
 
-// Saves keep the user's file; the guard and unreadable files never lead
-// to a rewrite from defaults.
+// Saves keep the user's file, never a rewrite from defaults
 func TestSaveKeepsUserFile(t *testing.T) {
 	t.Run("whole file kept except the line", func(t *testing.T) {
 		user, _ := isolateConfig(t)
@@ -1531,7 +1523,7 @@ func TestSaveKeepsUserFile(t *testing.T) {
 		if info, _ := os.Stat(user); info.Mode().Perm() != 0600 {
 			t.Errorf("mode = %v, want 0600 kept", info.Mode().Perm())
 		}
-		// H2: the old bottom_margin still gives a margin of 20 after saves.
+		// The old bottom_margin still gives a margin of 20 after saves
 		if cfg := LoadConfig(""); cfg.Window.Margin != 20 {
 			t.Errorf("margin after saves = %d, want 20 from bottom_margin", cfg.Window.Margin)
 		}
@@ -1570,8 +1562,7 @@ func TestSaveKeepsUserFile(t *testing.T) {
 	})
 }
 
-// FuzzSetINIValue: whatever the file holds, the edit must pass the guard.
-// A failure here is a bug in setINIValue; the guard still keeps the file.
+// Any file content must pass the edit guard
 func FuzzSetINIValue(f *testing.F) {
 	seeds := []string{
 		"", "[theme]\nname = matrix\n", "[theme] # c\r\nname=\"x\"\r\n", "\ufeff[ theme ]\nName = a\nname = b\n",
@@ -1636,7 +1627,7 @@ func TestConfigInUse(t *testing.T) {
 	}
 }
 
-// Issue #3: --setup checks the --config file, else the file in use.
+// --setup checks the --config file, else the file in use
 func TestSetupDiagnoseConfig(t *testing.T) {
 	run := func(configPath string) string {
 		t.Helper()
@@ -1677,7 +1668,7 @@ func TestSetupDiagnoseConfig(t *testing.T) {
 	}
 }
 
-// R14: a file named config in the working directory is never read.
+// A file named config in the working directory is never read
 func TestWorkingDirNotSearched(t *testing.T) {
 	for _, p := range configSearchPaths() {
 		if !filepath.IsAbs(p) {
@@ -1696,8 +1687,7 @@ func TestWorkingDirNotSearched(t *testing.T) {
 	}
 }
 
-// fakeSudo makes the app believe it runs as root through sudo for a user
-// whose home is home. It returns the paths handed to lchown.
+// fakeSudo fakes root through sudo for home and returns the lchown paths
 func fakeSudo(t *testing.T, home string) *[]string {
 	t.Helper()
 	var chowned []string
@@ -1717,7 +1707,7 @@ func fakeSudo(t *testing.T, home string) *[]string {
 	return &chowned
 }
 
-// R11: under sudo, what the app creates in the user's home goes to the user.
+// Under sudo, files created in the user's home go to the user
 func TestSudoCreatesOwnedByUser(t *testing.T) {
 	t.Run("first run: new folders and file", func(t *testing.T) {
 		home := t.TempDir()
@@ -1748,9 +1738,7 @@ func TestSudoCreatesOwnedByUser(t *testing.T) {
 		if !slices.Equal(*chowned, want) {
 			t.Errorf("chowned %q, want %q", *chowned, want)
 		}
-		// Existing file keeps its owner: the save writes a temp file and
-		// gives it to the old file's owner (here the test user, since the
-		// fake lchown above changed nothing) before the rename
+		// The temp file is given the old file's owner before the rename
 		var kept []string
 		lchown = func(path string, uid, gid int) error {
 			if uid != os.Getuid() || gid != os.Getgid() || filepath.Dir(path) != filepath.Join(xdg, "gamepad-osk") {
@@ -1796,10 +1784,8 @@ func TestSudoCreatesOwnedByUser(t *testing.T) {
 	})
 }
 
-// L: one rule list. For each key, a bad value gives exactly one --setup
-// issue, one start warning that names the value used, and that value
-// afterwards. A good value gives none and stays. H1: the fallback named
-// in the warning is the one set.
+// A bad value gives one --setup issue, one warning naming the
+// fallback, and that fallback. A good value gives none.
 func TestConfigRules(t *testing.T) {
 	def := DefaultConfig()
 	tests := []struct {
@@ -1982,8 +1968,8 @@ func TestButtonClashes(t *testing.T) {
 			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
 		}
 	}
-	// A clash puts back every button, since which action the user meant is
-	// unknown. The warning names the clash and the buttons now in use.
+	// A clash puts back every button. The warning names the clash
+	// and the buttons in use.
 	def := DefaultConfig().Gamepad.Buttons
 	clash := []struct {
 		name string
@@ -2018,8 +2004,7 @@ func TestButtonClashes(t *testing.T) {
 			t.Errorf("%s: want one warning, log %q", tt.name, got)
 		}
 	}
-	// The defaults never clash with either stick, so the revert always ends
-	// in a working layout.
+	// The defaults never clash with either stick
 	for _, stick := range []string{"right", "left"} {
 		c := DefaultConfig()
 		c.Gamepad.MouseStick = stick
@@ -2034,7 +2019,6 @@ func TestButtonClashes(t *testing.T) {
 	}
 }
 
-// Keys the coverage table found untested by name.
 func TestPanelAvoidAndBottomMargin(t *testing.T) {
 	cfg := DefaultConfig()
 	if err := parseINI(strings.NewReader("[window]\npanel_avoid = false\n"), &cfg); err != nil {
@@ -2062,7 +2046,6 @@ func TestPanelAvoidAndBottomMargin(t *testing.T) {
 	}
 }
 
-// writeConfigFile replaces the file through a temp file and a rename.
 func TestWriteConfigFile(t *testing.T) {
 	read := func(p string) string {
 		b, err := os.ReadFile(p) //nolint:gosec // G304: test path
@@ -2090,8 +2073,7 @@ func TestWriteConfigFile(t *testing.T) {
 		if read(p) != "new" || info.Mode().Perm() != 0640 {
 			t.Errorf("content %q mode %v, want new and 0640", read(p), info.Mode().Perm())
 		}
-		// A new inode: the file was replaced by a rename, never cut to
-		// zero and rewritten in place (a crash then left an empty config)
+		// A new inode: replaced by a rename, not rewritten in place
 		if os.SameFile(before, info) {
 			t.Error("the file was rewritten in place, not replaced")
 		}
@@ -2185,8 +2167,7 @@ func TestWriteConfigFile(t *testing.T) {
 	})
 }
 
-// The shipped example is the file the app writes for a default config, so
-// their comments cannot drift apart.
+// The shipped example matches the default file the app writes
 func TestExampleIsWrittenDefault(t *testing.T) {
 	example, err := os.ReadFile("config.example")
 	if err != nil {
@@ -2207,7 +2188,7 @@ func TestExampleIsWrittenDefault(t *testing.T) {
 	}
 }
 
-// Values from a fixed list are read in any case: Auto, TRUE, Right.
+// Values from a fixed list are read in any case
 func TestFixedValuesAnyCase(t *testing.T) {
 	ini := "[theme]\nname = Matrix\nkey_style = Rounded\nkey_hints = Off\n[window]\nposition = TOP\n" +
 		"[gamepad]\nswap_xy = True\nswap_ab = FALSE\ncontroller = Xbox\nmouse_stick = Left\ndevice = /dev/input/Event3\n" +
@@ -2233,7 +2214,7 @@ func TestFixedValuesAnyCase(t *testing.T) {
 	}
 }
 
-// An empty driver fix means auto: no issue, nothing reset.
+// An empty driver fix means auto
 func TestSwapEmptyIsAuto(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Gamepad.SwapXY, cfg.Gamepad.SwapAB = "", ""

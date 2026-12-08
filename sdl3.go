@@ -199,7 +199,7 @@ func SDL3RenderRect(r *SDLRenderer, rect FRect) {
 }
 
 func SDL3RenderTexture(r *SDLRenderer, tex *Texture, src, dst *FRect) {
-	// Declare both rects at function scope to ensure pointer stability for cgo
+	// Declare both rects at function scope so cgo gets stable pointers
 	var srcRect, dstRect C.SDL_FRect
 	var csrc, cdst *C.SDL_FRect
 	if src != nil {
@@ -227,8 +227,7 @@ func SDL3CreateTextureFromSurface(r *SDLRenderer, s *Surface) *Texture {
 	return &Texture{ptr: unsafe.Pointer(tex)}
 }
 
-// SDL3CreateTextureRGBA creates a static, alpha-blended texture from RGBA
-// bytes, 4 per pixel, row by row.
+// Static alpha-blended texture from RGBA bytes, 4 per pixel.
 func SDL3CreateTextureRGBA(r *SDLRenderer, w, h int32, pixels []byte) *Texture {
 	tex := C.SDL_CreateTexture((*C.SDL_Renderer)(r.ptr), C.SDL_PIXELFORMAT_RGBA32,
 		C.SDL_TEXTUREACCESS_STATIC, C.int(w), C.int(h))
@@ -243,8 +242,7 @@ func SDL3CreateTextureRGBA(r *SDLRenderer, w, h int32, pixels []byte) *Texture {
 	return &Texture{ptr: unsafe.Pointer(tex)}
 }
 
-// SDL3CreateTargetTexture creates an alpha-blended texture the renderer can
-// draw into.
+// Alpha-blended texture the renderer can draw into.
 func SDL3CreateTargetTexture(r *SDLRenderer, w, h int32) *Texture {
 	tex := C.SDL_CreateTexture((*C.SDL_Renderer)(r.ptr), C.SDL_PIXELFORMAT_ARGB8888,
 		C.SDL_TEXTUREACCESS_TARGET, C.int(w), C.int(h))
@@ -255,7 +253,7 @@ func SDL3CreateTargetTexture(r *SDLRenderer, w, h int32) *Texture {
 	return &Texture{ptr: unsafe.Pointer(tex)}
 }
 
-// SDL3SetRenderTarget redirects drawing into t (nil = the window again).
+// Draw into t (nil = the window again).
 func SDL3SetRenderTarget(r *SDLRenderer, t *Texture) bool {
 	var tp *C.SDL_Texture
 	if t != nil {

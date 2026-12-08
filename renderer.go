@@ -25,38 +25,35 @@ type Renderer struct {
 	unit           int32
 	pad            int32
 	statusH        int32 // height of modifier status bar
-	legendRows     int   // lines kept for the legend under the keys (0: none)
+	legendRows     int   // legend lines (0 = none)
 	flashText      string
 	flashGlyphText string // rendered with Promptfont, placed before flashText
 	flashEnd       time.Time
-	notice         string // a longer message (Caps Lock); a flash covers it while it lasts
+	notice         string // longer message, e.g. Caps Lock
 	noticeEnd      time.Time
 	texCache       map[texCacheKey]texCacheEntry
-	dirtyFrames    int                    // redraw counter for double/triple buffering
-	keyShadow      bool                   // draw a drop shadow under keys and the accent popup
-	roundKeys      bool                   // key_style = rounded
-	shapeTex       map[shapeSpec]*Texture // rasterized key, pill and popup shapes
-	cursorText     Color                  // label on HighlightBg; see readableText
-	accentSelText  Color                  // selected accent on AccentHighlightBg
-	popupBorder    Color                  // accent popup border; see setTextColors
+	dirtyFrames    int // redraw counter for double/triple buffering
+	keyShadow      bool
+	roundKeys      bool
+	shapeTex       map[shapeSpec]*Texture // key and popup shapes
+	cursorText     Color                  // label on HighlightBg
+	accentSelText  Color                  // selected accent text
+	popupBorder    Color
 
-	// See-through drawing for layer surfaces without a compositor alpha
-	// modifier: frames go to layer, which is drawn onto the cleared window
-	// with layerOpacity as alpha. 1 = draw straight to the window.
+	// See-through drawing when the compositor has no alpha modifier:
+	// frames go to layer, drawn onto the window at layerOpacity (1 = direct)
 	layerOpacity   float64
 	layer          *Texture
 	layerW, layerH int32
 
-	slowDraw time.Duration // test setting: each Draw stalls this long, like a slow Present
+	slowDraw time.Duration // test setting: Draw stalls this long
 
-	fonts // see openFonts
+	fonts
 }
 
-// minTextContrast is the WCAG contrast floor for large text. Key labels
-// count as large text.
+// minTextContrast is the WCAG contrast floor for large text. Key labels count as large text.
 const minTextContrast = 3.0
 
-// relLuminance is the WCAG relative luminance of c, 0 (black) to 1 (white).
 func relLuminance(c Color) float64 {
 	ch := func(v uint8) float64 {
 		s := float64(v) / 255
@@ -68,7 +65,6 @@ func relLuminance(c Color) float64 {
 	return 0.2126*ch(c.R) + 0.7152*ch(c.G) + 0.0722*ch(c.B)
 }
 
-// contrastRatio is the WCAG contrast ratio of a and b, 1 to 21.
 func contrastRatio(a, b Color) float64 {
 	la, lb := relLuminance(a), relLuminance(b)
 	if la < lb {
@@ -77,8 +73,7 @@ func contrastRatio(a, b Color) float64 {
 	return (la + 0.05) / (lb + 0.05)
 }
 
-// readableText returns want if it reaches minTextContrast on bg. Otherwise
-// it returns black or white, whichever contrasts more with bg.
+// readableText returns want if readable on bg, else black or white
 func readableText(want, bg Color) Color {
 	if contrastRatio(want, bg) >= minTextContrast {
 		return want
@@ -90,11 +85,8 @@ func readableText(want, bg Color) Color {
 	return white
 }
 
-// setTextColors picks the highlight text colors for the current theme. The
-// cursor label and the selected accent follow the same rule, white unless it
-// is unreadable, so the two match. The popup border uses whichever highlight
-// color stands out more from the popup background (the gap color). It runs
-// once per theme change, so drawing reads stored colors.
+// setTextColors runs once per theme change.
+// The popup border takes the highlight color that stands out more from the gap color.
 func (r *Renderer) setTextColors() {
 	t := r.theme
 	white := c(255, 255, 255)
@@ -106,8 +98,7 @@ func (r *Renderer) setTextColors() {
 	}
 }
 
-// flashColor returns the theme's blink color, or one derived from the cursor
-// fill: 45% of the way to white.
+// flashColor is the theme's blink color, else the cursor fill 45% toward white
 func flashColor(t Theme) Color {
 	if t.FlashBg != (Color{}) {
 		return t.FlashBg
@@ -117,8 +108,7 @@ func flashColor(t Theme) Color {
 	return Color{R: mix(h.R), G: mix(h.G), B: mix(h.B), A: 255}
 }
 
-// shadowColor returns the theme's key shadow color, or one derived from Bg
-// (50% brightness, fully opaque) when the theme does not set it.
+// shadowColor is the theme's shadow, else Bg at 50% brightness
 func shadowColor(t Theme) Color {
 	if t.KeyShadow != (Color{}) {
 		return t.KeyShadow
@@ -127,8 +117,7 @@ func shadowColor(t Theme) Color {
 	return Color{R: dim(t.Bg.R), G: dim(t.Bg.G), B: dim(t.Bg.B), A: 255}
 }
 
-// shadowOffset returns how far below a key its shadow reaches, in pixels.
-// Kept below the key gap so it never touches the next row; 0 means no shadow.
+// shadowOffset is in pixels and stays below the key gap
 func shadowOffset(unit, pad int32) int32 {
 	if pad < 2 {
 		return 0
@@ -136,38 +125,33 @@ func shadowOffset(unit, pad int32) int32 {
 	return min(max(1, unit/40), pad-1)
 }
 
-// fonts are the renderer's fonts, opened before the window so its height
-// can be measured.
+// fonts are opened before the window so its height can be measured
 type fonts struct {
 	font          *Font
 	fontSmall     *Font
 	fontGlyph     *Font
-	fontBadge     *Font // bold, small: button badges on keys
-	hasPromptfont bool  // fontGlyph is Promptfont, not the label font fallback
+	fontBadge     *Font
+	hasPromptfont bool // fontGlyph is Promptfont, not the label font
 
-	// pad icons on keys and in the legend: Promptfont at iconPct percent of
-	// fontGlyph, the shoulder buttons larger (see iconFont); nil without it
+	// Pad icon fonts: Promptfont at iconPct percent of fontGlyph, shoulders larger; nil without it
 	fontIcon, fontShoulder *Font
 	iconPct                int
 	promptPath             string
 	glyphSize              int32
 }
 
-// Pad icons are iconPctMax percent of the glyph font, down to iconPctMin
-// when that keeps the legend on one line (see fitIcons).
+// Pad icon size range, in percent of the glyph font
 const (
 	iconPctMax  = 150
 	iconPctMin  = 125
 	iconPctStep = 5
 )
 
-// shoulderIcons are the bumper icons, whose ink is half the height of a
-// face button's; shoulderBoost brings them level.
+// Bumper icons have half the ink height of face buttons, so shoulderBoost scales them
 var shoulderIcons = map[string]bool{"↘": true, "↙": true, "↰": true, "↱": true, "↜": true, "↝": true}
 
 const shoulderBoost = 2.0
 
-// openFonts opens the fonts for keys unitSize px wide.
 func openFonts(unitSize int32) (fonts, error) {
 	fontSize := max32(12, int32(float64(unitSize)*0.32))
 	glyphSize := max32(12, int32(float64(unitSize)*0.28))
@@ -220,16 +204,13 @@ func openFonts(unitSize int32) (fonts, error) {
 	return f, nil
 }
 
-// smallFontPts sizes the small text (legend, hints, status pills) and the
-// bold badge names from the key size, so they keep their share of a key at
-// any resolution.
+// Small text and badge names scale with the key size
 func smallFontPts(unit int32) (small, badge int32) {
 	return max32(10, unit/4), max32(9, unit/5)
 }
 
-// setIconPct opens the icon fonts at pct percent of the glyph font. If
-// either fails, neither is kept, so every icon falls back to fontGlyph
-// alike. Only before NewRenderer: the renderer caches text by font.
+// setIconPct opens the icon fonts at pct percent of the glyph font. If either fails, neither is kept.
+// Call it only before NewRenderer. Text is cached by font.
 func (f *fonts) setIconPct(pct int) {
 	if !f.hasPromptfont || (pct == f.iconPct && f.fontIcon != nil) {
 		return
@@ -247,8 +228,7 @@ func (f *fonts) setIconPct(pct int) {
 	f.fontIcon, f.fontShoulder, f.iconPct = icon, shoulder, pct
 }
 
-// iconFont is the font to draw a pad icon in: fontGlyph without Promptfont
-// or when an icon font failed to open.
+// iconFont falls back to fontGlyph without Promptfont
 func (f fonts) iconFont(icon string) *Font {
 	font := f.fontIcon
 	if shoulderIcons[icon] {
@@ -260,9 +240,7 @@ func (f fonts) iconFont(icon string) *Font {
 	return font
 }
 
-// iconPct picks the icon size: the largest from iconPctMax down to
-// iconPctMin at which lines(pct) is one, or iconPctMax when none is, as a
-// legend that wraps anyway might as well keep its icons big.
+// Largest icon percent at which the legend fits one line, else the max
 func iconPct(lines func(pct int) int) int {
 	for pct := iconPctMax; pct >= iconPctMin; pct -= iconPctStep {
 		if lines(pct) <= 1 {
@@ -272,9 +250,7 @@ func iconPct(lines func(pct int) int) int {
 	return iconPctMax
 }
 
-// fitIcons sizes the icons for a window w wide (see iconPct), before
-// NewRenderer. The keys use the legend's size, so a button looks the same
-// in both.
+// fitIcons sizes icons for a window w wide. Keys share the legend's size.
 func (f *fonts) fitIcons(cfg Config, daemon bool, w, unit, pad int32) {
 	if !cfg.Theme.Legend || !f.hasPromptfont {
 		return
@@ -285,7 +261,6 @@ func (f *fonts) fitIcons(cfg Config, daemon bool, w, unit, pad int32) {
 	}))
 }
 
-// NewRenderer draws with f (see openFonts); it closes them in Destroy.
 func NewRenderer(r *SDLRenderer, theme Theme, unitSize, padding int32, f fonts) *Renderer {
 	rend := &Renderer{
 		renderer:    r,
@@ -334,7 +309,7 @@ func (r *Renderer) Draw(kb *KeyboardState) {
 		r.drawLegend(kb, y)
 	}
 
-	// Accent popup, or the Super hint while the cursor is on an unarmed Super
+	// Accent popup or Super hint
 	if kb.AccentPopup != nil {
 		r.drawAccentPopup(kb, pillsEnd)
 	} else if kb.CurrentKey().ModifierType == "meta" && !kb.MetaActive && !r.flashing() {
@@ -350,8 +325,7 @@ func (r *Renderer) Draw(kb *KeyboardState) {
 	SDL3RenderPresent(r.renderer)
 }
 
-// beginLayer redirects drawing into the off-screen layer when the frame is
-// drawn see-through. Returns whether the layer is in use.
+// beginLayer draws into the off-screen layer for see-through frames
 func (r *Renderer) beginLayer() bool {
 	if r.layerOpacity <= 0 || r.layerOpacity >= 1 {
 		return false
@@ -365,9 +339,8 @@ func (r *Renderer) beginLayer() bool {
 	return r.layer != nil && SDL3SetRenderTarget(r.renderer, r.layer)
 }
 
-// endLayer clears the window to fully transparent and draws the layer onto
-// it once, with the opacity as alpha. The layer itself is opaque (cleared to
-// the theme background), so text edges blend against it and do not fringe.
+// endLayer draws the layer onto the cleared window at layerOpacity.
+// The layer is opaque, so text edges blend and don't fringe.
 func (r *Renderer) endLayer() {
 	SDL3SetRenderTarget(r.renderer, nil)
 	setColor(r.renderer, Color{})
@@ -382,8 +355,7 @@ func (r *Renderer) MarkDirty() {
 	r.dirtyFrames = 3
 }
 
-// drawModifierBar draws the status bar and returns the x where the modifier
-// pills end.
+// drawModifierBar returns the x where the pills end
 func (r *Renderer) drawModifierBar(kb *KeyboardState) int32 {
 	// Modifier pills (left-aligned)
 	var labels []string
@@ -479,9 +451,7 @@ func (r *Renderer) cachedText(font *Font, text string, color Color) texCacheEntr
 	return entry
 }
 
-// keyColors picks a key's fill, border and label color. The cursor look wins
-// over an armed modifier (the status bar pills show what is armed); a modifier
-// sent alone (Super held) blinks in flashColor.
+// keyColors picks a key's fill, border and label color. The cursor look wins over an armed modifier. A modifier sent alone blinks.
 func keyColors(t Theme, cursorText Color, key KeyDef, kb *KeyboardState, isCursor, flashed bool) (bg, border, text Color) {
 	text = t.KeyText
 	switch {
@@ -513,7 +483,7 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 	flashed := kb.IsFlashed(key)
 	bg, border, tc := keyColors(t, r.cursorText, key, kb, isCursor, flashed)
 
-	// Fill, border and shadow (no shadow under the highlighted or flashed key)
+	// Fill, border, shadow (none under cursor or flash)
 	shadow := r.keyShadow && !isCursor && !flashed
 	r.fillBorderedShape(rect, keyRadius(h), bg, border, 1, shadow)
 
@@ -538,8 +508,7 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 		}
 	}
 
-	// key_hints = pad: the pad's icon where the glyph goes; text, or pad
-	// without Promptfont: a chip with the name (top-left)
+	// Pad badge: icon, or a name chip (top-left)
 	if b, ok := kb.Badges[key.Code]; ok {
 		if b.Icon != "" && r.hasPromptfont {
 			r.renderIcon(b.Icon, iconColor(b, bg, t),
@@ -551,7 +520,7 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 
 	// Controller glyph (bottom-right)
 	if g, ok := kb.Glyphs[key.Code]; ok && r.fontGlyph != nil {
-		// Without Promptfont, fontGlyph is the label font: show the button name
+		// No Promptfont: show the button name
 		corner := FRect{X: float32(x), Y: float32(y), W: float32(w - 3), H: float32(h - 3)}
 		if r.hasPromptfont {
 			r.renderIcon(g.Glyph, t.GlyphColor, corner, AlignBottomRight)
@@ -561,21 +530,16 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 	}
 }
 
-// drawKeyBadge draws a button's chip into the top-left corner of a key w
-// wide whose fill is keyBg (cursor, blink and armed modifier included).
 func (r *Renderer) drawKeyBadge(b KeyBadge, x, y, w int32, keyBg Color) {
 	inset := max32(3, r.unit/14)
 	r.drawChip(b, x+inset, y+inset, w-2*inset, keyBg)
 }
 
-// chipHeight is the height of a name chip.
 func (f fonts) chipHeight() int32 {
 	_, th := TTF3GetStringSize(f.fontBadge, "X")
 	return th + 2
 }
 
-// drawChip draws b's name chip with its top-left corner at x, y on a fill
-// of bg, if it fits in maxW.
 func (r *Renderer) drawChip(b KeyBadge, x, y, maxW int32, bg Color) {
 	h := r.chipHeight()
 	label := r.drawable(r.fontBadge, b.Label)
@@ -594,19 +558,15 @@ func (r *Renderer) drawChip(b KeyBadge, x, y, maxW int32, bg Color) {
 	r.renderText(r.fontBadge, label, text, rect, AlignCenter)
 }
 
-// fitBadge gives the width of a chip h high around text tw wide, and false
-// when it would not fit in maxW: a cut name could name another button
-// (LT to L), so a name that does not fit shows no chip.
+// A cut name could name another button (LT to L), so no chip if it doesn't fit
 func fitBadge(tw, h, maxW int32) (int32, bool) {
 	cw := max32(h*3/4, tw+h/3+2)
 	return cw, cw <= maxW
 }
 
-// iconMinContrast is how far a pad icon in its brand colour must stand out
-// from its key; below it the icon takes the theme's glyph colour.
+// Min contrast of a pad icon's brand color against its key
 const iconMinContrast = 2.0
 
-// iconColor picks a pad icon's colour on a key filled with keyBg.
 func iconColor(b KeyBadge, keyBg Color, t Theme) Color {
 	if b.Color.A > 0 && contrastRatio(b.Color, keyBg) >= iconMinContrast {
 		return b.Color
@@ -614,14 +574,11 @@ func iconColor(b KeyBadge, keyBg Color, t Theme) Color {
 	return t.GlyphColor
 }
 
-// badgeMinContrast is how far a chip must stand out from its key; below it
-// a brand chip gets an outline.
+// Min contrast of a chip against its key, else a brand chip gets an outline
 const badgeMinContrast = 1.3
 
-// badgeColors picks a badge's chip, text and outline (zero: none) on a key
-// filled with keyBg. A brand chip keeps its colour; a neutral one takes the
-// theme's key or modifier fill, whichever stands out more, or the key text
-// colour when neither does.
+// badgeColors returns chip, text and outline (zero = none).
+// Brand chips keep their color. Neutral ones use the key or modifier fill that stands out more.
 func badgeColors(b KeyBadge, keyBg Color, t Theme) (chip, text, outline Color) {
 	if b.Color.A > 0 {
 		chip = b.Color
@@ -640,12 +597,9 @@ func badgeColors(b KeyBadge, keyBg Color, t Theme) (chip, text, outline Color) {
 	return chip, readableText(t.KeyText, chip), Color{}
 }
 
-// popupDim is the alpha of the Bg layer drawn over the keyboard while the
-// accent popup is open.
+// Alpha of the Bg dim over the keyboard under the popup
 const popupDim = 140
 
-// drawAccentPopup draws the popup, a pointer down to the key it belongs to,
-// and its control hint in the status bar, right of minX.
 func (r *Renderer) drawAccentPopup(kb *KeyboardState, minX int32) {
 	accents := kb.AccentPopup.Accents
 	sel := kb.AccentPopup.Selected
@@ -662,17 +616,15 @@ func (r *Renderer) drawAccentPopup(kb *KeyboardState, minX int32) {
 	keyR := keyRadius(r.unit)
 	popupR := keyR + float32(r.pad)
 
-	// Dim the keyboard so the popup reads as a menu over it, then draw the
-	// popup with a thick border in a highlight color
+	// Dim the keyboard, then draw the popup with a thick border
 	ow, oh := SDL3GetRenderOutputSize(r.renderer)
 	dim := r.theme.Bg
 	dim.A = popupDim
 	setColor(r.renderer, dim)
 	SDL3RenderFillRect(r.renderer, FRect{W: float32(ow), H: float32(oh)})
 	bw := max(1, min(max(2, r.unit/24), r.pad))
-	// Draw the cells like keys on the keyboard: key color with a key border,
-	// separated by the gap color. AccentPopupBg is the key color on almost
-	// every theme, so cells on it would not show.
+	// Cells are key colored with a border, separated by the gap color
+	// (AccentPopupBg is the key color on most themes, so it would not show)
 	r.fillBorderedShape(pr, popupR, r.theme.Bg, r.popupBorder, bw, r.keyShadow)
 
 	// Pointer: a triangle from the bottom border down to the cursor key
@@ -703,14 +655,13 @@ func (r *Renderer) drawAccentPopup(kb *KeyboardState, minX int32) {
 	}
 }
 
-// drawHint draws control hints centred in the status bar, kept right of minX
-// so they never cover the modifier pills.
+// Control hints, centred in the status bar and right of minX
 func (r *Renderer) drawHint(items []HintItem, minX int32) {
 	type part struct {
 		e     texCacheEntry
-		chip  *KeyBadge // a name chip instead of e, chipW wide
+		chip  *KeyBadge
 		chipW int32
-		gap   float32 // space before this part
+		gap   float32
 	}
 	t := r.theme
 	space := float32(r.unit) / 10
@@ -727,8 +678,7 @@ func (r *Renderer) drawHint(items []HintItem, minX int32) {
 		if i > 0 {
 			gap = space * 3
 		}
-		// a pad button as the legend shows it: its icon, or its name chip
-		// with key_hints = text or without Promptfont
+		// A pad button as the legend shows it: icon or name chip
 		var p part
 		switch {
 		case it.Badge.Label == "" && r.hasPromptfont:
@@ -765,7 +715,6 @@ func (r *Renderer) drawHint(items []HintItem, minX int32) {
 	}
 }
 
-// legendMeasure sizes legend parts in these fonts, for keys unit px wide.
 func (f fonts) legendMeasure(unit int32) legendMeasure {
 	space := max32(2, (unit+5)/10)
 	plus, _ := TTF3GetStringSize(f.fontSmall, "+")
@@ -789,8 +738,7 @@ func (f fonts) legendMeasure(unit int32) legendMeasure {
 	}
 }
 
-// legendLineH is the height of one legend line: its tallest part. The
-// tallest icon ink (the sticks) is as high as the icon font's size.
+// Height of a legend line: its tallest part
 func (f fonts) legendLineH() int32 {
 	_, th := TTF3GetStringSize(f.fontSmall, "Ag")
 	_, gh := TTF3GetStringSize(f.fontGlyph, "\u21d3")
@@ -800,8 +748,7 @@ func (f fonts) legendLineH() int32 {
 	return max(th, gh, f.chipHeight())
 }
 
-// legendSpace is how many lines to keep for the legend in a window w wide,
-// and their height with the padding under them. 0, 0 with legend off.
+// Legend lines kept for a window w wide, and their height plus padding
 func (f fonts) legendSpace(cfg Config, daemon bool, w, unit, pad int32) (int, int32) {
 	if !cfg.Theme.Legend {
 		return 0, 0
@@ -813,8 +760,7 @@ func (f fonts) legendSpace(cfg Config, daemon bool, w, unit, pad int32) (int, in
 	return n, int32(n)*f.legendLineH() + pad //nolint:gosec // G115: a few lines
 }
 
-// drawLegend draws kb.Legend from y down, each line centred. Lines past the
-// kept ones are left out; an item too wide for a line shows its buttons only.
+// drawLegend drops lines past the kept ones. An item too wide shows its buttons only.
 func (r *Renderer) drawLegend(kb *KeyboardState, y int32) {
 	t := r.theme
 	m := r.legendMeasure(r.unit)
@@ -899,9 +845,7 @@ func (r *Renderer) renderText(font *Font, text string, color Color, rect FRect, 
 	SDL3RenderTexture(r.renderer, entry.tex, nil, &dst)
 }
 
-// renderIcon draws a pad icon placed by its ink, not its line box, so
-// icons of any height sit alike: bottom right on keys, centred in the
-// legend.
+// Places an icon by its ink, not its line box, so all heights sit alike
 func (r *Renderer) renderIcon(icon string, color Color, rect FRect, align TextAlign) {
 	font := r.iconFont(icon)
 	rs := []rune(icon)
@@ -921,9 +865,8 @@ func (r *Renderer) renderIcon(icon string, color Color, rect FRect, align TextAl
 	SDL3RenderTexture(r.renderer, entry.tex, nil, &dst)
 }
 
-// inkRect places a glyph's texture, w by h, in rect by the glyph's ink,
-// around a baseline asc down from the texture's top and a pen position at
-// its left edge. Face button icons leave a few pixels right of their ink.
+// inkRect places a glyph's texture in rect by its ink.
+// Face button icons leave a few pixels right of their ink.
 func inkRect(rect FRect, w, h, asc float32, ink GlyphInk, align TextAlign) FRect {
 	inkTop, inkBot := asc-ink.MaxY, asc-ink.MinY
 	dst := FRect{W: w, H: h}
@@ -931,7 +874,7 @@ func inkRect(rect FRect, w, h, asc float32, ink GlyphInk, align TextAlign) FRect
 	case AlignCenter:
 		dst.X = rect.X + rect.W/2 - (ink.MinX+ink.MaxX)/2
 		dst.Y = rect.Y + rect.H/2 - (inkTop+inkBot)/2
-	case AlignTopRight, AlignBottomRight: // no icon goes top right
+	case AlignTopRight, AlignBottomRight:
 		dst.X = rect.X + rect.W - ink.MaxX
 		dst.Y = rect.Y + rect.H - inkBot
 	}
@@ -955,7 +898,6 @@ func (r *Renderer) flushTexCache() {
 	r.flushShapeCache()
 }
 
-// flashing reports a status flash on screen (the Super hint makes way for it).
 func (r *Renderer) flashing() bool {
 	return (r.flashText != "" || r.flashGlyphText != "") && time.Now().Before(r.flashEnd)
 }
@@ -967,16 +909,13 @@ func (r *Renderer) Flash(text string) {
 	r.MarkDirty()
 }
 
-// Notice shows text until end. A flash covers it while the flash lasts; the
-// notice then comes back for the rest of its time.
+// A flash covers the notice while it lasts
 func (r *Renderer) Notice(text string, end time.Time) {
 	r.notice = text
 	r.noticeEnd = end
 	r.MarkDirty()
 }
 
-// statusMessage is the message the status bar shows at now: the flash, else
-// the notice, else nothing.
 func (r *Renderer) statusMessage(now time.Time) (glyphText, text string) {
 	if (r.flashText != "" || r.flashGlyphText != "") && now.Before(r.flashEnd) {
 		return r.flashGlyphText, r.flashText
@@ -1002,7 +941,6 @@ func (r *Renderer) Destroy() {
 	r.closeFonts()
 }
 
-// closeFonts closes every font that is open.
 func (f fonts) closeFonts() {
 	for _, font := range []*Font{f.font, f.fontSmall, f.fontGlyph, f.fontBadge, f.fontIcon, f.fontShoulder} {
 		if font != nil {
@@ -1029,8 +967,7 @@ func CalcUnitSize(layout [][]KeyDef, screenWidth int32, cfg Config) int32 {
 	}
 	target := float64(screenWidth) * scale
 	pad := float64(cfg.Keys.Padding)
-	// a row is maxUnits pitches of unit+pad plus one pad (keySpan), so
-	// the window stays within target whatever the padding
+	// A row is maxUnits pitches of unit+pad plus one pad, so it fits target at any padding
 	unit := math.Floor((target-pad)/maxUnits) - pad
 	if unit < 30 {
 		unit = 30
@@ -1038,9 +975,7 @@ func CalcUnitSize(layout [][]KeyDef, screenWidth int32, cfg Config) int32 {
 	return int32(unit)
 }
 
-// keySpan is the x and width of key i of row. A key w units wide also
-// covers the w-1 gaps inside it, as on a real keyboard, so rows of the
-// same units end at the same x.
+// A key w units wide covers the w-1 gaps inside it, so rows end at the same x
 func keySpan(row []KeyDef, i int, unit, pad int32) (int32, int32) {
 	var before float64
 	for _, k := range row[:i] {
@@ -1085,9 +1020,7 @@ func isModActive(key KeyDef, kb *KeyboardState) bool {
 	return false
 }
 
-// asciiFallback replaces symbols that the label font may lack. Without
-// Promptfont, fontGlyph is the label font, and fonts such as Liberation Sans
-// or Noto Sans have none of these. "" means draw nothing.
+// ASCII stand-ins for symbols the label font may lack; "" draws nothing
 var asciiFallback = map[string]string{
 	"\u2715":       "X", // PlayStation badges: cross, circle, square, triangle
 	"\u25cb":       "O",
@@ -1101,8 +1034,7 @@ var asciiFallback = map[string]string{
 	textDpad:       "D-pad",
 }
 
-// drawable returns s if font has every character in it, else its ASCII
-// fallback, so a missing glyph never shows as an empty box.
+// drawable returns s if font has every character, else its ASCII fallback
 func (f fonts) drawable(font *Font, s string) string {
 	if font == nil {
 		return s

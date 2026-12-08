@@ -15,8 +15,8 @@ import (
 	"syscall"
 )
 
-// releaseVersion is the last release. A build from a git checkout adds the
-// commit (see withRevision); -ldflags "-X main.version=..." replaces it all.
+// releaseVersion is the last release. A git build adds the commit (withRevision).
+// -ldflags "-X main.version=..." replaces it.
 const releaseVersion = "2.1.1"
 
 var version = releaseVersion
@@ -40,9 +40,8 @@ func init() {
 	}
 }
 
-// withRevision adds the git commit a build came from as semver build
-// metadata, so a -git package or a dev build is not taken for the release:
-// 2.1.1+git.0d08c62, or 2.1.1+git.0d08c62.modified with uncommitted changes.
+// withRevision adds the git commit as semver build metadata, so a dev build isn't taken
+// for the release. The result is 2.1.1+git.0d08c62, or .modified with uncommitted changes.
 func withRevision(v, rev string, modified bool) string {
 	if rev == "" {
 		return v
@@ -60,7 +59,6 @@ func withRevision(v, rev string, modified bool) string {
 // Verbose controls debug logging throughout the app
 var Verbose bool
 
-// options holds the parsed command line.
 type options struct {
 	toggle, version, help bool
 	setup, install        bool
@@ -69,8 +67,7 @@ type options struct {
 	unknown               []string // ignored with a warning
 }
 
-// parseArgs parses the command line. It acts on nothing; main does that
-// after every argument is read.
+// parseArgs only parses. main acts once every argument is read.
 func parseArgs(args []string) (options, error) {
 	var o options
 	value := func(i *int, flag, what string) (string, error) {
@@ -120,12 +117,10 @@ func parseArgs(args []string) (options, error) {
 	return o, nil
 }
 
-// longOptions are the options a typo is matched against.
 var longOptions = []string{"--toggle", "--version", "--help", "--setup", "--install",
 	"--daemon", "--verbose", "--device", "--theme", "--config"}
 
-// unknownArgWarning says an argument is ignored, and names the closest
-// long option when the argument looks like a typo of one.
+// unknownArgWarning says an argument is ignored. It names the closest long option for a typo.
 func unknownArgWarning(arg string) string {
 	msg := fmt.Sprintf("Warning: unknown option %q, ignored", arg)
 	if !strings.HasPrefix(arg, "-") {
@@ -164,7 +159,7 @@ func editDistance(a, b string) int {
 	return prev[len(b)]
 }
 
-// SDL must run on the process's first thread: keep the main goroutine there.
+// SDL needs the first thread, so keep the main goroutine there.
 func init() { runtime.LockOSThread() }
 
 func main() {
@@ -243,9 +238,8 @@ func main() {
 	}
 	Debugf("No existing instance found")
 
-	// A restart runs this binary again with these arguments and this
-	// environment: Run sets SDL's own variables, which the next start must
-	// choose again
+	// A restart reruns this binary with these args and environment. Run sets
+	// SDL variables the next start must choose again.
 	self, selfErr := selfPath(os.Args[0])
 	startHidden := takeStartHidden()
 	startEnv := os.Environ()
@@ -281,20 +275,17 @@ func main() {
 	}
 }
 
-// startHiddenEnv makes the keyboard start hidden. A restart sets it, so a
-// settings save does not flash the keyboard up.
+// startHiddenEnv makes the keyboard start hidden. A restart sets it so a settings save doesn't flash the keyboard up.
 const startHiddenEnv = "GAMEPAD_OSK_START_HIDDEN"
 
-// takeStartHidden reads startHiddenEnv and removes it, so it does not
-// reach the programs the keyboard starts.
+// takeStartHidden reads startHiddenEnv and removes it, so child programs don't get it.
 func takeStartHidden() bool {
 	on := os.Getenv(startHiddenEnv) == "1"
 	_ = os.Unsetenv(startHiddenEnv)
 	return on
 }
 
-// selfPath is the binary a restart runs, found at start: after an upgrade
-// it is the new file, where os.Executable would name the deleted one.
+// selfPath is the binary a restart runs, found at start. After an upgrade it is the new file; os.Executable would name the deleted one.
 func selfPath(arg0 string) (string, error) {
 	path, err := exec.LookPath(arg0)
 	if err != nil {
@@ -303,8 +294,7 @@ func selfPath(arg0 string) (string, error) {
 	return filepath.Abs(path)
 }
 
-// restartArgs is what a restart passes: the arguments as given, and the
-// start environment with the keyboard hidden.
+// restartArgs returns the arguments as given and the environment with the keyboard hidden.
 func restartArgs(args, env []string) ([]string, []string) {
 	env = slices.DeleteFunc(slices.Clone(env), func(e string) bool {
 		return strings.HasPrefix(e, startHiddenEnv+"=")

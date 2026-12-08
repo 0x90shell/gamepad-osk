@@ -13,8 +13,7 @@ import (
 	"time"
 )
 
-// U99: the keyboards with a Caps Lock light are found in /proc/bus/input/devices;
-// pads, mice and our own keyboard (no lights) are not.
+// Finds keyboards with a Caps Lock light, not pads, mice or our own keyboard.
 func TestCapsLockKeyboards(t *testing.T) {
 	data := `I: Bus=0003 Vendor=046d Product=c52b Version=0111
 N: Name="Logitech USB Receiver"
@@ -49,7 +48,7 @@ B: LED=1
 	}
 }
 
-// U100: hasBit reads the lowest word last, as the kernel prints the bitmap.
+// hasBit reads the lowest word last, as the kernel prints it.
 func TestHasBit(t *testing.T) {
 	cases := []struct {
 		bitmap string
@@ -74,9 +73,7 @@ func TestHasBit(t *testing.T) {
 	}
 }
 
-// U101: the case rule from the decision table, plus the shortcut rows: with the
-// keyboard's Caps Lock on a plain letter goes out with Shift flipped, so
-// (Shift xor app Caps xor lock) decides it; Ctrl, Alt or Super send it as is.
+// With the lock on a plain letter goes out with Shift flipped, shortcuts as is.
 func TestKeyboardLockCaseTable(t *testing.T) {
 	old := keyHoldDuration
 	keyHoldDuration = 0
@@ -105,9 +102,7 @@ func TestKeyboardLockCaseTable(t *testing.T) {
 	}
 }
 
-// U102: with the lock on, every key in every armed state sends what it sends
-// with the lock off, except a plain letter, which gains or loses Shift. What
-// stays armed afterwards never changes.
+// With the lock on every key sends what it sends with the lock off, except plain letters.
 func TestKeyboardLockMatrix(t *testing.T) {
 	old := keyHoldDuration
 	keyHoldDuration = 0
@@ -137,7 +132,6 @@ func TestKeyboardLockMatrix(t *testing.T) {
 	}
 }
 
-// capsLoop is a test loop whose keyboards' light the test sets.
 func capsLoop(t *testing.T) (*testLoop, *bool, *int) {
 	l := newTestLoop(t)
 	light, reads := false, 0
@@ -145,9 +139,7 @@ func capsLoop(t *testing.T) (*testLoop, *bool, *int) {
 	return l, &light, &reads
 }
 
-// U103: the light is read while shown, every capsEvery: each change sets the
-// case fix and shows "Keyboard Caps Lock on/off" for 10 s. The first read
-// after a show says "on" only; hidden, nothing is read.
+// While shown the light is read, each change sets the case fix and shows a notice.
 func TestCheckCapsLock(t *testing.T) {
 	l, light, reads := capsLoop(t)
 	app := l.app
@@ -186,13 +178,13 @@ func TestCheckCapsLock(t *testing.T) {
 		t.Fatalf("lock off: lock %v notice %q", app.kb.KeyboardLock, app.rend.notice)
 	}
 
-	// Hiding clears the notice: at the next show it may no longer be true.
+	// Hiding clears the notice.
 	app.togglePending = true
 	app.applyToggle()
 	if app.rend.notice != "" {
 		t.Fatalf("hide kept the notice %q", app.rend.notice)
 	}
-	// Hidden: no reads. Shown again with the light on: read at once, "on" again.
+	// Hidden: no reads. Shown again, read at once.
 	*light = true
 	l.advance(10 * int(capsEvery/time.Millisecond))
 	app.checkCapsLock()
@@ -206,7 +198,7 @@ func TestCheckCapsLock(t *testing.T) {
 		t.Fatalf("show with lock on: reads %d lock %v notice %q", *reads, app.kb.KeyboardLock, app.rend.notice)
 	}
 
-	// Shown again with the light still on (no change since the last read): "on" again.
+	// Shown again with the light still on: "on" again.
 	app.togglePending = true
 	app.applyToggle()
 	app.rend.notice = ""
@@ -218,8 +210,7 @@ func TestCheckCapsLock(t *testing.T) {
 	}
 }
 
-// U104: a letter pressed through the loop after the light came on goes out
-// with Shift; after it went off, without.
+// A letter goes out with Shift after the light came on, without after it went off.
 func TestCapsLockLetterThroughLoop(t *testing.T) {
 	old := keyHoldDuration
 	keyHoldDuration = 0
@@ -248,8 +239,7 @@ func TestCapsLockLetterThroughLoop(t *testing.T) {
 	want("lock off", press(), false)
 }
 
-// U105: a newer flash covers the Caps Lock notice only while the flash lasts;
-// the notice then shows for the rest of its 10 s.
+// A newer flash covers the notice only while it lasts.
 func TestNoticeSurvivesFlash(t *testing.T) {
 	r := &Renderer{}
 	start := time.Now()
@@ -270,7 +260,7 @@ func TestNoticeSurvivesFlash(t *testing.T) {
 	}
 }
 
-// U106: the notice ends with a redraw once its time is up, not before.
+// The notice ends with a redraw once its time is up, not before.
 func TestExpireNotice(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
@@ -286,9 +276,8 @@ func TestExpireNotice(t *testing.T) {
 	}
 }
 
-// U107: the reader says "on" when any listed keyboard's light is on and reads
-// the list again every capsRescan (keyboards plugged in or out). A failed read
-// keeps the last light (list or keyboard); a keyboard that went away reads off.
+// On when any listed keyboard's light is on, the list is read again every capsRescan.
+// A failed read keeps the last light, a keyboard that went away reads off.
 func TestCapsReader(t *testing.T) {
 	dev := func(node, leds string) string {
 		return "N: Name=\"kb\"\nH: Handlers=kbd leds " + node + "\nB: LED=" + leds + "\n\n"
@@ -309,7 +298,7 @@ func TestCapsReader(t *testing.T) {
 		t.Fatalf("light on: off, or lists %d (want the list kept)", lists)
 	}
 
-	// A read that fails (no permission, interrupted) keeps the last light.
+	// A read that fails keeps the last light.
 	errs["event4"] = syscall.EACCES
 	lit["event4"] = false
 	if !c.on(t0.Add(2 * capsEvery)) {
@@ -317,7 +306,6 @@ func TestCapsReader(t *testing.T) {
 	}
 	errs["event4"] = nil
 
-	// A second keyboard is plugged in; its light is on, the first one's off.
 	text += dev("event20", "2")
 	lit["event4"], lit["event20"] = false, true
 	if c.on(t0.Add(capsRescan - time.Millisecond)) {
@@ -326,26 +314,23 @@ func TestCapsReader(t *testing.T) {
 	if !c.on(t0.Add(capsRescan)) || lists != 2 {
 		t.Fatalf("after the rescan: off, or lists %d", lists)
 	}
-	lit["event4"], lit["event20"] = true, false // the first one on, a later one off
+	lit["event4"], lit["event20"] = true, false
 	if !c.on(t0.Add(capsRescan + capsEvery)) {
 		t.Fatal("first keyboard on, second off: off, want on (any light counts)")
 	}
 
-	// The first keyboard is unplugged: only the second one counts.
 	text = dev("event20", "2")
 	lit["event4"], lit["event20"] = true, false
 	if c.on(t0.Add(2 * capsRescan)) {
 		t.Fatal("unplugged keyboard still read")
 	}
 
-	// The list cannot be read: the last list stays.
 	listErr = os.ErrPermission
 	lit["event20"] = true
 	if !c.on(t0.Add(3 * capsRescan)) {
 		t.Fatal("list read failed: off, want the last list read")
 	}
 
-	// A keyboard gone between two list reads reads off, whatever it showed before.
 	errs["event20"] = syscall.ENODEV
 	if c.on(t0.Add(3*capsRescan + capsEvery)) {
 		t.Fatal("keyboard gone (ENODEV): on, want off")
@@ -360,9 +345,8 @@ func TestCapsReader(t *testing.T) {
 	}
 }
 
-// U110: a keyboard whose reads keep failing keeps its last light for
-// capsRescan, then reads off, so letters never stay flipped on an old read. A
-// good read ends the failing run; the next one starts its own.
+// Failing reads keep the last light for capsRescan, then read off.
+// A good read ends the failing run.
 func TestCapsReaderFailingReads(t *testing.T) {
 	lit, fail := true, error(nil)
 	c := &capsReader{
@@ -392,8 +376,7 @@ func TestCapsReaderFailingReads(t *testing.T) {
 	}
 }
 
-// U111: a failing keyboard and a failing list are each logged once, however
-// often they are read; the keyboard line says how to get access.
+// A failing keyboard and a failing list are each logged once.
 func TestCapsReaderLogsOnce(t *testing.T) {
 	var buf bytes.Buffer
 	log.SetOutput(&buf)
@@ -422,7 +405,7 @@ func TestCapsReaderLogsOnce(t *testing.T) {
 	}
 }
 
-// U112: only bit 1 of the LED byte is Caps Lock (bit 0 Num Lock, bit 2 Scroll Lock).
+// Only bit 1 of the LED byte is Caps Lock.
 func TestCapsBit(t *testing.T) {
 	for b, want := range map[byte]bool{0: false, 1: false, 2: true, 3: true, 4: false, 5: false, 7: true} {
 		if got := capsBit(b); got != want {
@@ -431,8 +414,7 @@ func TestCapsBit(t *testing.T) {
 	}
 }
 
-// U108: the ioctl is EVIOCGLED with a one-byte buffer and Caps Lock is bit 1;
-// ledOn returns the error of a node that is not a keyboard or not there.
+// EVIOCGLED with a one-byte buffer. A node that is not a keyboard gives an error.
 func TestLedOn(t *testing.T) {
 	const iocRead = 2
 	if want := uint32(iocRead<<30 | 1<<16 | 'E'<<8 | 0x19); eviocgled1 != want {
@@ -452,9 +434,7 @@ func TestLedOn(t *testing.T) {
 	}
 }
 
-// U109: in a pass, the light is read before the pad: a press that comes in the
-// first pass after a show already goes out with the lock's case (the running
-// app's input loop and the single-goroutine loop alike).
+// The light is read before the pad, so the first press after a show has the lock's case.
 func TestCapsReadBeforePad(t *testing.T) {
 	old := keyHoldDuration
 	keyHoldDuration = 0
@@ -462,7 +442,7 @@ func TestCapsReadBeforePad(t *testing.T) {
 	for _, name := range []string{"inputLoop", "loop"} {
 		l, light, _ := capsLoop(t)
 		app := l.app
-		app.kb.KeyboardLock = false // as left before a hide
+		app.kb.KeyboardLock = false
 		*light = true
 		cursorOn(t, app.kb, "q")
 		l.pad.events = []Action{{Type: ActionPress}}
@@ -479,9 +459,7 @@ func TestCapsReadBeforePad(t *testing.T) {
 	}
 }
 
-// U113: follow_caps_lock: on by default; false gives no source, so nothing is
-// read (letters sent as shown, no message); the file round-trips it and a bad
-// value keeps the default. The wiring in Run is C63's (bench).
+// follow_caps_lock: on by default, false gives no source, a bad value keeps the default.
 func TestFollowCapsLockSetting(t *testing.T) {
 	cfg := DefaultConfig()
 	if !cfg.Keys.FollowCapsLock || capsSource(cfg) == nil {

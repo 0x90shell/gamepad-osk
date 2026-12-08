@@ -29,16 +29,14 @@ const (
 	busUSB       = 0x03
 )
 
-// uinputSetup is struct uinput_setup: struct input_id (bustype, vendor,
-// product, version), char name[80], __u32 ff_effects_max. 92 bytes.
+// Mirrors struct uinput_setup (92 bytes).
 type uinputSetup struct {
 	bustype, vendor, product, version uint16
 	name                              [80]byte
 	ffEffectsMax                      uint32
 }
 
-// uinputCaps lists the ioctls that declare what the device can send:
-// keyboard keys 1-248, the three mouse buttons and the two mouse axes.
+// Ioctls that declare keys 1-248, the three mouse buttons and the two mouse axes.
 func uinputCaps() [][2]uintptr {
 	caps := [][2]uintptr{{uiSetEvbit, evKey}, {uiSetEvbit, evRel}, {uiSetEvbit, evSyn}}
 	for k := uintptr(1); k < 249; k++ {
@@ -57,8 +55,7 @@ func ioctl(fd int, req, arg uintptr) error {
 	return nil
 }
 
-// ioctlPtr is ioctl with a pointer argument, converted inside the call so
-// the pointer stays valid if the stack moves.
+// ioctl with a pointer converted inside the call, so it stays valid if the stack moves.
 func ioctlPtr(fd int, req uintptr, arg unsafe.Pointer) error {
 	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), req, uintptr(arg)); errno != 0 {
 		return errno
@@ -66,8 +63,7 @@ func ioctlPtr(fd int, req uintptr, arg unsafe.Pointer) error {
 	return nil
 }
 
-// createUinputDevice opens /dev/uinput and makes the virtual keyboard and
-// mouse. Returns the fd, or -1 (open failed), -2 (setup) or -3 (create).
+// Returns the fd, or -1 (open failed), -2 (setup) or -3 (create).
 func createUinputDevice() int {
 	fd, err := syscall.Open(uinputPath, syscall.O_RDWR|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if err != nil {

@@ -24,15 +24,14 @@ func min32(a, b int32) int32 {
 	return b
 }
 
-// The SDL display calls, variables so tests can fake the monitors.
+// SDL display calls, variables so tests can fake them.
 var (
 	sdlDisplays       = SDL3GetDisplays
 	sdlPrimaryDisplay = SDL3GetPrimaryDisplay
 	sdlDisplayBounds  = SDL3GetDisplayBounds
 )
 
-// GetPrimaryMonitor returns the monitor the keyboard opens on and its SDL
-// display ID (0 when no display could be read).
+// GetPrimaryMonitor returns the monitor the keyboard opens on and its SDL display ID (0 when none could be read).
 func GetPrimaryMonitor() (MonitorRect, uint32) {
 	displays := sdlDisplays()
 	if len(displays) == 0 {

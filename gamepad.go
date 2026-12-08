@@ -100,11 +100,10 @@ type NavAxis struct {
 	Direction int
 	HeldSince time.Time
 	LastMove  time.Time
-	Tilt      float64 // stick only: deflection past the deadzone, 0..1
+	Tilt      float64 // stick only: past the deadzone, 0..1
 }
 
-// stickTilt maps a stick deflection m (0..1) to how far it is past the
-// deadzone: 0 at the deadzone edge, 1 at full tilt.
+// stickTilt is the deflection past the deadzone, 0 to 1
 func stickTilt(m, dz float64) float64 {
 	if dz >= 1 {
 		return 0
@@ -112,16 +111,14 @@ func stickTilt(m, dz float64) float64 {
 	return math.Min(1, math.Max(0, (m-dz)/(1-dz)))
 }
 
-// mouseCurve shapes the mouse stick deflection m: curve 0 is linear, higher
-// values blend in a cubic ramp from the deadzone edge. Full tilt is unchanged.
+// mouseCurve shapes the mouse deflection: 0 is linear, higher blends in a cubic ramp
 func mouseCurve(m, dz float64, curve int) float64 {
 	c := math.Min(1, math.Max(0, float64(curve)/100))
 	t := stickTilt(m, dz)
 	return (1-c)*m + c*t*t*t
 }
 
-// navInterval is the repeat interval of a nav axis: nav_curve slows the
-// stick on a small tilt, never the d-pad.
+// navInterval is the nav repeat interval, slowed by a small stick tilt
 func (gp *GamepadReader) navInterval(n *NavAxis, stick bool) time.Duration {
 	interval := n.RepeatInterval()
 	if stick {
@@ -130,8 +127,7 @@ func (gp *GamepadReader) navInterval(n *NavAxis, stick bool) time.Duration {
 	return interval
 }
 
-// navCurveFactor is the nav stick repeat speed factor: 1 at full tilt (and
-// for curve 0), down to 0.2 for a small tilt.
+// navCurveFactor is 1 at full tilt, down to 0.2 for a small tilt
 func navCurveFactor(tilt float64, curve int) float64 {
 	c := math.Min(1, math.Max(0, float64(curve)/100))
 	return math.Max(0.2, (1-c)+c*tilt*tilt)
@@ -150,17 +146,17 @@ func (n *NavAxis) RepeatInterval() time.Duration {
 type GamepadReader struct {
 	config     Config
 	fd         *os.File
-	watch      *padWatch // wakes the input side on events
+	watch      *padWatch // wakes the input side
 	grabbed    bool
 	navX       NavAxis
 	navY       NavAxis
 	dpadX      NavAxis
 	dpadY      NavAxis
 	mouseX     float64
-	mouseRemX  float64 // pixel fractions carried to the next pass, so a slow push still moves
+	mouseRemX  float64 // pixel fractions carried to the next pass
 	mouseRemY  float64
 	mouseY     float64
-	mouseLast  time.Time            // the last pass that moved the pointer; zero when the stick is centered
+	mouseLast  time.Time            // last pass that moved the pointer, zero when the stick is centered
 	clock      func() time.Time     // time.Now; tests set it
 	ltActive   bool                 // shift axis held
 	trigActive map[uint16]bool      // other trigger axes held, per axis
@@ -176,8 +172,8 @@ type GamepadReader struct {
 	deviceName string // currently unused; stored for future logging/diagnostics
 	profile    string // controller profile ID, detected on every Open unless set in config
 
-	// swap_xy and swap_ab as configured (auto, true, false). config.Gamepad
-	// holds the values in effect for the open pad, decided again on every Open.
+	// swap_xy and swap_ab as configured (auto, true, false).
+	// config.Gamepad holds the values in effect, decided again on every Open.
 	swapXYSetting, swapABSetting string
 
 	// DInput/HID-generic layout (e.g. 8BitDo over Bluetooth): right stick on
@@ -202,9 +198,8 @@ type GamepadReader struct {
 	dropped     bool // SYN_DROPPED seen: skip events until the next SYN_REPORT
 }
 
-// mouseStep is the time one sensitivity step of pointer movement takes: the
-// draw-paced rate the pointer had before the pad got its own goroutine. A pass
-// after a stall moves at most maxMouseSteps, so the pointer does not jump.
+// mouseStep is the time of one sensitivity step. A pass after a stall
+// moves at most maxMouseSteps.
 const (
 	mouseStep     = time.Second / 60
 	maxMouseSteps = 4.0
@@ -242,9 +237,8 @@ func NewGamepadReader(config Config) *GamepadReader {
 	return gp
 }
 
-// initCombo parses toggle_combo for the driver fixes in effect, so a, b, x
-// and y in a combo are the same places as in the action map.
-// It returns false if the combo is invalid (combo disabled).
+// initCombo parses toggle_combo with the driver fixes applied.
+// It returns false if the combo is invalid.
 func (gp *GamepadReader) initCombo() bool {
 	gp.comboButtons = nil
 	if gp.config.Gamepad.ToggleCombo == "" {
@@ -315,8 +309,8 @@ func (gp *GamepadReader) initButtonMap() {
 		}
 		gp.shiftAxis = absNone
 	} else {
-		// DS3, DS4 and DualSense send each trigger as an axis and as a
-		// button: the axis alone drives it, or every action fires twice.
+		// DS3, DS4 and DualSense send triggers as axis and button. Use the
+		// axis alone, or every action fires twice.
 		for _, t := range []struct{ axis, btn uint16 }{{ABS_Z, BTN_TL2}, {ABS_RZ, BTN_TR2}} {
 			if gp.hasAxis[t.axis] {
 				delete(gp.actionMap.BtnPress, t.btn)
@@ -341,8 +335,8 @@ func (gp *GamepadReader) Open(devicePath string) bool {
 		return false
 	}
 
-	// O_NONBLOCK here, not set by os: then Fd() (ReadEvents) leaves the fd
-	// non-blocking. Without it a read on an idle pad blocks the input side.
+	// O_NONBLOCK at open, not set later: Fd() then leaves the fd non-blocking,
+	// so a read on an idle pad can't block the input side.
 	fd, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0) //nolint:gosec // G304: path is from config or /dev/input
 	if err != nil {
 		errStr := err.Error()
@@ -384,10 +378,8 @@ func (gp *GamepadReader) Open(devicePath string) bool {
 	return true
 }
 
-// applyDevice sets up everything that depends on which pad is open:
-// swap_xy and swap_ab (when auto), the profile, the button map and the combo. Open
-// calls it for every pad, so a reconnect to a different pad starts from
-// the configured values, not from the last pad's.
+// applyDevice sets up what depends on the open pad: swap fixes, profile,
+// button map and combo. Every Open starts from the configured values.
 func (gp *GamepadReader) applyDevice(info deviceInfo) {
 	gp.deviceName = info.Name
 	gp.config.Gamepad.SwapXY = gp.swapXYSetting
@@ -424,7 +416,6 @@ func (gp *GamepadReader) applyDevice(info deviceInfo) {
 	gp.initCombo()
 }
 
-// deviceInfo is what sysfs knows about an evdev node.
 type deviceInfo struct {
 	Name    string
 	Driver  string // kernel driver of the parent device, empty for uinput pads
@@ -432,8 +423,7 @@ type deviceInfo struct {
 	Product string // USB product ID, lower-case hex
 }
 
-// readDeviceInfo reads name, driver, vendor and product of an evdev node such as
-// /dev/input/event5. Missing entries stay empty.
+// readDeviceInfo reads the sysfs info of an evdev node, empty if missing
 func readDeviceInfo(devPath string) deviceInfo {
 	base := filepath.Join("/sys/class/input", filepath.Base(devPath), "device")
 	read := func(p string) string {
@@ -454,9 +444,8 @@ func readDeviceInfo(devPath string) deviceInfo {
 	return info
 }
 
-// isXpadDriver reports whether the driver is xpad, xpadneo or xone. These
-// drivers emit BTN_X (=BTN_NORTH numerically) for the physical X button at
-// the WEST position (legacy evdev convention).
+// xpad, xpadneo and xone emit BTN_X (= BTN_NORTH) for the physical X
+// button at the WEST position.
 func isXpadDriver(driver string) bool {
 	return driver == "xpad" || driver == "xpadneo" || driver == "xone"
 }
@@ -467,8 +456,7 @@ func isXboxName(name string) bool {
 	return strings.Contains(n, "x-box") || strings.Contains(n, "xbox")
 }
 
-// Profile returns the controller profile of the open pad. Before the first
-// Open it is the configured one, or generic for auto.
+// Profile returns the open pad's profile, the configured one before Open
 func (gp *GamepadReader) Profile() ControllerProfile {
 	id := gp.profile
 	if id == "" {
@@ -504,14 +492,12 @@ type inputCandidate struct {
 	name, event string
 }
 
-// gamepadCandidates lists the event nodes in /proc/bus/input/devices text
-// that look like gamepads, in file order.
+// gamepadCandidates lists gamepad event nodes in /proc/bus/input/devices text
 func gamepadCandidates(data string) []inputCandidate {
 	var out []inputCandidate
 	var name, handler, keys string
 	flush := func() {
-		// joydev also takes absolute mice and tablets (a js handler), so
-		// the device must have joystick or gamepad buttons too
+		// joydev also takes absolute mice and tablets, so require joystick buttons
 		if name != "" && strings.Contains(handler, "js") && hasJoystickButtons(keys) {
 			for part := range strings.FieldsSeq(handler) {
 				if strings.HasPrefix(part, "event") {
@@ -537,10 +523,8 @@ func gamepadCandidates(data string) []inputCandidate {
 	return out
 }
 
-// hasJoystickButtons reports whether a "B: KEY=" bitmap sets any code from
-// BTN_JOYSTICK (0x120, DInput pads) to 0x13f (BTN_SOUTH..BTN_THUMBR are
-// 0x130-0x13e). The bitmap is hex words of the kernel's long size, highest
-// word first.
+// hasJoystickButtons reports whether a "B: KEY=" bitmap sets a code from
+// BTN_JOYSTICK (0x120) to 0x13f. Hex words, highest first.
 func hasJoystickButtons(keys string) bool {
 	words := strings.Fields(keys)
 	for code := 0x120; code <= 0x13f; code++ {
@@ -556,9 +540,8 @@ func hasJoystickButtons(keys string) bool {
 	return false
 }
 
-// feed handles one raw evdev event. The kernel sends SYN_DROPPED when its
-// buffer overflowed: what follows up to the next SYN_REPORT is partial, so
-// it is skipped and the pad's real state is read instead.
+// feed handles one raw evdev event. After SYN_DROPPED the data up to the
+// next SYN_REPORT is partial, so it is skipped and the real state is read.
 func (gp *GamepadReader) feed(evType, evCode uint16, value int32) []Action {
 	if evType == evdevEV_SYN && evCode == synDropped {
 		gp.dropped = true
@@ -577,8 +560,8 @@ func (gp *GamepadReader) feed(evType, evCode uint16, value int32) []Action {
 	return nil
 }
 
-// resync reads the pad's real button and axis state after SYN_DROPPED.
-// Without a device (or if the ioctl fails) every button counts as released.
+// resync reads the real button and axis state after SYN_DROPPED.
+// With no device every button counts as released.
 func (gp *GamepadReader) resync() []Action {
 	log.Printf("Gamepad events dropped by the kernel, reading the pad state again")
 	var keys [96]byte
@@ -604,9 +587,8 @@ func (gp *GamepadReader) resync() []Action {
 	return gp.resyncFrom(keys[:], abs)
 }
 
-// resyncFrom releases every button the reader holds that keys (an
-// EVIOCGKEY bitmap) shows released, and feeds each axis its current value.
-// Buttons pressed during the gap are not pressed here: their press is lost.
+// resyncFrom releases buttons that keys shows released and feeds each
+// axis its value. A press lost in the gap stays lost.
 func (gp *GamepadReader) resyncFrom(keys []byte, abs map[uint16]int32) []Action {
 	var actions []Action
 	add := func(a Action) {
@@ -655,10 +637,10 @@ func (gp *GamepadReader) readAxisInfo() {
 	gp.axesKnown = true
 }
 
-// Sticks says which sticks the open pad has: both until a pad is open. On
-// a DInput layout the right stick is on ABS_Z and ABS_RZ. Axes that only
-// go -1 to 1 are a d-pad (some retro pads put theirs on ABS_X and ABS_Y),
-// not a stick; a digital d-pad reporting 0 to 255 still counts as one.
+// Sticks says which sticks the open pad has, both until a pad is open.
+// On a DInput layout the right stick is on ABS_Z/ABS_RZ.
+// Axes spanning only -1 to 1 are a d-pad (some retro pads use ABS_X/Y),
+// not a stick. A 0 to 255 range still counts as a stick.
 func (gp *GamepadReader) Sticks() padSticks {
 	if !gp.axesKnown {
 		return bothSticks
@@ -766,8 +748,8 @@ func (gp *GamepadReader) ReadEvents() []Action {
 		}
 	}
 
-	// Mouse: sensitivity is pixels per mouseStep at full push, however often
-	// the pad is polled. The first pass after a push moves one step.
+	// Sensitivity is pixels per mouseStep at full push, however often polled.
+	// The first pass after a push moves one step.
 	if gp.config.Mouse.Enabled && (math.Abs(gp.mouseX) > 0.01 || math.Abs(gp.mouseY) > 0.01) {
 		steps, t := 1.0, gp.clock()
 		if !gp.mouseLast.IsZero() {
@@ -775,7 +757,7 @@ func (gp *GamepadReader) ReadEvents() []Action {
 		}
 		gp.mouseLast = t
 		s := float64(gp.config.Mouse.Sensitivity) * steps
-		// Fine control: shape the deflection, keep the direction
+		// Shape the deflection, keep the direction
 		if m := math.Hypot(gp.mouseX, gp.mouseY); m > 0 {
 			s *= mouseCurve(m, gp.config.Gamepad.Deadzone, gp.config.Mouse.Curve) / m
 		}
@@ -1011,8 +993,7 @@ func (gp *GamepadReader) checkCombo() Action {
 	}
 	if time.Since(gp.comboFirstPress) <= time.Duration(gp.comboPeriodMs)*time.Millisecond {
 		gp.comboFired = true
-		// The combo shows or hides the keyboard; the release of its
-		// buttons must not act on it as well (A's release would type)
+		// The combo's buttons are swallowed so their release does nothing
 		for _, cb := range gp.comboButtons {
 			for _, code := range cb.BtnCodes {
 				if gp.btnHeld[code] {
@@ -1136,9 +1117,8 @@ func (gp *GamepadReader) Reconnect() bool {
 	return gp.Open(path)
 }
 
-// Ready fires when the pad has events to read. ok is false when the fd
-// cannot be watched: the input side must poll. With no pad open the channel
-// is nil: nothing to wait for but the reconnect timer.
+// Ready fires when the pad has events. ok is false if the fd cannot be
+// watched, so poll. Nil channel with no pad: only the reconnect timer.
 func (gp *GamepadReader) Ready() (ch <-chan struct{}, ok bool) {
 	if gp.fd == nil {
 		return nil, true

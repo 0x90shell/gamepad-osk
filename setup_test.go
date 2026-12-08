@@ -108,7 +108,6 @@ func TestRealUser(t *testing.T) {
 	}
 }
 
-// ruleLines drops comments and blank lines.
 func ruleLines(s string) []string {
 	var out []string
 	for line := range strings.SplitSeq(s, "\n") {
@@ -137,8 +136,6 @@ func TestSetupFilesMatchRepo(t *testing.T) {
 	}
 }
 
-// installOutput runs runInstall with stdout in a file and returns the exit
-// code and what it printed.
 func installOutput(t *testing.T) (int, string) {
 	t.Helper()
 	f, err := os.CreateTemp(t.TempDir(), "out")
@@ -154,7 +151,7 @@ func installOutput(t *testing.T) (int, string) {
 	return code, string(out)
 }
 
-// A file --install cannot write makes it exit 1 and say so (B5).
+// An unwritable file makes --install exit 1 and say so.
 func TestRunInstallExitCode(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("as root runInstall writes /etc")

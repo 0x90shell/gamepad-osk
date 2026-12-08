@@ -11,9 +11,8 @@ import (
 	"strings"
 )
 
-// Packages (AUR) own the /usr/lib copies. --setup --install as root writes
-// the /etc copies, the place for files an admin adds by hand: pacman never
-// conflicts with them. A file in /etc overrides the /usr/lib one.
+// Packages (AUR) own the /usr/lib copies. As root, --setup --install writes /etc,
+// which overrides them and never conflicts with pacman.
 const (
 	udevRulePkg    = "/usr/lib/udev/rules.d/80-gamepad-osk.rules"
 	udevRuleEtc    = "/etc/udev/rules.d/80-gamepad-osk.rules"
@@ -21,7 +20,6 @@ const (
 	serviceUnitEtc = "/etc/systemd/user/gamepad-osk.service"
 )
 
-// firstExisting returns the first path that exists, or "".
 func firstExisting(paths ...string) string {
 	for _, p := range paths {
 		if _, err := os.Stat(p); err == nil {
@@ -31,7 +29,6 @@ func firstExisting(paths ...string) string {
 	return ""
 }
 
-// writeSetupFile writes content to path and prints the result line.
 func writeSetupFile(label, path, content string) bool {
 	existed := firstExisting(path) != ""
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil { //nolint:gosec // G301: system or user config dir
@@ -91,7 +88,7 @@ func canWritePath(path string) bool {
 }
 
 // runSetup performs system diagnostics (install=false) or deployment (install=true).
-// runSetup checks or installs. configPath is the --config file, or empty.
+// configPath is the --config file, or empty.
 func runSetup(install bool, configPath string) int {
 	if install {
 		return runInstall(configPath)
@@ -192,7 +189,7 @@ func runDiagnose(configPath string) int {
 	}
 
 	// 5. config: the file the app would read (--config, else first found)
-	// Suppress log output from config parsing; the problems are listed below.
+	// Quiet config parsing. The problems are listed below.
 	log.SetOutput(io.Discard)
 	cfg := ReadConfig(configPath)
 	log.SetOutput(os.Stderr)
@@ -247,14 +244,13 @@ func runInstall(configPath string) int {
 	fmt.Println()
 	failed := false // a file could not be written: exit 1
 
-	// 1. udev rules: the package's copy wins; else ours goes in /etc
+	// 1. udev rules: the package's copy wins. Otherwise ours goes in /etc.
 	switch {
 	case firstExisting(udevRulePkg) != "":
 		fmt.Printf("  %-14s %s %s (installed by your package)\n", "udev rules", colorGreen("[✓]"), udevRulePkg)
 	case canWritePath(udevRuleEtc):
 		if writeSetupFile("udev rules", udevRuleEtc, udevRuleContent) {
-			// The rule is on disk: if udevd cannot load it now, it applies
-			// after a reboot or a replug, so this is a warning only
+			// If udevd cannot load the rule now, it applies after a reboot or replug. So this only warns.
 			ctx := context.Background()
 			for _, step := range []struct{ label, arg string }{
 				{"udev reload", "control --reload-rules"}, {"udev trigger", "trigger"},
@@ -277,8 +273,7 @@ func runInstall(configPath string) int {
 		fmt.Printf("  %-14s   %s\n", "", colorDim("sudo gamepad-osk --setup --install"))
 	}
 
-	// 2. config (not with --config: that file is the only one used, and not
-	// as root: the user's own first run creates it, owned by the user)
+	// 2. config (not with --config, not as root: the user's first run creates it)
 	userCfg := UserConfigPath()
 	if geteuid() == 0 {
 		fmt.Printf("  %-14s %s skipped as root: created by your user on first run\n", "config", colorDim("[~]"))
@@ -309,9 +304,8 @@ func runInstall(configPath string) int {
 		}
 	}
 
-	// 3. systemd service: the package's unit wins. Root writes /etc; a
-	// user writes ~/.config only if no system-wide unit exists, since a
-	// user unit would shadow it.
+	// 3. systemd service: the package's unit wins. Root writes /etc. A user writes ~/.config
+	// only when no system unit exists, since a user unit would shadow it.
 	exePath := "/usr/bin/gamepad-osk"
 	if exe, err := os.Executable(); err == nil {
 		exePath = exe
@@ -330,8 +324,7 @@ func runInstall(configPath string) int {
 		failed = !writeSetupFile("systemd", systemdUserServicePath(), unit) || failed
 	}
 
-	// 4. group membership hint. Under sudo, device access says nothing
-	// about the user's own access, so only the group counts.
+	// 4. group membership hint. Under sudo only the group counts, not device access.
 	if inGroup, _ := isUserInGroup("input"); !inGroup {
 		f, err := os.OpenFile("/dev/uinput", os.O_RDWR, 0) //nolint:gosec // G304: constant path
 		if err == nil {
@@ -357,8 +350,7 @@ func runInstall(configPath string) int {
 	return 0
 }
 
-// systemdExecPath makes a binary path safe for ExecStart: systemd expands
-// % specifiers and $ variables, and splits words on spaces.
+// systemdExecPath makes a path safe for ExecStart. systemd expands % and $ and splits on spaces.
 func systemdExecPath(p string) string {
 	p = strings.NewReplacer("%", "%%", "$", "$$").Replace(p)
 	if !strings.ContainsAny(p, " \t\"'\\") {

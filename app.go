@@ -18,8 +18,8 @@ import (
 var themeOrder []string
 var isWayland bool
 
-// waylandLayerShell: the Wayland compositor offers wlr-layer-shell (probed
-// before SDL starts). layerShellMode: the window is a layer surface.
+// waylandLayerShell: compositor offers wlr-layer-shell (probed before SDL).
+// layerShellMode: the window is a layer surface.
 var waylandLayerShell, layerShellMode bool
 
 func init() {
@@ -62,7 +62,7 @@ type App struct {
 	grabPending      bool
 	grabPendingUntil time.Time
 
-	// IPC hold and restart. holds and holdWait are under lock.
+	// IPC hold and restart (holds, holdWait under lock)
 	holds      int             // open hold connections: no show while > 0
 	holdWait   []chan struct{} // new holds waiting for the hide
 	restart    atomic.Bool     // Run returned for a restart: main runs the binary again
@@ -71,7 +71,7 @@ type App struct {
 	layerClosedAt time.Time // last time the compositor closed the layer surface
 	followedAt    time.Time // last check for a program started while shown
 
-	// The physical keyboards' Caps Lock light, read while shown (checkCapsLock)
+	// Caps Lock light of the physical keyboards (checkCapsLock)
 	capsOn    func(now time.Time) bool // nil: not read
 	capsAt    time.Time                // last read
 	capsKnown bool                     // read since the last show
@@ -84,11 +84,11 @@ type App struct {
 	win  windowOps
 	now  func() time.Time // nil: time.Now
 
-	// Main thread: when the window was shown, and whether its first frame was logged (noteShown)
+	// Main thread: show time, first frame logged (noteShown)
 	showFrom             time.Time
 	showDone, showWarned bool
 
-	// Between the input goroutine and the main thread (runThreaded)
+	// Input goroutine to main thread (runThreaded)
 	ui         uiSink                        // nil: directUI
 	jobs       jobQueue                      // window, renderer and file work for main
 	frame      atomic.Pointer[KeyboardState] // latest copy for main to draw
@@ -119,9 +119,9 @@ func (app *App) Run() error {
 	theme := GetTheme(cfg.Theme.Name)
 
 	// Prefer native Wayland over XWayland when running in a Wayland session,
-	// unless the compositor has no layer-shell (GNOME): a Wayland window
-	// there cannot place itself, stay on top or refuse focus, but an X11
-	// override-redirect window under XWayland can.
+	// unless the compositor lacks layer-shell (GNOME). There a Wayland window
+	// can't place itself, stay on top or refuse focus. An XWayland
+	// override-redirect one can.
 	if os.Getenv("WAYLAND_DISPLAY") != "" && os.Getenv("SDL_VIDEODRIVER") == "" {
 		layerShell := probeLayerShell()
 		driver := chooseVideoDriver(layerShell, os.Getenv("DISPLAY") != "")
@@ -158,7 +158,7 @@ func (app *App) Run() error {
 	pad := int32(cfg.Keys.Padding) //nolint:gosec // G115: padding fits in int32
 	statusH := max32(20, int32(float64(unit)*0.4))
 	width, height := CalcWindowSize(layout, unit, pad, statusH)
-	// fonts before the window: the legend's height is measured in them
+	// Fonts first, the legend height is measured in them
 	fnt, err := openFonts(unit)
 	if err != nil {
 		return err
@@ -205,8 +205,7 @@ func (app *App) Run() error {
 			return err
 		}
 	case isWayland:
-		// Wayland without layer-shell and without XWayland: a normal window,
-		// the best a client can do there. The compositor places it.
+		// No layer-shell and no XWayland: a normal window, the compositor places it
 		SDL3SetHint("SDL_WINDOW_ACTIVATE_WHEN_SHOWN", "0")
 		window, err = SDL3CreateWindowWithProps("gamepad-osk", 0, 0, width, height,
 			true, true, true, false)
@@ -307,8 +306,7 @@ func (app *App) Run() error {
 	ipc := NewIPCServer(func(cmd string, conn net.Conn) { app.ipcCommand(cmd, conn) })
 	if err := ipc.Start(); err != nil {
 		if errors.Is(err, errInstanceRunning) {
-			// Lost a start race with another instance: two keyboards would
-			// fight over the pad, and this one's exit would end --toggle
+			// Lost a start race: two keyboards would fight over the pad
 			return errors.New("another instance is already running")
 		}
 		log.Printf("Warning: IPC server failed: %v", err)
@@ -316,11 +314,10 @@ func (app *App) Run() error {
 	defer ipc.Stop()
 
 	kb := NewKeyboardState(layout)
-	// after the open: swap_xy may have been auto-detected
+	// swap_xy may have been auto-detected at open
 	padMarks(kb, gamepad.config, gamepad.Profile(), gamepad.Sticks(), app.daemon)
 	if cut := legendCut(kb.Legend, width-2*pad, rend.legendMeasure(unit)); len(cut) > 0 {
-		// Flip view and On/Off go first by design: a plain line only when
-		// more had to go
+		// Flip view and On/Off go first, a plain line only when more had to go
 		logf := Debugf
 		if slices.ContainsFunc(cut, func(t string) bool { return !slices.Contains(legendDropOrder, t) }) {
 			logf = log.Printf
@@ -358,7 +355,7 @@ func (app *App) Run() error {
 				SetNoFocusHints(window)
 			}
 		}
-		// Layer-shell: first frame renders after configure arrives via SDL event pump
+		// Layer-shell: first frame comes after configure
 	}
 
 	app.runThreaded()
@@ -377,8 +374,7 @@ func (app *App) handleAction(a Action, kb *KeyboardState, inj *Injector, rend sc
 		return
 	}
 
-	// The desktop draws the mouse cursor: moving it leaves the keyboard as it is,
-	// so no redraw (it came about 250 times a second while the stick was held).
+	// The desktop draws the cursor, so moving it needs no redraw
 	if a.Type != ActionMouseMove {
 		rend.MarkDirty()
 	}
@@ -492,11 +488,9 @@ func (app *App) handleAction(a Action, kb *KeyboardState, inj *Injector, rend sc
 	}
 }
 
-// placementArea is the part of the monitor the keyboard is placed in. On X11
-// it is the workarea (wa, when ok) cut to the monitor, so panels are left
-// out. When that leaves out nothing, the panels' struts are read instead:
-// with several monitors XFCE reports one workarea for all of them, without
-// the panel gaps.
+// placementArea is the part of the monitor the keyboard goes in. On X11 it is the
+// workarea cut to the monitor. If that cuts nothing, panel struts are used,
+// because XFCE gives one workarea for all monitors.
 func placementArea(mon, wa MonitorRect, ok bool, struts func(MonitorRect) (top, bottom, left, right int32)) MonitorRect {
 	if !ok || wa.W <= 0 || wa.H <= 0 {
 		return mon
@@ -517,8 +511,7 @@ func placementArea(mon, wa MonitorRect, ok bool, struts func(MonitorRect) (top, 
 	return area
 }
 
-// The window and X11 calls of togglePosition and computeY, variables so
-// tests can fake them.
+// The window and X11 calls of togglePosition and computeY are variables so tests can fake them.
 var (
 	fullscreenActive = IsFullscreenActive
 	layerShellUp     = hasLayerShell
@@ -526,8 +519,7 @@ var (
 	moveWindow       = SDL3SetWindowPosition
 )
 
-// togglePosition moves the keyboard between the top and the bottom of the
-// screen and saves it (main thread: window calls).
+// togglePosition moves the keyboard between top and bottom and saves it. Run it on the main thread.
 func (app *App) togglePosition() {
 	app.posTop = !app.posTop
 	if app.posTop {
@@ -568,10 +560,8 @@ func (app *App) startRepeat(action ActionType) {
 	app.repeatInitial = true
 }
 
-// releasePadHolds lets go of everything a held pad button or trigger was
-// keeping down, for a pad that disconnects mid-hold: its releases never
-// arrive. Key repeat, a held Shift, mouse buttons, a pending long press and
-// the accent popup end; toggled keys (Caps, sticky modifiers, Alt-Tab) stay.
+// releasePadHolds lets go of what a held pad button or trigger kept down, for a pad that
+// disconnects mid-hold. Toggled keys (Caps, sticky modifiers, Alt-Tab) stay.
 func (app *App) releasePadHolds(kb *KeyboardState, inj *Injector) {
 	app.stopRepeat()
 	if kb.ShiftHeld {
@@ -590,8 +580,7 @@ func (app *App) stopRepeat() {
 	app.repeatAction = ActionNone
 }
 
-// slowDrawSetting reads the slow-frame test setting: a whole number of ms,
-// anything else is off.
+// slowDrawSetting reads the slow-frame test setting in ms. Anything else is off.
 func slowDrawSetting(v string) time.Duration {
 	ms, err := strconv.Atoi(v)
 	if err != nil || ms <= 0 {
@@ -600,7 +589,6 @@ func slowDrawSetting(v string) time.Duration {
 	return time.Duration(ms) * time.Millisecond
 }
 
-// opacityPath is how the window is made see-through.
 type opacityPath int
 
 const (
@@ -610,9 +598,8 @@ const (
 	opacityLayer                      // layer surface without alpha modifier: renderer draws see-through
 )
 
-// chooseOpacityPath picks the opacity method. Layer-shell attaches on each
-// show (daemon mode starts hidden), so this is decided after every attach,
-// not once at startup. Window opacity has no effect on a layer surface.
+// chooseOpacityPath picks the opacity method. Layer-shell attaches on each show (daemon starts hidden),
+// so decide after every attach. Window opacity has no effect on a layer surface.
 func chooseOpacityPath(opacity float64, layerShell, alphaModifier bool) opacityPath {
 	switch {
 	case opacity >= 1:
@@ -626,8 +613,7 @@ func chooseOpacityPath(opacity float64, layerShell, alphaModifier bool) opacityP
 	}
 }
 
-// applyOpacity sets the configured opacity by the method that works on the
-// current window. Call it after each show.
+// applyOpacity sets the opacity by the method that works on the current window. Call it after each show.
 func applyOpacity(window *Window, rend *Renderer, opacity float64) {
 	path := chooseOpacityPath(opacity, hasLayerShell(), hasAlphaModifier())
 	rend.layerOpacity = 1
@@ -645,8 +631,8 @@ func applyOpacity(window *Window, rend *Renderer, opacity float64) {
 	}
 }
 
-// chooseVideoDriver picks SDL's video driver in a Wayland session from the
-// layer-shell probe (1 yes, 0 no, -1 failed) and whether XWayland is there.
+// chooseVideoDriver picks SDL's video driver in Wayland from the layer-shell probe
+// (1 yes, 0 no, -1 failed) and whether XWayland is there.
 func chooseVideoDriver(layerShell int, hasXWayland bool) string {
 	if layerShell == 0 && hasXWayland {
 		return "x11"

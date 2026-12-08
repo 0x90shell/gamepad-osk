@@ -585,8 +585,8 @@ func initX11Detection() {
 	}
 }
 
-// installGoneDeviceHandler keeps a vanished input device from ending the app
-// (see install_gone_device_handler): 1 installed, 0 no XInput, -1 no display.
+// installGoneDeviceHandler keeps a vanished input device from ending the app.
+// It returns 1 installed, 0 no XInput, -1 no display.
 func installGoneDeviceHandler() int {
 	return int(C.install_gone_device_handler())
 }
@@ -600,8 +600,7 @@ func SaveFocusedWindow() {
 	C.save_focused_window()
 }
 
-// ActiveWindowIsNew reports whether the active window is a program started
-// since the last SaveFocusedWindow (a game launched after the keyboard).
+// ActiveWindowIsNew reports whether the active window is a program started since the last SaveFocusedWindow.
 func ActiveWindowIsNew() bool {
 	if !hasX11 {
 		return false
@@ -609,10 +608,7 @@ func ActiveWindowIsNew() bool {
 	return C.active_window_is_new() != 0
 }
 
-// FollowNewProgram saves the focus again when the active window is a program
-// started since the last save (a game launched while the keyboard is up), so
-// hide returns to it. A window that was already open (a stray click) does
-// not count: hide undoes that. Reports whether it saved.
+// FollowNewProgram saves the focus again when a program started since the last save is active.
 func FollowNewProgram() bool {
 	if !ActiveWindowIsNew() {
 		return false
@@ -628,12 +624,8 @@ func RestoreFocus() {
 	C.restore_focus()
 }
 
-// ReturnFocus runs on hide: the focus goes back to the window saved at show,
-// and the pointer too when that window is a fullscreen game. A program
-// started since the save (a game launched after the keyboard) has the focus
-// the user wants: it and the pointer are left alone. FollowNewProgram
-// catches most such programs while shown; this covers one started in the
-// last poll before hide.
+// ReturnFocus runs on hide. The focus goes back to the saved window, and the pointer too if it is a fullscreen game.
+// A program started since the save keeps both.
 func ReturnFocus() {
 	if ActiveWindowIsNew() {
 		return
@@ -657,8 +649,7 @@ func GetWorkarea() (x, y, w, h int32, ok bool) {
 	return int32(cx), int32(cy), int32(cw), int32(ch), true
 }
 
-// goneDeviceIgnoredForTest reports whether the X error handler lets an error
-// with this code through as a vanished device, XInput's first error at first.
+// goneDeviceIgnoredForTest is a test hook for the gone-device error handler.
 func goneDeviceIgnoredForTest(code, first int) bool {
 	return C.gone_device_handler_for_test(C.int(code), C.int(first)) == 0
 }
@@ -700,8 +691,7 @@ func IsFullscreenActive() bool {
 }
 
 // IsSavedWindowFullscreen checks if the window saved by SaveFocusedWindow is
-// fullscreen: its toplevel, then the window that was active at the save (the
-// game inside a window manager frame). Survives stale window IDs.
+// fullscreen: its toplevel, then the window active at the save.
 func IsSavedWindowFullscreen() bool {
 	if !hasX11 {
 		return false

@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// 3.10: curve 0 is the old linear response, full tilt is unchanged at every
-// strength, a small tilt gets slower the stronger the curve, never faster with more tilt.
+// Curve 0 is linear, full tilt is unchanged, a small tilt gets slower the stronger the curve
 func TestMouseCurve(t *testing.T) {
 	dz := 0.25
 	for _, m := range []float64{0.3, 0.5, 1, 1.4} {
@@ -37,7 +36,7 @@ func TestMouseCurve(t *testing.T) {
 	}
 }
 
-// 3.10: the nav repeat factor is 1 with curve 0 and at full tilt, 0.2 at least.
+// The nav factor is 1 with curve 0 and at full tilt, 0.2 at least
 func TestNavCurveFactor(t *testing.T) {
 	for _, tilt := range []float64{0, 0.3, 1} {
 		if f := navCurveFactor(tilt, 0); f != 1 {
@@ -58,7 +57,7 @@ func TestNavCurveFactor(t *testing.T) {
 	}
 }
 
-// curveTotal is the pixels moved on X over 100 passes with ABS_RX at push and the given curve.
+// curveTotal is the X pixels moved over 100 passes at the given push and curve
 func curveTotal(t *testing.T, curve int, push float64) int {
 	t.Helper()
 	gp := padWithEvents(t, 10, [3]int32{evdevEV_ABS, ABS_RX, int32(push * 32767)})
@@ -74,8 +73,7 @@ func curveTotal(t *testing.T, curve int, push float64) int {
 	return total
 }
 
-// 3.10: through the real mouse step, curve 100 moves a half tilt clearly less than curve 0, and
-// full tilt the same.
+// Curve 100 moves a half tilt clearly less than curve 0, full tilt the same
 func TestMouseStepCurve(t *testing.T) {
 	if off, on := curveTotal(t, 0, 0.5), curveTotal(t, 100, 0.5); on*3 > off {
 		t.Errorf("half tilt: %d px with curve 100, %d with curve 0; want under a third", on, off)
@@ -85,7 +83,7 @@ func TestMouseStepCurve(t *testing.T) {
 	}
 }
 
-// 3.10: with curve 0 a diagonal push moves exactly as before on both axes.
+// With curve 0 a diagonal push moves both axes as before
 func TestMouseCurveOffKeepsDiagonal(t *testing.T) {
 	gp := padWithEvents(t, 10, [3]int32{evdevEV_ABS, ABS_RX, 26000}, [3]int32{evdevEV_ABS, ABS_RY, 26000})
 	dx, dy := 0, 0
@@ -104,7 +102,7 @@ func TestMouseCurveOffKeepsDiagonal(t *testing.T) {
 	}
 }
 
-// 3.10: the nav stick records how far past the deadzone it is; the d-pad does not.
+// The nav stick records its tilt past the deadzone, the d-pad does not
 func TestNavStickTilt(t *testing.T) {
 	gp := padWithEvents(t, 10, [3]int32{evdevEV_ABS, int32(gp0NavX()), 19660} /* 0.6 */)
 	gp.ReadEvents()
@@ -117,14 +115,13 @@ func TestNavStickTilt(t *testing.T) {
 	}
 }
 
-// gp0NavX is the nav stick's X axis with the default config.
 func gp0NavX() uint16 {
 	gp := NewGamepadReader(DefaultConfig())
 	gp.initButtonMap()
 	return gp.navAxisX
 }
 
-// 3.10: both settings survive a write and a read, and the config file names them.
+// Both settings survive a write and a read
 func TestCurveRoundTrip(t *testing.T) {
 	cfg := DefaultConfig()
 	if cfg.Mouse.Curve != 0 || cfg.Gamepad.NavCurve != 0 {
@@ -147,7 +144,7 @@ func TestCurveRoundTrip(t *testing.T) {
 	}
 }
 
-// 3.10: nav_curve slows the stick on a small tilt, never the d-pad; curve 0 changes nothing.
+// nav_curve slows the stick on a small tilt, never the d-pad
 func TestNavInterval(t *testing.T) {
 	gp := NewGamepadReader(DefaultConfig())
 	n := &NavAxis{Tilt: 0.1}
@@ -167,7 +164,7 @@ func TestNavInterval(t *testing.T) {
 	}
 }
 
-// 3.10: a deadzone of 1 leaves no travel: the tilt is 0, not a division by zero.
+// A deadzone of 1 gives tilt 0, not a division by zero
 func TestStickTiltFullDeadzone(t *testing.T) {
 	for _, m := range []float64{0, 0.5, 1} {
 		if got := stickTilt(m, 1); got != 0 {

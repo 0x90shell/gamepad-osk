@@ -34,7 +34,6 @@ func TTF3CloseFont(f *Font) {
 	}
 }
 
-// TTF3SetBold draws the font's text in bold.
 func TTF3SetBold(f *Font) {
 	C.TTF_SetFontStyle((*C.TTF_Font)(f.ptr), C.TTF_STYLE_BOLD)
 }
@@ -51,7 +50,6 @@ func TTF3RenderTextBlended(f *Font, text string, color Color) (*Surface, error) 
 	return &Surface{ptr: unsafe.Pointer(surf)}, nil
 }
 
-// TTF3FontHasGlyph reports whether the font has a glyph for r.
 func TTF3FontHasGlyph(f *Font, r rune) bool {
 	return bool(C.TTF_FontHasGlyph((*C.TTF_Font)(f.ptr), C.Uint32(r)))
 }
@@ -65,11 +63,9 @@ func TTF3GetStringSize(f *Font, text string) (int32, int32) {
 	return int32(w), int32(h)
 }
 
-// GlyphInk is where a glyph's ink is: x from the pen position, y up from
-// the baseline (miny is negative under it).
+// Where a glyph's ink is: x from the pen, y up from the baseline.
 type GlyphInk struct{ MinX, MaxX, MinY, MaxY float32 }
 
-// TTF3GlyphInk returns r's ink in f, and false when f lacks r.
 func TTF3GlyphInk(f *Font, r rune) (GlyphInk, bool) {
 	var minx, maxx, miny, maxy, adv C.int
 	if !C.TTF_GetGlyphMetrics((*C.TTF_Font)(f.ptr), C.Uint32(r), &minx, &maxx, &miny, &maxy, &adv) {
@@ -78,7 +74,6 @@ func TTF3GlyphInk(f *Font, r rune) (GlyphInk, bool) {
 	return GlyphInk{float32(minx), float32(maxx), float32(miny), float32(maxy)}, true
 }
 
-// TTF3FontAscent is how far f's line box reaches above the baseline.
 func TTF3FontAscent(f *Font) int32 {
 	return int32(C.TTF_GetFontAscent((*C.TTF_Font)(f.ptr)))
 }

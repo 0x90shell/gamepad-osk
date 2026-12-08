@@ -6,9 +6,8 @@ import (
 	"testing"
 )
 
-// x11Child runs body in a child process on its own Xvfb, 1600x600: the left
-// 800 px are the game's monitor, the right half "monitor 2". A child, because
-// an Xlib error can end the process and hasX11 is global.
+// Runs body in a child on its own Xvfb, 1600x600 (the right half is monitor 2).
+// A child, since an Xlib error can end the process.
 func x11Child(t *testing.T, name string, body func(t *testing.T)) {
 	t.Helper()
 	if os.Getenv("OSK_X11_CHILD") == name {
@@ -24,9 +23,7 @@ func x11Child(t *testing.T, name string, body func(t *testing.T)) {
 	}
 }
 
-// game is a window that has focus and is the active window, as a window
-// manager would have it after a click. It sits on the right half ("monitor
-// 2"), away from 0,0, so a warp to the wrong origin shows.
+// A focused, active window, as after a click.
 func game(parent uint64, x, y, w, h int, fullscreen bool) uint64 {
 	testAtoms()
 	win := testWindow(parent, x, y, w, h)
@@ -45,11 +42,7 @@ func pointerAt(t *testing.T, x, y int, why string) {
 	}
 }
 
-// U85: on hide the pointer comes back to the middle of a fullscreen game
-// when it was outside it (on the other monitor, moved there with the right
-// stick: Kingdom Rush was minimized by a click there, 2026-04); inside the
-// game it stays where it is, up to the game's last pixel. A windowed game does
-// not read as fullscreen (hide only warps for one that does).
+// On hide the pointer returns to the middle of a fullscreen game if it was outside.
 func TestWarpPointerIfOutside(t *testing.T) {
 	x11Child(t, "TestWarpPointerIfOutside", func(t *testing.T) {
 		game(0, 800, 100, 640, 480, true)
@@ -80,9 +73,7 @@ func TestWarpPointerIfOutside(t *testing.T) {
 	})
 }
 
-// U86: hide gives focus back to the window that had it at show; if that
-// window is gone, or unmapped (Wine hides windows: BadMatch), the process
-// survives (with Xlib's default error handler it would end here).
+// A gone or unmapped saved window must not end the process.
 func TestRestoreFocus(t *testing.T) {
 	x11Child(t, "TestRestoreFocus", func(t *testing.T) {
 		g := game(0, 800, 0, 800, 600, true)
@@ -103,10 +94,7 @@ func TestRestoreFocus(t *testing.T) {
 	})
 }
 
-// U87: under a window manager the game sits in a frame, and the focus can be
-// on a window inside the game (Wine). The fullscreen state is on the game,
-// the frame is the top-level: the game still reads as fullscreen (through
-// _NET_ACTIVE_WINDOW) and the pointer goes to the middle of the frame.
+// A framed game with focus on a window inside it still reads as fullscreen.
 func TestWarpPointerFramedGame(t *testing.T) {
 	x11Child(t, "TestWarpPointerFramedGame", func(t *testing.T) {
 		frame := testWindow(0, 800, 100, 640, 480)
@@ -126,10 +114,7 @@ func TestWarpPointerFramedGame(t *testing.T) {
 	})
 }
 
-// U88: a windowed game had focus at show; another window, fullscreen on the
-// other monitor, is the active one at hide. The game is not fullscreen, so
-// the pointer must not be sent into it (fixed 2026-11-22: the active window
-// counted whatever it was).
+// No warp into another fullscreen window when the saved game is windowed.
 func TestNoWarpForAnotherFullscreenWindow(t *testing.T) {
 	x11Child(t, "TestNoWarpForAnotherFullscreenWindow", func(t *testing.T) {
 		game(0, 0, 0, 600, 400, false)
@@ -143,9 +128,7 @@ func TestNoWarpForAnotherFullscreenWindow(t *testing.T) {
 	})
 }
 
-// U89: the focus is on a separate top-level window of the game (a Wine or SDL
-// helper, not inside the game's window) while the game is the active window:
-// the game still reads as fullscreen, as in April 2026.
+// Focus is on a separate helper top-level while the game is the active window, and the game still reads as fullscreen.
 func TestFullscreenWithHelperFocus(t *testing.T) {
 	x11Child(t, "TestFullscreenWithHelperFocus", func(t *testing.T) {
 		game(0, 800, 0, 800, 600, true)
@@ -160,10 +143,7 @@ func TestFullscreenWithHelperFocus(t *testing.T) {
 	})
 }
 
-// U90: the keyboard started during a terminal session, then a game was
-// launched: at hide the active window is the game, which was not open at the
-// save, so hide leaves it alone (fixed 2026-11-22: focus went back to the
-// terminal and the game lost it, like BallxPit's pad in 2026-04).
+// A program launched after the keyboard keeps the focus on hide.
 func TestNewProgramKeepsFocus(t *testing.T) {
 	x11Child(t, "TestNewProgramKeepsFocus", func(t *testing.T) {
 		terminal := game(0, 0, 0, 800, 600, false)
@@ -177,9 +157,7 @@ func TestNewProgramKeepsFocus(t *testing.T) {
 	})
 }
 
-// U91: the keyboard started (or shown) during a game; a stray click made an
-// already open window active. It is not new: hide gives the game its focus
-// back, as before. Nothing active, or the saved window: not new either.
+// A stray click on an open window is not a new program.
 func TestStrayClickIsNotNew(t *testing.T) {
 	x11Child(t, "TestStrayClickIsNotNew", func(t *testing.T) {
 		g := game(0, 0, 0, 800, 600, true)
@@ -201,11 +179,7 @@ func TestStrayClickIsNotNew(t *testing.T) {
 	})
 }
 
-// U92: the Kingdom Rush case (2026-04): a framed fullscreen game, the pointer
-// taken to monitor 2 and a click on a window there (it becomes active). On
-// hide the game still reads as fullscreen and the pointer comes back to the
-// middle of its frame (fixed 2026-11-22: the check looked at the frame and at
-// the clicked window only, so the pointer stayed on monitor 2).
+// Framed fullscreen game, pointer taken to monitor 2 by a click: it comes back.
 func TestWarpAfterStrayClick(t *testing.T) {
 	x11Child(t, "TestWarpAfterStrayClick", func(t *testing.T) {
 		frame := testWindow(0, 0, 0, 800, 600)
@@ -225,10 +199,7 @@ func TestWarpAfterStrayClick(t *testing.T) {
 	})
 }
 
-// U93: the game minimized itself when the click took its focus (SDL does in
-// exclusive fullscreen). X refuses focus to an unmapped window, so hide asks
-// the window manager to activate the game, as Alt+Tab would (fixed
-// 2026-11-22: it stayed minimized). A game still on screen just gets focus.
+// A minimized game is activated through the window manager.
 func TestRestoreMinimizedGame(t *testing.T) {
 	x11Child(t, "TestRestoreMinimizedGame", func(t *testing.T) {
 		g := game(0, 0, 0, 800, 600, true)
@@ -253,10 +224,7 @@ func TestRestoreMinimizedGame(t *testing.T) {
 	})
 }
 
-// U94: the keyboard was shown over a terminal, then a game was launched (it
-// becomes active): the game becomes the window hide returns to. After that a
-// stray click on a window already open is not followed, and hide gives the
-// focus back to the game (fixed 2026-11-22: it went back to the terminal).
+// A new program becomes the saved window, a stray click does not.
 func TestFollowNewProgram(t *testing.T) {
 	x11Child(t, "TestFollowNewProgram", func(t *testing.T) {
 		terminal := game(0, 0, 0, 800, 600, false)
@@ -283,10 +251,7 @@ func TestFollowNewProgram(t *testing.T) {
 	})
 }
 
-// U96: hide within one follow poll of a new program (FollowNewProgram has not
-// saved it yet). The keyboard was shown over a fullscreen game, then another
-// program started on monitor 2 and took the focus: ReturnFocus leaves the
-// focus and the pointer with it, not back on the game.
+// Hide within one poll of a new program leaves focus and pointer alone.
 func TestReturnFocusLeavesNewProgram(t *testing.T) {
 	x11Child(t, "TestReturnFocusLeavesNewProgram", func(t *testing.T) {
 		g := game(0, 0, 0, 800, 600, true)
@@ -303,9 +268,7 @@ func TestReturnFocusLeavesNewProgram(t *testing.T) {
 	})
 }
 
-// U97: the usual hide: the window that had the focus at show was open
-// already, so ReturnFocus gives the fullscreen game its focus back and brings
-// the pointer to its middle.
+// The usual hide: focus and pointer go back to the fullscreen game.
 func TestReturnFocusToSavedGame(t *testing.T) {
 	x11Child(t, "TestReturnFocusToSavedGame", func(t *testing.T) {
 		g := game(0, 800, 0, 800, 600, true)
@@ -323,8 +286,7 @@ func TestReturnFocusToSavedGame(t *testing.T) {
 	})
 }
 
-// U98: hide back to a windowed game: the focus goes back, the pointer stays
-// where the user left it (only a fullscreen game gets it back).
+// Windowed game: focus goes back, the pointer stays.
 func TestReturnFocusWindowedNoWarp(t *testing.T) {
 	x11Child(t, "TestReturnFocusWindowedNoWarp", func(t *testing.T) {
 		g := game(0, 800, 0, 600, 400, false)

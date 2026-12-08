@@ -9,7 +9,6 @@ import (
 	"time"
 )
 
-// useTempSocket points the IPC socket at a temp dir for one test.
 func useTempSocket(t *testing.T) {
 	t.Helper()
 	old := sockPath
@@ -49,8 +48,8 @@ func TestIPCRoundTrip(t *testing.T) {
 	waitCommand(t, got, "toggle", time.Second)
 }
 
-// A second instance that loses the start race must fail with
-// errInstanceRunning, and its Stop must leave the first one's socket.
+// A second instance losing the start race fails with errInstanceRunning,
+// and its Stop leaves the first socket
 func TestIPCSecondInstance(t *testing.T) {
 	useTempSocket(t)
 	_, got := startTestServer(t)
@@ -69,8 +68,7 @@ func TestIPCSecondInstance(t *testing.T) {
 	waitCommand(t, got, "toggle", time.Second)
 }
 
-// A client that connects and sends nothing delays later commands by at
-// most the read deadline (1 s), instead of blocking them.
+// A silent client delays later commands at most the 1 s read deadline
 func TestIPCSilentClient(t *testing.T) {
 	useTempSocket(t)
 	_, got := startTestServer(t)

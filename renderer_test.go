@@ -56,14 +56,12 @@ func TestShadowOffset(t *testing.T) {
 }
 
 func TestGlowThemesSetShadow(t *testing.T) {
-	// A shadow derived from a black or near-black background is invisible,
-	// so these themes set their own glow color.
+	// Black or near-black backgrounds hide a derived shadow, so these themes set their own
 	glow := []string{
 		"neon", "cga", "zx_spectrum", "high_contrast", // border color
 		"matrix", "retro", "terminal", "virtualboy", // 60% of label color
 		"cyberpunk", "midnight", "sunset", // 60% of label color
 		"ember", "synthwave", // 60% of accent color, raised to 2.75:1
-		// Dark themes whose derived shadow barely shows
 		"ayu_dark", "wine", "gotham", "navy", "teal", "copper", // accent, raised to 2.75:1
 		"oxocarbon", "olive", "forest", "coral", // 60% of label color
 		"gold", "nightfox", "vapor", "ice", // 60% of label color
@@ -73,7 +71,6 @@ func TestGlowThemesSetShadow(t *testing.T) {
 			t.Errorf("theme %q: KeyShadow not set", name)
 		}
 	}
-	// Any pure black background needs one too.
 	for name, theme := range Themes {
 		if max(theme.Bg.R, theme.Bg.G, theme.Bg.B) <= 5 && theme.KeyShadow == (Color{}) {
 			t.Errorf("theme %q has a black background but no KeyShadow", name)
@@ -108,8 +105,7 @@ func TestReadableText(t *testing.T) {
 }
 
 func TestHighlightTextReadable(t *testing.T) {
-	// Every theme's cursor label and selected accent must reach 3:1, keep
-	// white where white passes, and match each other.
+	// Cursor label and selected accent reach 3:1 and match each other
 	for name, theme := range Themes {
 		r := &Renderer{theme: theme}
 		r.setTextColors()
@@ -126,8 +122,7 @@ func TestHighlightTextReadable(t *testing.T) {
 		if contrastRatio(white, theme.AccentHighlightBg) >= minTextContrast && r.accentSelText != white {
 			t.Errorf("theme %q: selected accent text changed from white though white passes", name)
 		}
-		// The selected accent sits right above the cursor key, so their
-		// text must match when their backgrounds do.
+		// The accent sits above the cursor key, so text matches when backgrounds do
 		if theme.HighlightBg == theme.AccentHighlightBg && r.cursorText != r.accentSelText {
 			t.Errorf("theme %q: cursor text %v differs from selected accent text %v", name, r.cursorText, r.accentSelText)
 		}
@@ -135,8 +130,7 @@ func TestHighlightTextReadable(t *testing.T) {
 }
 
 func TestPopupBorderPicksStrongerHighlight(t *testing.T) {
-	// The popup border is whichever highlight color contrasts more with the
-	// popup background, which is the gap color.
+	// The popup border is the more contrasting highlight against the gap color
 	for name, theme := range Themes {
 		r := &Renderer{theme: theme}
 		r.setTextColors()
@@ -173,8 +167,7 @@ func TestFallbackText(t *testing.T) {
 	}
 }
 
-// An armed modifier away from the cursor must look like neither the cursor nor
-// an unarmed modifier, and its label must stay readable.
+// An armed modifier away from the cursor looks unlike the cursor and an unarmed modifier
 func TestArmedApartFromCursor(t *testing.T) {
 	dist := func(a, b Color) float64 {
 		dr, dg, db := float64(a.R)-float64(b.R), float64(a.G)-float64(b.G), float64(a.B)-float64(b.B)
@@ -208,8 +201,7 @@ func TestFlashColor(t *testing.T) {
 	}
 }
 
-// A modifier sent alone must visibly blink: its color is far from the cursor
-// it is under, and its label stays readable.
+// A modifier sent alone blinks far from the cursor color with a readable label
 func TestFlashApartFromCursor(t *testing.T) {
 	for name, theme := range Themes {
 		f, h := flashColor(theme), theme.HighlightBg
@@ -224,9 +216,7 @@ func TestFlashApartFromCursor(t *testing.T) {
 	}
 }
 
-// keyColors: Super blinking (also while armed, as when a hold follows a tap),
-// under the cursor armed, armed away from the cursor, plain; a blinking Space
-// keeps the cursor look; a borderless theme outlines the blink in its fill.
+// keyColors for blink, armed and plain keys
 func TestKeyColors(t *testing.T) {
 	th := Themes["sand"]
 	kb := NewKeyboardState(LayoutQWERTY)
@@ -265,8 +255,7 @@ func TestKeyColors(t *testing.T) {
 	}
 }
 
-// Every row ends at the same x, with one gap between keys, at sizes whose
-// pitch splits unevenly (0.75 and 1.25 keys).
+// Rows end at the same x at sizes where the pitch splits unevenly
 func TestKeySpanRowsEndTogether(t *testing.T) {
 	for _, size := range []struct{ unit, pad int32 }{{60, 4}, {38, 4}, {41, 3}, {30, 0}} {
 		var end int32
@@ -295,7 +284,6 @@ func TestKeySpanRowsEndTogether(t *testing.T) {
 	}
 }
 
-// A key w units wide covers the w-1 gaps inside it.
 func TestKeySpanWidths(t *testing.T) {
 	row := []KeyDef{{Width: 1}, {Width: 2}, {Width: 1.5}}
 	for i, want := range []struct{ x, w int32 }{{4, 60}, {68, 124}, {196, 92}} {
@@ -303,8 +291,7 @@ func TestKeySpanWidths(t *testing.T) {
 			t.Errorf("key %d: x %d w %d, want x %d w %d", i, x, w, want.x, want.w)
 		}
 	}
-	// Pitch 42: 0.75 keys land on half pixels. Edges round half up, so the
-	// first key is a pixel wider than the second.
+	// Pitch 42: 0.75 keys land on half pixels and round up
 	row = []KeyDef{{Width: 0.75}, {Width: 0.75}, {Width: 1}}
 	for i, want := range []struct{ x, w int32 }{{4, 28}, {36, 27}, {67, 38}} {
 		if x, w := keySpan(row, i, 38, 4); x != want.x || w != want.w {
@@ -313,7 +300,6 @@ func TestKeySpanWidths(t *testing.T) {
 	}
 }
 
-// An empty row does not count towards the window width.
 func TestCalcWindowSizeEmptyRow(t *testing.T) {
 	layout := [][]KeyDef{{}, {{Width: 1}, {Width: 2}}}
 	if w, _ := CalcWindowSize(layout, 60, 4, 20); w != 4+3*64-4+4 {
@@ -321,9 +307,7 @@ func TestCalcWindowSizeEmptyRow(t *testing.T) {
 	}
 }
 
-// The window fills scale of the screen within one pixel per unit of the
-// widest row, whatever the padding: more padding makes the keys smaller,
-// not the window wider.
+// The window fills scale of the screen within a pixel per unit, whatever the padding
 func TestUnitSizeFollowsScale(t *testing.T) {
 	const units = 15 // QWERTY's widest row
 	for _, sw := range []int32{1280, 1920, 2560, 3840} {
@@ -345,8 +329,7 @@ func TestUnitSizeFollowsScale(t *testing.T) {
 	}
 }
 
-// unit_size wins over scale, a scale of 0 means 70%, and keys never go
-// under 30 px however small the screen.
+// unit_size beats scale, scale 0 means 70%, keys stay at 30 px or more
 func TestUnitSizeLimits(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Keys.UnitSize = 45
@@ -364,8 +347,7 @@ func TestUnitSizeLimits(t *testing.T) {
 	}
 }
 
-// The icons take the largest size from 150% down to 125% that keeps the
-// legend on one line, trying the largest first, and stay at 150% when none does.
+// Icons take the largest size from 150% to 125% that fits one line, else 150%
 func TestIconPct(t *testing.T) {
 	for _, c := range []struct {
 		name       string
@@ -396,8 +378,7 @@ func TestIconPct(t *testing.T) {
 	}
 }
 
-// An icon's ink, not its line box, sits in the bottom-right corner of a
-// key, and in the middle of a legend line.
+// An icon's ink, not its line box, sits bottom-right on keys and centred in the legend
 func TestInkRect(t *testing.T) {
 	rect := FRect{X: 10, Y: 20, W: 50, H: 40}
 	// a texture 20x30, baseline 24 down; ink 1 to 17 across, 6 to 26 down
@@ -410,7 +391,6 @@ func TestInkRect(t *testing.T) {
 	}
 }
 
-// Every pad's bumpers get the shoulder boost, and no other button does.
 func TestShoulderIcons(t *testing.T) {
 	table := padTable(DefaultConfig().Gamepad)
 	for id, p := range ControllerProfiles {
@@ -427,8 +407,7 @@ func TestShoulderIcons(t *testing.T) {
 	}
 }
 
-// Icons are one rune each: the ink placement and the shoulder boost look
-// at the whole string, and fall back to the line box otherwise.
+// Icons are one rune each, since ink placement and boost look at the whole string
 func TestIconsOneRune(t *testing.T) {
 	table := padTable(DefaultConfig().Gamepad)
 	for id, p := range ControllerProfiles {
@@ -450,7 +429,6 @@ func TestIconsOneRune(t *testing.T) {
 	}
 }
 
-// openTestFonts opens the real fonts for keys unit px wide, or skips.
 func openTestFonts(t *testing.T, unit int32) *fonts {
 	t.Helper()
 	if findFont("DejaVu Sans", "Liberation Sans", "FreeSans") == "" || findPromptFont() == "" {
@@ -464,8 +442,7 @@ func openTestFonts(t *testing.T, unit int32) *fonts {
 	return &f
 }
 
-// With real fonts: the icons shrink from 150% only as far as one legend
-// line needs, and the line is as tall as the icons.
+// With real fonts, icons shrink only as far as one legend line needs
 func TestFitIcons(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Theme.Legend = true
@@ -507,8 +484,7 @@ func TestFitIcons(t *testing.T) {
 	}
 }
 
-// Shoulder icons draw as tall as face buttons, and the legend's text,
-// badges and gaps keep their share of a key at any size.
+// Shoulder icons draw as tall as face buttons at any size
 func TestIconAndLegendSizes(t *testing.T) {
 	f := openTestFonts(t, 60)
 	ink := func(font *Font, icon string) float64 {
@@ -560,8 +536,7 @@ func textH(f *Font) int32 {
 	return h
 }
 
-// With real fonts, every pad's legend takes one line with 150% icons on
-// 1280 to 3840 px screens, select+start included, in every style but off.
+// With real fonts, every legend fits one line with 150% icons from 1280 to 3840 px
 func TestLegendOneLine(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Theme.Legend = true
@@ -584,9 +559,7 @@ func TestLegendOneLine(t *testing.T) {
 	}
 }
 
-// In the real fonts, small keys with the legend in off mode would need a
-// third line: the legend keeps two, drops Flip view first, and keeps
-// On/Off when that alone is enough.
+// Small keys with the legend off need a third line, so it keeps two and drops Flip view first
 func TestLegendCapRealFonts(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Theme.Legend = true

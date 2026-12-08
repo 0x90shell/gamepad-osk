@@ -39,7 +39,7 @@ func TestUinputError_CreateFailed(t *testing.T) {
 
 func TestUinputError_SingleLine(t *testing.T) {
 	// All error codes must return single-line errors (no embedded \n)
-	// to ensure proper log formatting with timestamps on each line
+	// so each log line gets its own timestamp
 	for _, code := range []int{-1, -2, -3} {
 		err := uinputError(code)
 		if err == nil {
@@ -125,9 +125,7 @@ func TestNilInjector_PressCurrentPaste(t *testing.T) {
 	t.Skip("Paste key not found in layout")
 }
 
-// The device the kernel made matches what createUinputDevice asked for:
-// name, ids, event types, every key and mouse button, both mouse axes.
-// It is gone after Close. Skips without access to /dev/uinput.
+// TestUinputDevice checks that the kernel device matches what createUinputDevice asked for, and is gone after Close.
 func TestUinputDevice(t *testing.T) {
 	f, err := os.OpenFile(uinputPath, os.O_RDWR, 0)
 	if err != nil {

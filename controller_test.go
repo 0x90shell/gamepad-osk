@@ -54,9 +54,8 @@ func TestDetectProfile(t *testing.T) {
 	}
 }
 
-// The known-ID table holds exactly the first-party IDs of the research
-// (tier A), less the SDL-only Joy-Con pairs and the Switch 2 pads (the Pro is
-// named only on its driver: labelABPads).
+// The known-ID table holds the first-party IDs, less the Joy-Con pairs and
+// the Switch 2 pads (the Pro is named only on its driver).
 func TestKnownPads(t *testing.T) {
 	want := map[string][]string{
 		ProfileXbox360: {"0202", "0285", "0287", "0288", "0289", "028e", "028f", "0291", "02a1", "02a9", "0719"},
@@ -84,8 +83,7 @@ func TestKnownPads(t *testing.T) {
 	}
 }
 
-// Each pad that connects gets its own profile with controller = auto, and a
-// set controller wins over detection.
+// Each pad gets its own profile with controller = auto, a set controller wins
 func TestApplyDeviceProfile(t *testing.T) {
 	unknown := deviceInfo{Name: "Generic X-Box pad", Driver: "xpad", Vendor: "0e6f", Product: "0213"}
 	for _, tt := range []struct {
@@ -109,8 +107,8 @@ func TestApplyDeviceProfile(t *testing.T) {
 	}
 }
 
-// swap_xy auto keeps its own rule (xpad-family driver, or an Xbox name), wider
-// than the profile's: an xpad pad with an unknown ID is swapped and generic.
+// swap_xy auto has its own wider rule: an xpad pad with an unknown ID is
+// swapped and generic.
 func TestSwapXYRule(t *testing.T) {
 	for _, tt := range []struct {
 		info deviceInfo
@@ -136,10 +134,8 @@ func TestSwapXYRule(t *testing.T) {
 }
 
 // The Switch 2 Pro on hid-nintendo sends A (right) as BTN_SOUTH and B (bottom)
-// as BTN_EAST. swap_ab = auto trades the codes of a and b on that pad only, so
-// they stay the bottom and right buttons in actions, combos and the press
-// button; the glyphs stay with the places; true and false force it on any
-// pad; the next pad starts from the setting again.
+// as BTN_EAST. swap_ab = auto trades the codes on that pad only, true and
+// false force it, the next pad starts from the setting again.
 func TestSwapABRule(t *testing.T) {
 	ns2 := deviceInfo{Name: "Nintendo Switch 2 Pro Controller", Driver: "nintendo", Vendor: "057e", Product: "2069"}
 	ns1 := deviceInfo{Name: "Nintendo Switch Pro Controller", Driver: "nintendo", Vendor: "057e", Product: "2009"}
@@ -226,7 +222,7 @@ func TestProfileLabel(t *testing.T) {
 	}
 }
 
-// A profile only changes names. The input mapping must not depend on it.
+// The input mapping must not depend on the profile
 func TestActionMapSameForEveryProfile(t *testing.T) {
 	build := func(controller string) *GamepadReader {
 		cfg := DefaultConfig()

@@ -8,9 +8,8 @@ import (
 	"testing"
 )
 
-// usKeys is every printable key of the layout with its Linux key code
-// (input-event-codes.h) and its US shifted character. It is written out here,
-// not taken from layout.go, so a wrong code or label there shows up.
+// Every printable key with its key code and US shifted character.
+// Written out here, not read from layout.go, so a wrong code there shows up.
 var usKeys = map[string]struct {
 	code    uint16
 	shifted string
@@ -29,7 +28,6 @@ var usKeys = map[string]struct {
 	"Space": {57, ""},
 }
 
-// usAccents is every accent popup, in popup order (codepoints).
 var usAccents = map[string][]rune{
 	"e": {'è', 'é', 'ê', 'ë'}, "u": {'ù', 'ú', 'û', 'ü'}, "i": {'ì', 'í', 'î', 'ï'},
 	"o": {'ò', 'ó', 'ô', 'ö', 'õ'}, "a": {'à', 'á', 'â', 'ä', 'å', 'ã'}, "s": {'ß'}, "c": {'ç'}, "n": {'ñ'},
@@ -42,8 +40,7 @@ const (
 	codeEnter = 28
 )
 
-// chords turns key events into "Shift+16" style key-downs, with the
-// modifiers held at that moment.
+// Key events as "Shift+16" style key-downs, with the modifiers held.
 func chords(evs []keyEvent) []string {
 	held := map[uint16]bool{}
 	var out []string
@@ -72,8 +69,7 @@ func num(code uint16) string { return strconv.FormatUint(uint64(code), 10) }
 
 func isLetterLabel(l string) bool { return len(l) == 1 && l[0] >= 'a' && l[0] <= 'z' }
 
-// U70: every printable key sends its own code, with Shift exactly when it
-// should: plain, Shift (LT held), Caps (letters only) and Caps + Shift.
+// Every printable key sends its own code, with Shift when it should.
 func TestEveryKeyTypes(t *testing.T) {
 	old := keyHoldDuration
 	keyHoldDuration = 0
@@ -124,8 +120,7 @@ func TestEveryKeyTypes(t *testing.T) {
 	}
 }
 
-// U71: every accent in every popup is sent as Ctrl+Shift+U, its four hex
-// digits and Enter, with nothing held over the digits.
+// Every accent is sent as Ctrl+Shift+U, four hex digits and Enter.
 func TestEveryAccentTypes(t *testing.T) {
 	old := keyHoldDuration
 	keyHoldDuration = 0

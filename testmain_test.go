@@ -8,10 +8,8 @@ import (
 	"testing"
 )
 
-// TestMain points HOME and every XDG directory at a temp dir before any
-// test runs, so no test can read or change the real user's config or
-// socket, even one that forgets t.Setenv. The AUR check() runs go test in
-// the packager's own session. Tests that need other values still set them.
+// Points HOME and every XDG dir at a temp dir, so no test touches the real
+// config or socket. The AUR check() runs the suite in the packager's session.
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "gamepad-osk-test-")
 	if err != nil {
@@ -36,7 +34,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// The guard itself: config and socket paths are inside the temp dir.
+// Config and socket paths are inside the temp dir
 func TestIsolatedPaths(t *testing.T) {
 	tmp := os.TempDir()
 	for name, p := range map[string]string{"user config": UserConfigPath(), "socket": sockPath} {

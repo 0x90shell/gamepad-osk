@@ -328,14 +328,12 @@ import (
 
 var layerShellActive bool
 
-// probeLayerShell reports whether the Wayland compositor offers
-// wlr-layer-shell: 1 yes, 0 no (GNOME), -1 no Wayland display.
+// 1 if the compositor offers wlr-layer-shell, 0 if not (GNOME), -1 no Wayland display.
 func probeLayerShell() int {
 	return int(C.probe_layer_shell())
 }
 
-// setTargetDisplay sets the SDL display whose output the keyboard opens on
-// (0: the compositor chooses).
+// Set the SDL display the keyboard opens on (0: compositor chooses).
 func setTargetDisplay(id uint32) {
 	C.set_target_display(C.SDL_DisplayID(id))
 }
@@ -414,20 +412,16 @@ func destroyLayerSurface() {
 	}
 }
 
-// takeLayerSurfaceClosed reports (once) that the compositor closed the
-// layer surface since the last call.
+// Reports once that the compositor closed the surface.
 func takeLayerSurfaceClosed() bool {
 	return C.take_layer_surface_closed() != 0
 }
 
-// forgetTargetOutput makes the next attach let the compositor pick the output.
 func forgetTargetOutput() {
 	C.forget_target_output()
 }
 
-// reattachAfterClose decides what to do when the compositor closes the
-// keyboard: show it again once, but hide it if it was closed again within
-// 2 s (no output takes it), so it cannot loop and the pad grab is released.
+// Show again after a close, but hide if closed twice within 2 s, so it cannot loop.
 func reattachAfterClose(now, lastClose time.Time) bool {
 	return lastClose.IsZero() || now.Sub(lastClose) >= 2*time.Second
 }
@@ -438,20 +432,16 @@ func cleanupLayerShell() {
 	layerShellActive = false
 }
 
-// setLayerOpacity makes the layer surface see-through through the
-// compositor's alpha modifier. Returns false if the compositor has none.
-// Globals are found on the first attach, so call it after attachLayerShellAsync.
+// False if the compositor has no alpha modifier. Call after attachLayerShellAsync.
 func setLayerOpacity(opacity float64) bool {
 	return C.set_layer_alpha(C.uint32_t(alphaFactor(opacity))) != 0
 }
 
-// hasAlphaModifier reports whether the compositor can make the layer surface
-// see-through. Only known after the first attachLayerShellAsync.
+// Only known after the first attachLayerShellAsync.
 func hasAlphaModifier() bool {
 	return C.has_alpha_modifier() != 0
 }
 
-// alphaFactor maps opacity 0..1 to the protocol's 0..UINT32_MAX.
 func alphaFactor(opacity float64) uint32 {
 	opacity = max(0, min(1, opacity))
 	return uint32(math.Round(opacity * math.MaxUint32))

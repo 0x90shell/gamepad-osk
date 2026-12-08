@@ -5,7 +5,6 @@ import (
 	"time"
 )
 
-// onSuper puts the cursor on the Super key.
 func onSuper(t *testing.T, kb *KeyboardState) {
 	t.Helper()
 	for r, row := range kb.Layout {
@@ -19,7 +18,6 @@ func onSuper(t *testing.T, kb *KeyboardState) {
 	t.Fatal("no Super key in the layout")
 }
 
-// holdSuper presses the press button on Super and lets long_press_ms pass.
 func holdSuper(l *testLoop) {
 	app := l.app
 	app.handleAction(Action{Type: ActionPressStart}, app.kb, app.inj, app.rend)
@@ -31,7 +29,7 @@ func release(l *testLoop) {
 	l.app.handleAction(Action{Type: ActionPress}, l.app.kb, l.app.inj, l.app.rend)
 }
 
-// #11: a hold sends Super down and up on its own, and the release after it does not arm Super.
+// A hold sends Super down and up on its own, the release does not arm it.
 func TestSuperHoldSendsSuperAlone(t *testing.T) {
 	l := newTestLoop(t)
 	kb := l.app.kb
@@ -57,7 +55,7 @@ func TestSuperHoldSendsSuperAlone(t *testing.T) {
 	}
 }
 
-// #11: a tap still arms Super and sends nothing.
+// A tap arms Super and sends nothing.
 func TestSuperTapArms(t *testing.T) {
 	l := newTestLoop(t)
 	kb := l.app.kb
@@ -73,7 +71,7 @@ func TestSuperTapArms(t *testing.T) {
 	}
 }
 
-// #11: a hold while Super is armed sends it alone and clears the armed state.
+// Sends Super alone and clears the armed state.
 func TestSuperHoldWhileArmed(t *testing.T) {
 	l := newTestLoop(t)
 	kb := l.app.kb
@@ -90,7 +88,7 @@ func TestSuperHoldWhileArmed(t *testing.T) {
 	}
 }
 
-// #11: the hint names the press button, through remaps and swap_ab.
+// The hint names the press button, through remaps and swap_ab.
 func TestSuperHintFollowsPress(t *testing.T) {
 	cfg := DefaultConfig()
 	h := BuildSuperHint(cfg.Gamepad, "generic", ControllerProfiles[ProfileGeneric])
@@ -103,13 +101,13 @@ func TestSuperHintFollowsPress(t *testing.T) {
 		t.Errorf("press = x: hint %+v", h)
 	}
 	cfg = DefaultConfig()
-	cfg.Gamepad.SwapAB = "true" // a driver fix: the code moves, the glyph stays with the place
+	cfg.Gamepad.SwapAB = "true" // code moves, glyph stays with the place
 	if h = BuildSuperHint(cfg.Gamepad, "generic", ControllerProfiles[ProfileGeneric]); h[0].Badge.Icon != south {
 		t.Errorf("swap_ab: hint glyph %q, want the bottom button's %q", h[0].Badge.Icon, south)
 	}
 }
 
-// #11: moving off Super mid-hold cancels the hold: no Super, and no popup on the key it moved to.
+// Moving off Super mid-hold cancels it, no popup on the new key.
 func TestSuperHoldMovedOffSendsNothing(t *testing.T) {
 	l := newTestLoop(t)
 	kb := l.app.kb
@@ -127,7 +125,6 @@ func TestSuperHoldMovedOffSendsNothing(t *testing.T) {
 	}
 }
 
-// #11: a hold that starts on a vowel (Shift on) and moves to Super sends nothing.
 func TestVowelHoldMovedToSuperSendsNothing(t *testing.T) {
 	l := newTestLoop(t)
 	kb := l.app.kb
@@ -148,7 +145,6 @@ func TestVowelHoldMovedToSuperSendsNothing(t *testing.T) {
 	}
 }
 
-// #11: released before long_press_ms, the press still arms Super.
 func TestSuperShortHoldArms(t *testing.T) {
 	l := newTestLoop(t)
 	kb := l.app.kb
@@ -165,7 +161,6 @@ func TestSuperShortHoldArms(t *testing.T) {
 	}
 }
 
-// #11: a hold on a key that is neither Super nor a vowel with Shift starts nothing.
 func TestOtherModifierHoldStartsNothing(t *testing.T) {
 	l := newTestLoop(t)
 	kb := l.app.kb

@@ -7,8 +7,7 @@ import (
 	"time"
 )
 
-// padDevice is the part of GamepadReader the main loop uses, so tests can
-// drive the loop with a fake pad.
+// padDevice is the part of GamepadReader the main loop uses. Tests fake it.
 type padDevice interface {
 	ReadEvents() []Action
 	Fd() int
@@ -22,8 +21,7 @@ type padDevice interface {
 	Sticks() padSticks
 }
 
-// windowOps is what the main loop asks of the window: SDL, layer-shell and
-// X11 calls, all on the main thread. Tests use a fake.
+// windowOps is what the main loop asks of the window. All calls run on the main thread. Tests fake it.
 type windowOps interface {
 	show()
 	hide()
@@ -35,15 +33,13 @@ type windowOps interface {
 	draw(kb *KeyboardState)
 }
 
-// screen is what handling an action asks of the display.
 type screen interface {
 	MarkDirty()
 	Flash(text string)
 }
 
-// uiSink is how the input side reaches the display and the window. queuedUI
-// (the running app) hands everything to the main thread; directUI (tests)
-// does it at once.
+// uiSink is how the input side reaches the display and window. queuedUI hands work
+// to main. directUI runs it at once (tests).
 type uiSink interface {
 	screen
 	FlashGlyph(glyph, text string)
@@ -52,7 +48,6 @@ type uiSink interface {
 	Later(job func()) // window, SDL and file work: runs on the main thread
 }
 
-// directUI runs everything at once on the calling goroutine.
 type directUI struct{ app *App }
 
 func (u directUI) MarkDirty()                        { u.app.rend.MarkDirty() }
@@ -62,12 +57,10 @@ func (u directUI) Notice(text string, end time.Time) { u.app.rend.Notice(text, e
 func (u directUI) SetTheme(t Theme)                  { u.app.rend.SetTheme(t); u.app.rend.MarkDirty() }
 func (u directUI) Later(job func())                  { job() }
 
-// queuedUI publishes a new frame for main to draw, and queues window, renderer
-// and file work for main to run, in order. It never blocks the input side.
+// queuedUI queues work for main, in order. It never blocks the input side.
 type queuedUI struct{ app *App }
 
-// MarkDirty asks for a new frame; the input loop publishes it at the end of
-// the pass, after the state has changed.
+// MarkDirty asks for a frame. It is published at the end of the input pass.
 func (u queuedUI) MarkDirty() { u.app.frameDirty = true }
 func (u queuedUI) Flash(text string) {
 	u.Later(func() { u.app.rend.Flash(text) })
@@ -90,8 +83,7 @@ func (u queuedUI) Later(job func()) {
 	u.app.wakeMain()
 }
 
-// jobQueue holds work for the main thread. push never blocks for long, so a
-// stuck Present cannot hold up the input side.
+// jobQueue holds work for the main thread. push is quick, so a stuck Present can't stall input.
 type jobQueue struct {
 	mu   sync.Mutex
 	jobs []func()
@@ -103,7 +95,6 @@ func (q *jobQueue) push(job func()) {
 	q.mu.Unlock()
 }
 
-// run runs the queued jobs in the order they came.
 func (q *jobQueue) run() {
 	q.mu.Lock()
 	jobs := q.jobs
@@ -114,8 +105,7 @@ func (q *jobQueue) run() {
 	}
 }
 
-// sdlWindow is the real window: an SDL window, a layer surface on Wayland
-// compositors with layer-shell, override-redirect on X11.
+// sdlWindow is the real window. It is an SDL window, a layer surface on Wayland, or override-redirect on X11.
 type sdlWindow struct {
 	app           *App
 	window        *Window
@@ -191,7 +181,7 @@ func (w *sdlWindow) draw(kb *KeyboardState) {
 	w.rend.Draw(kb)
 }
 
-// clock is time.Now unless a test set app.now.
+// clock is time.Now, or app.now in tests.
 func (app *App) clock() time.Time {
 	if app.now != nil {
 		return app.now()
@@ -199,7 +189,6 @@ func (app *App) clock() time.Time {
 	return time.Now()
 }
 
-// out is where the input side sends display and window work.
 func (app *App) out() uiSink {
 	if app.ui == nil {
 		return directUI{app}
@@ -207,8 +196,8 @@ func (app *App) out() uiSink {
 	return app.ui
 }
 
-// publish hands main a copy of the keyboard state to draw. Draw then reads
-// only its own copy (IsFlashed writes to it), never the input side's state.
+// publish hands main a copy of the keyboard state to draw.
+// Main draws its own copy, never the input side's state. IsFlashed writes to the copy.
 func (app *App) publish() {
 	c := *app.kb
 	if c.AccentPopup != nil {
@@ -227,22 +216,19 @@ func (app *App) wakeMain() {
 	}
 }
 
-// stop ends the app (SIGTERM, SIGINT): both loops see it at once.
 func (app *App) stop() {
 	app.running.Store(false)
 	app.wakeMain()
 	app.wakeInput()
 }
 
-// quit ends the app for SIGTERM or SIGINT, and drops a restart asked for
-// just before.
+// quit stops the app and drops a pending restart.
 func (app *App) quit() {
 	app.restart.Store(false)
 	app.stop()
 }
 
-// requestToggle shows or hides the keyboard on the input side's next pass,
-// and wakes it for that pass. Safe from any goroutine.
+// requestToggle shows or hides the keyboard on the input side's next pass. It is safe from any goroutine.
 func (app *App) requestToggle() {
 	app.lock.Lock()
 	app.togglePending = true
@@ -257,8 +243,8 @@ func (app *App) wakeInput() {
 	}
 }
 
-// runThreaded is the running app: input on its own goroutine, the window and
-// drawing here on the main thread, so a slow Present cannot delay a key.
+// runThreaded is the running app. Input runs on its own goroutine and the window and drawing run
+// on main, so a slow Present can't delay a key.
 func (app *App) runThreaded() {
 	app.ui = queuedUI{app}
 	app.publish()
@@ -274,7 +260,6 @@ func (app *App) runThreaded() {
 	app.jobs.run() // config saves queued just before the exit
 }
 
-// inputLoop: the pad, key sending and timers.
 func (app *App) inputLoop() {
 	for app.running.Load() {
 		app.applyToggle()
@@ -293,7 +278,6 @@ func (app *App) inputLoop() {
 	app.releaseHeld()
 }
 
-// mainLoop: SDL events, window jobs and drawing.
 func (app *App) mainLoop() {
 	var seen uint64
 	for app.running.Load() {
@@ -310,8 +294,7 @@ func (app *App) mainLoop() {
 				app.win.draw(kb)
 			}
 			app.noteShown(app.rend.dirtyFrames < before)
-			// Vsync in Draw paces the frames still to draw. A Draw that drew
-			// nothing (layer surface not configured yet) waits below instead.
+			// Vsync in Draw paces frames. A Draw that drew nothing waits below.
 			if app.rend.dirtyFrames > 0 && app.rend.dirtyFrames < before {
 				continue
 			}
@@ -330,9 +313,8 @@ func (app *App) mainLoop() {
 // showWarn is how long a shown window may go without a frame before noteShown says so.
 const showWarn = 3 * time.Second
 
-// noteShown logs (--verbose) the first frame drawn after a show, or that none came in
-// showWarn: on layer-shell a frame waits for the compositor's configure. Test benches
-// wait for the line, and a "keyboard did not appear" log shows which side stalled.
+// noteShown logs (--verbose) the first frame after a show, or that none came.
+// On layer-shell a frame waits for the compositor's configure.
 func (app *App) noteShown(drew bool) {
 	now := app.clock()
 	if app.showFrom.IsZero() {
@@ -343,6 +325,7 @@ func (app *App) noteShown(drew bool) {
 	}
 	waited := now.Sub(app.showFrom)
 	if drew {
+		// The bench reads this line.
 		Debugf("Window shown: first frame %d ms after show", waited.Milliseconds())
 		app.showDone = true
 	} else if !app.showWarned && waited >= showWarn {
@@ -351,8 +334,7 @@ func (app *App) noteShown(drew bool) {
 	}
 }
 
-// loop runs until the app stops: one pass per frame or poll interval, all on
-// one goroutine (tests; runThreaded is the running app).
+// loop is the single-goroutine loop for tests. runThreaded is the real one.
 func (app *App) loop() {
 	for app.running.Load() {
 		app.applyToggle()
@@ -372,8 +354,7 @@ func (app *App) loop() {
 	}
 }
 
-// applyToggle shows or hides the keyboard when a toggle is pending (IPC,
-// the toggle combo, Close in daemon mode).
+// applyToggle shows or hides the keyboard on a pending toggle (IPC, combo, daemon Close).
 func (app *App) applyToggle() {
 	app.lock.Lock()
 	defer app.lock.Unlock()
@@ -402,8 +383,8 @@ func (app *App) applyToggle() {
 	app.hideNow()
 }
 
-// applyHold hides the keyboard for new holds. They get their answer from
-// main after the hide job, when the window is down and the grab released.
+// applyHold hides the keyboard for new holds. They get their answer from main
+// once the window is down and the grab released.
 func (app *App) applyHold() {
 	if app.visible && app.holds > 0 { // a hold that timed out has gone
 		app.visible = false
@@ -418,7 +399,6 @@ func (app *App) applyHold() {
 	})
 }
 
-// hideNow lets go of everything and queues the window's hide.
 func (app *App) hideNow() {
 	app.releaseHeld()
 	// Cancel any pending grab so it can't fire after hide.
@@ -428,8 +408,7 @@ func (app *App) hideNow() {
 	app.out().Later(func() { app.shown, app.rend.notice = false, ""; app.win.hide() }) // a lock notice is stale at the next show
 }
 
-// releaseHeld clears every modifier and lets go of every key and mouse
-// button the app holds: on hide and when the input side stops.
+// releaseHeld releases every modifier, key and mouse button held.
 func (app *App) releaseHeld() {
 	kb, inj := app.kb, app.inj
 	app.stopRepeat()
@@ -452,25 +431,22 @@ func (app *App) releaseHeld() {
 	}
 }
 
-// pollWindow handles SDL events and a layer surface the compositor closed.
-// followEvery is how often, while shown, pollWindow looks for a program
-// started since the focus was saved.
+// followEvery is how often, while shown, pollWindow looks for a newly started program.
 const followEvery = 250 * time.Millisecond
 
+// pollWindow handles SDL events and a layer surface the compositor closed.
 func (app *App) pollWindow() {
 	if app.win.quitRequested() {
 		app.running.Store(false)
 	}
 
-	// A game started while the keyboard is up: hide gives the focus back to it,
-	// not to the window that had it at show (checked 4 times a second)
+	// A game started while shown gets the focus back on hide (4 checks a second)
 	if now := app.clock(); app.shown && now.Sub(app.followedAt) >= followEvery {
 		app.followedAt = now
 		app.win.followFocus()
 	}
 
-	// The compositor closed the keyboard (its output went away): show it
-	// again where the compositor chooses, or hide it if that keeps failing
+	// Compositor closed the keyboard: show again, or hide if that keeps failing
 	if app.win.layerClosed() && app.shown {
 		app.win.dropLayer()
 		now := app.clock()
@@ -486,8 +462,7 @@ func (app *App) pollWindow() {
 	}
 }
 
-// pollPad reads the pad (evdev: works regardless of window focus) and lets
-// go of held keys when the pad goes away.
+// pollPad reads the pad. evdev works regardless of window focus. It also lets go of held keys when the pad goes away.
 func (app *App) pollPad() {
 	prevFd := app.pad.Fd()
 	for _, action := range app.pad.ReadEvents() {
@@ -499,11 +474,8 @@ func (app *App) pollPad() {
 	}
 }
 
-// checkGrab: defer EVIOCGRAB until trigger combo is released so other
-// readers (evsieve hooks, gamepad mappers) see the release events and don't
-// end up with stuck per-button state. Mirrors evsieve's own grab=auto idiom.
-// Falls back to grabbing after grabPendingUntil so a user holding the combo
-// indefinitely still gets a grab.
+// checkGrab waits for the trigger combo to release before EVIOCGRAB, so other readers
+// (evsieve, mappers) see the release. Grab anyway after grabPendingUntil.
 func (app *App) checkGrab() {
 	if app.grabPending {
 		if !app.pad.AnyButtonHeld() || app.clock().After(app.grabPendingUntil) {
@@ -568,9 +540,8 @@ func (app *App) checkTimers() {
 	}
 }
 
-// checkCapsLock reads the physical keyboards' Caps Lock light while shown,
-// every capsEvery, and says in the status bar when it changes. The first
-// read after a show says only "on".
+// checkCapsLock polls the Caps Lock light every capsEvery while shown.
+// The first read after a show says only "on".
 func (app *App) checkCapsLock() {
 	if app.capsOn == nil || !app.visible {
 		return
@@ -594,13 +565,12 @@ func (app *App) checkCapsLock() {
 	app.out().Notice("Keyboard Caps Lock "+onOff(on), now.Add(capsNoticeTime))
 }
 
-// expireFlash triggers the final redraw when a flash message or key flash ends.
 func (app *App) expireFlash() {
 	app.expireTextFlash()
 	app.expireKeyFlash()
 }
 
-// expireTextFlash ends the status bar flash and notice (main thread: the renderer).
+// expireTextFlash ends the status bar flash and notice. It runs on the main thread and touches the renderer.
 func (app *App) expireTextFlash() {
 	rend := app.rend
 	if app.shown && rend.flashText != "" && app.clock().After(rend.flashEnd) {
@@ -614,7 +584,7 @@ func (app *App) expireTextFlash() {
 	}
 }
 
-// expireKeyFlash ends a key flash (input side: the keyboard state).
+// expireKeyFlash ends a key flash. It runs on the input side and touches the keyboard state.
 func (app *App) expireKeyFlash() {
 	kb := app.kb
 	if app.visible && kb.FlashCode != 0 && app.clock().After(kb.FlashUntil) {
@@ -623,21 +593,17 @@ func (app *App) expireKeyFlash() {
 	}
 }
 
-// padWaiter is a pad that can say when it has events (GamepadReader).
 type padWaiter interface {
 	Ready() (ch <-chan struct{}, ok bool)
 }
 
-// hiddenIdle is how often main pumps SDL events while hidden: every show,
-// job and frame wakes it at once, so this only drains the queue.
+// hiddenIdle is how often main pumps SDL events while hidden. Wakes come at once.
 const hiddenIdle = 250 * time.Millisecond
 
-// maxIdleWait bounds the input side's wait when no timer is due, so a wake
-// that never comes costs at most this.
+// maxIdleWait is the longest input wait with no timer due.
 const maxIdleWait = time.Second
 
-// waitInput sleeps until a pad event, a wake (toggle, stop) or the next
-// timer. A pad that cannot say when it has events is polled as before.
+// waitInput waits for a pad event, a wake or the next timer. A pad that can't report when it has events is polled.
 func (app *App) waitInput() {
 	var ready <-chan struct{}
 	w, ok := app.pad.(padWaiter)
@@ -662,10 +628,8 @@ func (app *App) waitInput() {
 	}
 }
 
-// idleWait is how long the input side may wait for a pad event: until the
-// next timer (long press, Alt+Tab release, key flash, Caps Lock light, grab,
-// reconnect), at
-// most maxIdleWait. A stick off center or a key repeat polls as before.
+// idleWait is how long input may wait: until the next timer, at most maxIdleWait.
+// A stick off center or a key repeat polls.
 func (app *App) idleWait() time.Duration {
 	if app.pad.NeedsPolling() || app.repeatAction != ActionNone {
 		return time.Duration(app.pollMs()) * time.Millisecond
@@ -699,9 +663,8 @@ func (app *App) idleWait() time.Duration {
 	return d
 }
 
-// sleepMs is how long the loop sleeps after a pass. Vsync in Draw paces
-// active rendering. Sleep when hidden, when visible but idle (nothing to
-// draw), or when the stick is active (sub-vsync polling for smooth cursor).
+// sleepMs is how long the loop sleeps after a pass. Vsync in Draw paces active rendering.
+// Sleep when hidden, idle, or when the stick is active (sub-vsync polling).
 func (app *App) sleepMs() int {
 	if app.visible && app.rend.dirtyFrames > 0 && !app.pad.NeedsPolling() {
 		return 0
@@ -709,7 +672,6 @@ func (app *App) sleepMs() int {
 	return app.pollMs()
 }
 
-// pollMs is how long the input side sleeps between pad polls.
 func (app *App) pollMs() int {
 	polling := app.pad.NeedsPolling()
 	pollMs := 16 // hidden idle: ~60Hz for IPC + gamepad checks
@@ -731,7 +693,6 @@ func (app *App) pollMs() int {
 	return pollMs
 }
 
-// cycleTheme moves to the next (step 1) or previous (step -1) theme and saves it.
 func (app *App) cycleTheme(step int) {
 	app.themeIdx = (app.themeIdx + step + len(themeOrder)) % len(themeOrder)
 	name := themeOrder[app.themeIdx]
@@ -739,7 +700,6 @@ func (app *App) cycleTheme(step int) {
 	app.out().Later(func() { SaveTheme(name) })
 }
 
-// changeSensitivity steps the mouse sensitivity (1 to 50), shows and saves it.
 func (app *App) changeSensitivity(step int) {
 	s := min(50, max(1, app.config.Mouse.Sensitivity+step))
 	app.config.Mouse.Sensitivity = s

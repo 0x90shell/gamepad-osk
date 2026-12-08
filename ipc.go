@@ -34,11 +34,10 @@ func initSockPath() string {
 
 var sockPath = initSockPath()
 
-// errInstanceRunning: a live instance already listens on the socket.
+// errInstanceRunning means a live instance already listens on the socket.
 var errInstanceRunning = errors.New("another instance is listening")
 
-// IPCServer takes one command per connection. onCommand may answer on the
-// connection and may keep it (hold) until the client closes it.
+// IPCServer takes one command per connection. onCommand may answer and keep it (hold) until the client closes.
 type IPCServer struct {
 	listener  net.Listener
 	onCommand func(cmd string, conn net.Conn)
@@ -92,13 +91,12 @@ func (s *IPCServer) listen() {
 			time.Sleep(100 * time.Millisecond) // e.g. out of fds: do not spin
 			continue
 		}
-		// Each connection on its own: a held one must not block --toggle
+		// Each connection gets its own goroutine. A held one must not block --toggle.
 		go s.serve(conn)
 	}
 }
 
-// serve reads one command and hands it on. A client that connects and
-// sends nothing is dropped after a second.
+// serve reads one command. A client that sends nothing is dropped after a second.
 func (s *IPCServer) serve(conn net.Conn) {
 	if !s.track(conn) {
 		_ = conn.Close()
@@ -115,8 +113,7 @@ func (s *IPCServer) serve(conn net.Conn) {
 	s.onCommand(parseCommand(buf[:n]), conn)
 }
 
-// parseCommand: old clients send "toggle" with no newline, new ones end
-// the command with one.
+// parseCommand reads a command. Old clients send "toggle" with no newline. New ones end it with one.
 func parseCommand(b []byte) string {
 	return strings.TrimRight(string(b), "\r\n")
 }
@@ -138,9 +135,8 @@ func (s *IPCServer) untrack(conn net.Conn) {
 	_ = conn.Close()
 }
 
-// Stop closes the listener and removes the socket, but only one this
-// server created: a server that failed to start must not remove the socket
-// of the instance that owns it.
+// Stop closes the listener and removes the socket only if this server made it.
+// A server that failed to start must not remove the owner's socket.
 func (s *IPCServer) Stop() {
 	s.mu.Lock()
 	s.running.Store(false)
@@ -208,11 +204,10 @@ func isAddrInUse(err error) bool {
 	return false
 }
 
-// holdTimeout bounds the wait for the hide before a hold answers.
+// holdTimeout is the longest wait for the hide before a hold answers.
 const holdTimeout = 2 * time.Second
 
-// ipcCommand runs one IPC command. toggle and ping get no reply: old
-// clients send them and close.
+// ipcCommand runs one IPC command. toggle and ping get no reply. Old clients send them and close.
 func (app *App) ipcCommand(cmd string, conn io.ReadWriter) {
 	switch cmd {
 	case "toggle":
@@ -255,9 +250,8 @@ func (app *App) state() string {
 	return "hidden"
 }
 
-// serveHold keeps the keyboard hidden, with the pad not grabbed, until the
-// client closes the connection (or only its write side) or dies. It answers once the hide is done, so
-// the client can grab the pad itself.
+// serveHold keeps the keyboard hidden and the pad ungrabbed until the client closes
+// (or half-closes) or dies. It answers once the hide is done, so the client can grab the pad.
 func (app *App) serveHold(conn io.ReadWriter) {
 	done := app.hold()
 	defer app.unhold()

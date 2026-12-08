@@ -15,16 +15,15 @@ import (
 )
 
 const (
-	eviocgled1 = 0x80014519 // EVIOCGLED(1): the first byte of the LED bitmap
+	eviocgled1 = 0x80014519 // EVIOCGLED(1)
 	ledCapsL   = 1          // LED_CAPSL
 
-	capsEvery      = 250 * time.Millisecond // how often, while shown, the lights are read
-	capsRescan     = 2 * time.Second        // how often the keyboard list is read again
-	capsNoticeTime = 10 * time.Second       // how long "Keyboard Caps Lock on/off" shows
+	capsEvery      = 250 * time.Millisecond // light read interval while shown
+	capsRescan     = 2 * time.Second        // keyboard list rescan interval
+	capsNoticeTime = 10 * time.Second       // how long the Caps Lock notice shows
 )
 
-// capsLockKeyboards lists the event nodes in /proc/bus/input/devices text
-// that have a Caps Lock light.
+// Event nodes in /proc/bus/input/devices text that have a Caps Lock light.
 func capsLockKeyboards(data string) []string {
 	var out []string
 	var handler, leds string
@@ -52,8 +51,7 @@ func capsLockKeyboards(data string) []string {
 	return out
 }
 
-// hasBit reports whether a /proc/bus/input/devices bitmap (hex words of the
-// kernel's long size, highest word first) sets bit n.
+// Whether bit n is set in a /proc/bus/input/devices bitmap (highest word first).
 func hasBit(bitmap string, n int) bool {
 	words := strings.Fields(bitmap)
 	i := len(words) - 1 - n/bits.UintSize
@@ -64,9 +62,7 @@ func hasBit(bitmap string, n int) bool {
 	return err == nil && w&(1<<(n%bits.UintSize)) != 0
 }
 
-// capsReader reads the Caps Lock light of the physical keyboards. It reads
-// only the light (EVIOCGLED), never the keys typed: each node is opened,
-// asked and closed again.
+// Reads the Caps Lock light of the physical keyboards, never the keys typed.
 type capsReader struct {
 	list       func() ([]byte, error)          // the /proc/bus/input/devices text
 	light      func(node string) (bool, error) // one keyboard's light (ledOn)
@@ -78,8 +74,7 @@ type capsReader struct {
 	listedAt   time.Time
 }
 
-// capsSource is how the loop reads the Caps Lock light: nil (not read, letters
-// sent as shown) when follow_caps_lock is off.
+// Nil when follow_caps_lock is off.
 func capsSource(cfg Config) func(now time.Time) bool {
 	if !cfg.Keys.FollowCapsLock {
 		return nil
@@ -94,10 +89,8 @@ func newCapsReader() *capsReader {
 	}
 }
 
-// on reports whether any keyboard's Caps Lock light is on. The keyboard list
-// is read again every capsRescan, for keyboards plugged in or out. A read that
-// fails keeps that keyboard's last light for capsRescan, then reads off, and
-// is logged once; a keyboard that went away reads off.
+// Whether any keyboard's light is on. The list is read again every capsRescan.
+// A failed read keeps the last light for capsRescan, then reads off.
 func (c *capsReader) on(now time.Time) bool {
 	if c.last == nil {
 		c.last, c.failSince, c.failed = map[string]bool{}, map[string]time.Time{}, map[string]bool{}
@@ -135,7 +128,7 @@ func (c *capsReader) on(now time.Time) bool {
 				c.failSince[node] = now
 			}
 			if now.Sub(c.failSince[node]) >= capsRescan {
-				c.last[node] = false // still failing: never leave letters flipped on an old read
+				c.last[node] = false // never leave letters flipped on an old read
 			}
 		}
 		on = on || c.last[node]
@@ -143,7 +136,6 @@ func (c *capsReader) on(now time.Time) bool {
 	return on
 }
 
-// ledOn reads one keyboard's Caps Lock light.
 func ledOn(node string) (bool, error) {
 	fd, err := syscall.Open("/dev/input/"+node, syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if err != nil {
@@ -157,7 +149,6 @@ func ledOn(node string) (bool, error) {
 	return capsBit(leds[0]), nil
 }
 
-// capsBit reports whether the first byte of an LED bitmap has Caps Lock on.
 func capsBit(leds byte) bool {
 	return leds&(1<<ledCapsL) != 0
 }
