@@ -19,7 +19,9 @@ type KeyboardState struct {
 	MetaActive      bool
 	LongPressStart  time.Time
 	LongPressActive bool
-	longPressAt     [2]int // the key the hold started on
+	longPressAt     [2]int           // the key the hold started on
+	HoldHinted      bool             // the hold went on long enough to show "keep holding"
+	now             func() time.Time // the app's clock; nil is time.Now
 	AccentPopup     *AccentPopupState
 	SkipPress       bool // popup cancelled, the next release types nothing
 	LoneSuper       bool // Super hold fired, sent alone
@@ -353,32 +355,67 @@ func (kb *KeyboardState) ReleaseAltTab(inj *Injector) {
 	kb.AltTabHeld = false
 }
 
+func (kb *KeyboardState) clock() time.Time {
+	if kb.now != nil {
+		return kb.now()
+	}
+	return time.Now()
+}
+
+// HasHold says whether holding the press button on key does something else
+// than a tap: Super always, a vowel while Shift is on (the accent popup)
+func (kb *KeyboardState) HasHold(key KeyDef) bool {
+	return key.ModifierType == "meta" || len(key.Accents) > 0 && kb.ShiftActive
+}
+
 func (kb *KeyboardState) StartLongPress() {
 	key := kb.CurrentKey()
 	if len(key.Accents) > 0 || key.ModifierType == "meta" {
-		kb.LongPressStart = time.Now()
+		kb.LongPressStart = kb.clock()
 		kb.LongPressActive = true
+		kb.HoldHinted = false
 		kb.longPressAt = [2]int{kb.CursorRow, kb.CursorCol}
 	}
 }
 
 func (kb *KeyboardState) CancelLongPress() {
 	kb.LongPressActive = false
+	kb.HoldHinted = false
+}
+
+// holdHintDelay is how long a hold goes on before the hint says "keep
+// holding": long enough that a tap never shows it
+func holdHintDelay(thresholdMs int) time.Duration {
+	return max(150*time.Millisecond, time.Duration(thresholdMs)*time.Millisecond/3)
+}
+
+// HoldHintDue turns the hint to "keep holding" once per hold, after
+// holdHintDelay. Returns true when it changes, so the frame is redrawn once.
+func (kb *KeyboardState) HoldHintDue(thresholdMs int) bool {
+	if !kb.LongPressActive || kb.HoldHinted || kb.longPressAt != [2]int{kb.CursorRow, kb.CursorCol} {
+		return false
+	}
+	if kb.clock().Sub(kb.LongPressStart) < holdHintDelay(thresholdMs) {
+		return false
+	}
+	kb.HoldHinted = true
+	return true
 }
 
 func (kb *KeyboardState) CheckLongPress(thresholdMs int) bool {
 	if !kb.LongPressActive {
 		return false
 	}
-	if kb.longPressAt != [2]int{kb.CursorRow, kb.CursorCol} {
-		kb.LongPressActive = false
+	key := kb.CurrentKey()
+	// Off the key, or Shift let go on a vowel: the key shows no hold now
+	if kb.longPressAt != [2]int{kb.CursorRow, kb.CursorCol} || !kb.HasHold(key) {
+		kb.CancelLongPress()
 		return false
 	}
-	if time.Since(kb.LongPressStart).Milliseconds() >= int64(thresholdMs) {
-		key := kb.CurrentKey()
+	if kb.clock().Sub(kb.LongPressStart).Milliseconds() >= int64(thresholdMs) {
 		if key.ModifierType == "meta" {
 			// Super is sent alone. The release must not arm it.
-			kb.LongPressActive = false
+			kb.CancelLongPress()
 			kb.MetaActive = false
 			kb.SkipPress = true
 			kb.LoneSuper = true
@@ -386,7 +423,7 @@ func (kb *KeyboardState) CheckLongPress(thresholdMs int) bool {
 		}
 		if len(key.Accents) > 0 {
 			kb.AccentPopup = &AccentPopupState{Accents: key.Accents, Selected: 0}
-			kb.LongPressActive = false
+			kb.CancelLongPress()
 			return true
 		}
 	}
@@ -395,7 +432,30 @@ func (kb *KeyboardState) CheckLongPress(thresholdMs int) bool {
 
 func (kb *KeyboardState) CloseAccentPopup() {
 	kb.AccentPopup = nil
-	kb.LongPressActive = false
+	kb.CancelLongPress()
+}
+
+// HoldHint is the status bar hint for a key with a hold, in Super's format:
+// what a tap and a hold do, or "keep holding" once the hold has gone on a
+// while. nil when the key has none, or the press button has no chip.
+func (kb *KeyboardState) HoldHint() []HintItem {
+	key := kb.CurrentKey()
+	if len(kb.SuperHint) == 0 || !kb.HasHold(key) || kb.AccentPopup != nil {
+		return nil
+	}
+	held := kb.LongPressActive && kb.longPressAt == [2]int{kb.CursorRow, kb.CursorCol}
+	tap, hold := "modifier", "press alone"
+	if key.ModifierType != "meta" {
+		tap, hold = kb.DisplayLabel(key), "accents"
+	} else if kb.MetaActive {
+		return nil // armed: the bar shows it
+	}
+	it := kb.SuperHint[0]
+	it.Label = "tap: " + tap + "   hold: " + hold
+	if held && kb.HoldHinted {
+		it.Label = "keep holding: " + hold
+	}
+	return []HintItem{it}
 }
 
 // CancelAccentPopup closes the popup without typing. The release types nothing either.

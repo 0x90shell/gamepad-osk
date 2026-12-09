@@ -314,6 +314,7 @@ func (app *App) Run() error {
 	defer ipc.Stop()
 
 	kb := NewKeyboardState(layout)
+	kb.now = app.clock
 	// swap_xy may have been auto-detected at open
 	padMarks(kb, gamepad.config, gamepad.Profile(), gamepad.Sticks(), app.daemon)
 	if cut := legendCut(kb.Legend, width-2*pad, rend.legendMeasure(unit)); len(cut) > 0 {
@@ -402,11 +403,9 @@ func (app *App) handleAction(a Action, kb *KeyboardState, inj *Injector, rend sc
 	case ActionPressStart:
 		key := kb.CurrentKey()
 		switch {
-		case len(key.Accents) > 0 && kb.ShiftActive:
-			// Shift(LT)+hold on vowel - accent popup
-			kb.StartLongPress()
-		case key.ModifierType == "meta":
-			// Super: a tap arms it on release, a hold sends it alone
+		case kb.HasHold(key):
+			// Shift(LT)+hold on a vowel: accent popup. Super: a tap arms it
+			// on release, a hold sends it alone.
 			kb.StartLongPress()
 		case !key.IsModifier && key.Label != themeKeyLabel && key.Label != "Paste" &&
 			len(key.Combo) == 0 && key.ShiftCode == 0 && key.Label != "Esc":

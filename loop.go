@@ -509,6 +509,9 @@ func (app *App) checkReconnect() {
 // checkTimers: long press, the Alt+Tab auto-release (3 s idle) and key repeat.
 func (app *App) checkTimers() {
 	kb, cfg := app.kb, app.config
+	if app.visible && kb.HoldHintDue(cfg.Gamepad.LongPressMs) {
+		app.out().MarkDirty()
+	}
 	if app.visible && kb.CheckLongPress(cfg.Gamepad.LongPressMs) {
 		if kb.LoneSuper {
 			kb.LoneSuper = false
@@ -644,6 +647,9 @@ func (app *App) idleWait() time.Duration {
 	kb, now := app.kb, app.clock() // time.Now when running, as the keyboard's timers
 	if app.visible && kb.LongPressActive {
 		until(kb.LongPressStart.Add(time.Duration(app.config.Gamepad.LongPressMs) * time.Millisecond).Sub(now))
+		if !kb.HoldHinted {
+			until(kb.LongPressStart.Add(holdHintDelay(app.config.Gamepad.LongPressMs)).Sub(now))
+		}
 	}
 	if kb.AltTabHeld {
 		until(kb.AltTabLastTab.Add(3 * time.Second).Sub(now))
