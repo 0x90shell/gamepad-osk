@@ -389,6 +389,13 @@ func TestInkRect(t *testing.T) {
 	if got, want := inkRect(rect, 20, 30, 24, ink, AlignCenter), (FRect{X: 26, Y: 24, W: 20, H: 30}); got != want {
 		t.Errorf("centre: %+v, want %+v (ink middle on the rect's)", got, want)
 	}
+	// left and right: the ink on that edge, centred up and down as AlignCenter is
+	if got, want := inkRect(rect, 20, 30, 24, ink, AlignLeft), (FRect{X: 9, Y: 24, W: 20, H: 30}); got != want {
+		t.Errorf("left: %+v, want %+v", got, want)
+	}
+	if got, want := inkRect(rect, 20, 30, 24, ink, AlignRight), (FRect{X: 43, Y: 24, W: 20, H: 30}); got != want {
+		t.Errorf("right: %+v, want %+v", got, want)
+	}
 }
 
 func TestShoulderIcons(t *testing.T) {

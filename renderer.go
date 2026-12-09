@@ -844,6 +844,8 @@ const (
 	AlignCenter TextAlign = iota
 	AlignTopRight
 	AlignBottomRight
+	AlignLeft  // left edge, centred up and down
+	AlignRight // right edge, centred up and down
 )
 
 func (r *Renderer) renderText(font *Font, text string, color Color, rect FRect, align TextAlign) {
@@ -872,6 +874,10 @@ func (r *Renderer) renderText(font *Font, text string, color Color, rect FRect, 
 			Y: rect.Y + rect.H - entry.h,
 			W: entry.w, H: entry.h,
 		}
+	case AlignLeft:
+		dst = FRect{X: rect.X, Y: rect.Y + (rect.H-entry.h)/2, W: entry.w, H: entry.h}
+	case AlignRight:
+		dst = FRect{X: rect.X + rect.W - entry.w, Y: rect.Y + (rect.H-entry.h)/2, W: entry.w, H: entry.h}
 	}
 	SDL3RenderTexture(r.renderer, entry.tex, nil, &dst)
 }
@@ -908,6 +914,12 @@ func inkRect(rect FRect, w, h, asc float32, ink GlyphInk, align TextAlign) FRect
 	case AlignTopRight, AlignBottomRight:
 		dst.X = rect.X + rect.W - ink.MaxX
 		dst.Y = rect.Y + rect.H - inkBot
+	case AlignRight:
+		dst.X = rect.X - ink.MaxX + rect.W
+		dst.Y = rect.Y + (rect.H-inkTop-inkBot)/2
+	case AlignLeft:
+		dst.X = rect.X - ink.MinX
+		dst.Y = rect.Y + (rect.H-inkTop-inkBot)/2
 	}
 	return dst
 }

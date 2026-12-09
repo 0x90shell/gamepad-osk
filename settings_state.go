@@ -1,0 +1,231 @@
+package main
+
+// The settings window's state and what each control does to it. No SDL here.
+
+import (
+	"time"
+)
+
+type settingsState struct {
+	orig, cfg Config
+	rows      []settingsRow
+	page      int
+	focus     []int           // the focused row on each page, kept across page changes
+	moved     map[string]bool // actions a swap moved since the window opened, shown until Save
+	note      string          // a line in the footer, e.g. why Save did nothing
+	closing   bool
+}
+
+func newSettingsState(orig Config) *settingsState {
+	return &settingsState{orig: orig, cfg: orig, rows: settingsRows(orig),
+		focus: make([]int, len(pageLabels)), moved: map[string]bool{}}
+}
+
+// pageRows are the rows on the shown page, in order
+func (s *settingsState) pageRows() []settingsRow {
+	var out []settingsRow
+	for _, r := range s.rows {
+		if r.page == s.page {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func (s *settingsState) focused() settingsRow { return s.pageRows()[s.focus[s.page]] }
+
+// changed says whether Save would write anything
+func (s *settingsState) changed() bool { return len(configChanges(s.orig, s.cfg)) > 0 }
+
+// change steps the focused row; fine steps sliders by one grid unit
+func (s *settingsState) change(dir int, fine bool) {
+	step := 0
+	if fine {
+		step = 1
+	}
+	before := s.cfg.Gamepad.Buttons
+	changeRowBy(s.focused(), &s.cfg, dir, step)
+	for _, a := range buttonActions {
+		if a.key != s.focused().key && *a.field(&before) != *a.field(&s.cfg.Gamepad.Buttons) {
+			s.moved[a.key] = true
+		}
+	}
+	s.note = ""
+}
+
+// navigate moves the focus up and down (stopping at the ends) and changes
+// the value left and right
+func (s *settingsState) navigate(dx, dy int, fine bool) {
+	if dy != 0 {
+		n := len(s.pageRows())
+		s.focus[s.page] = min(max(s.focus[s.page]+dy, 0), n-1)
+	}
+	if dx != 0 {
+		s.change(dx, fine)
+	}
+}
+
+// control runs one window control
+func (s *settingsState) control(c settingsControl, fine bool) {
+	n := len(pageLabels)
+	switch c {
+	case ctlConfirm:
+		s.change(1, fine)
+	case ctlBack:
+		s.closing = true
+	case ctlPrevPage:
+		s.page = (s.page + n - 1) % n
+	case ctlNextPage:
+		s.page = (s.page + 1) % n
+	case ctlSave:
+		s.note = "Save comes in a later build"
+	case ctlNone:
+	}
+}
+
+// settingsInput is one input for the state, from the pad or the keyboard
+type settingsInput struct {
+	ctl    settingsControl
+	dx, dy int
+	fine   bool
+}
+
+func (s *settingsState) apply(in settingsInput) {
+	if in.ctl != ctlNone {
+		s.control(in.ctl, in.fine)
+		return
+	}
+	s.navigate(in.dx, in.dy, in.fine)
+}
+
+// SDL key codes and modifier bits the window reads
+const (
+	sdlkReturn   = 0x0d
+	sdlkEscape   = 0x1b
+	sdlkTab      = 0x09
+	sdlkSpace    = 0x20
+	sdlkS        = 0x73
+	sdlkRight    = 0x4000004f
+	sdlkLeft     = 0x40000050
+	sdlkDown     = 0x40000051
+	sdlkUp       = 0x40000052
+	sdlkPageUp   = 0x4000004b
+	sdlkPageDown = 0x4000004e
+	sdlkKPEnter  = 0x40000058
+	sdlKmodShift = 0x0003
+	sdlKmodCtrl  = 0x00c0
+)
+
+// keyInput maps a key on the computer's keyboard to a window input
+func keyInput(sym uint32, mod uint16) settingsInput {
+	shift, ctrl := mod&sdlKmodShift != 0, mod&sdlKmodCtrl != 0
+	switch sym {
+	case sdlkUp:
+		return settingsInput{dy: -1}
+	case sdlkDown:
+		return settingsInput{dy: 1}
+	case sdlkLeft:
+		return settingsInput{dx: -1, fine: shift}
+	case sdlkRight:
+		return settingsInput{dx: 1, fine: shift}
+	case sdlkReturn, sdlkKPEnter, sdlkSpace:
+		return settingsInput{ctl: ctlConfirm, fine: shift}
+	case sdlkEscape:
+		return settingsInput{ctl: ctlBack}
+	case sdlkTab:
+		if shift {
+			return settingsInput{ctl: ctlPrevPage}
+		}
+		return settingsInput{ctl: ctlNextPage}
+	case sdlkPageDown:
+		return settingsInput{ctl: ctlNextPage}
+	case sdlkPageUp:
+		return settingsInput{ctl: ctlPrevPage}
+	case sdlkS:
+		if ctrl {
+			return settingsInput{ctl: ctlSave}
+		}
+	}
+	return settingsInput{}
+}
+
+// settingsGrab decides when the window grabs and lets go of the pad. It
+// grabs only with the window focused (a window under a fullscreen game must
+// not take the game's pad), and never with a button held, for at most
+// grabWait; it lets go when focus goes, again once every button is up.
+type settingsGrab struct {
+	grabbed bool
+	since   time.Time // a grab or ungrab waiting for the buttons
+}
+
+const grabWait = 500 * time.Millisecond
+
+// step returns what to do now: grab, ungrab, or neither
+func (g *settingsGrab) step(now time.Time, padOpen, setting, focused, anyHeld bool) (grab, ungrab bool) {
+	if !padOpen {
+		g.grabbed, g.since = false, time.Time{} // a closed fd holds no grab
+		return false, false
+	}
+	want := setting && focused
+	if want == g.grabbed {
+		g.since = time.Time{}
+		return false, false
+	}
+	if g.since.IsZero() {
+		g.since = now
+	}
+	if anyHeld && now.Sub(g.since) < grabWait {
+		return false, false
+	}
+	g.grabbed, g.since = want, time.Time{}
+	return want, !want
+}
+
+// settingsSources are the files and pad the window uses
+type settingsSources struct {
+	load       string // the file to read; "" = the usual search
+	save       string // where Save writes
+	device     string // the pad to open first; "" = auto-detect
+	deviceFlag bool   // device came from --device: no auto-detect when it fails
+}
+
+// chooseSources takes what the running keyboard reports (info, when it
+// answered) unless the command line names its own file or pad
+func chooseSources(info map[string]string, configFlag, deviceFlag string) settingsSources {
+	var s settingsSources
+	if info != nil {
+		s = settingsSources{load: info["load"], save: info["save"], device: info["device"]}
+	}
+	if configFlag != "" {
+		s.load, s.save = configFlag, configFlag
+	}
+	if s.save == "" {
+		s.save = UserConfigPath()
+	}
+	if deviceFlag != "" {
+		s.device, s.deviceFlag = deviceFlag, true
+	}
+	return s
+}
+
+// footerItem is one control hint: the pad places (or key names) and what they do
+type footerItem struct {
+	places []string // config names of the pad's places, or key names when keys is set
+	text   string
+	keys   bool
+}
+
+// settingsFooter lists the control hints, most needed first, so the draw
+// can drop from the end when the line is too narrow
+func settingsFooter(confirm, back string, pad, hasWest bool) []footerItem {
+	if !pad {
+		return []footerItem{{[]string{"Enter"}, "change", true}, {[]string{"Esc"}, "close", true},
+			{[]string{"Tab"}, "page", true}, {[]string{"Ctrl+S"}, "save", true}}
+	}
+	items := []footerItem{{[]string{confirm}, "change", false}, {[]string{back}, "close", false},
+		{[]string{"lb", "rb"}, "page", false}, {[]string{"start"}, "save", false}, {[]string{"select"}, "next page", false}}
+	if hasWest {
+		items = append(items, footerItem{[]string{"x"}, "hold: fine steps", false})
+	}
+	return items
+}
