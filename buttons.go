@@ -56,6 +56,36 @@ func buttonTable(swapXY bool) map[string]ButtonInfo {
 	}
 }
 
+// buttonAliases are other names the config takes for a button: its place on
+// the pad, or the PlayStation print. They read as the Xbox name, which is the
+// one the app writes. No Nintendo letters: its A is the east button.
+var buttonAliases = map[string]string{
+	"south": "a", "east": "b", "west": "x", "north": "y",
+	"cross": "a", "circle": "b", "square": "x", "triangle": "y",
+	"l1": "lb", "r1": "rb", "l2": "lt", "r2": "rt",
+	"share": "select", "create": "select", "options": "start",
+}
+
+func canonButton(name string) string {
+	if c, ok := buttonAliases[name]; ok {
+		return c
+	}
+	return name
+}
+
+// canonCombo writes a toggle_combo with the canonical button names. A combo
+// that does not parse is kept as written, so its warning names what the user wrote.
+func canonCombo(combo string) string {
+	parts := strings.Split(combo, "+")
+	for i, p := range parts {
+		parts[i] = canonButton(strings.ToLower(strings.TrimSpace(p)))
+	}
+	if _, err := parseComboString(combo); err != nil {
+		return combo
+	}
+	return strings.Join(parts, "+")
+}
+
 // padTable is buttonTable with both driver fixes. Codes trade, glyphs stay with the places.
 func padTable(cfg GamepadConfig) map[string]ButtonInfo {
 	table := buttonTable(isSwapXY(cfg))
@@ -359,7 +389,7 @@ func parseComboSwap(combo string, swapXY, swapAB bool) ([]ComboButton, error) {
 	var buttons []ComboButton
 	for _, name := range parts {
 		name = strings.TrimSpace(strings.ToLower(name))
-		cb, ok := table[name]
+		cb, ok := table[canonButton(name)]
 		if !ok {
 			return nil, fmt.Errorf("unknown button in toggle_combo: %q", name)
 		}

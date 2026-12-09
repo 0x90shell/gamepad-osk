@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"math"
 	"os"
 	"os/user"
@@ -200,6 +201,7 @@ func parseINIKeys(r io.Reader, cfg *Config) ([]iniNote, error) {
 		}
 	}
 	setWord := func(dst *string) { *dst = strings.ToLower(val) }
+	setButton := func(dst *string) { *dst = canonButton(strings.ToLower(val)) }
 	setBool := func(dst *bool) {
 		if b, err := strconv.ParseBool(val); err == nil {
 			*dst = b
@@ -327,7 +329,7 @@ func parseINIKeys(r io.Reader, cfg *Config) ([]iniNote, error) {
 			case "mouse_stick":
 				setWord(&cfg.Gamepad.MouseStick)
 			case "toggle_combo":
-				cfg.Gamepad.ToggleCombo = val
+				cfg.Gamepad.ToggleCombo = canonCombo(val)
 			case "combo_period_ms":
 				setInt(&cfg.Gamepad.ComboPeriodMs)
 			default:
@@ -336,23 +338,23 @@ func parseINIKeys(r io.Reader, cfg *Config) ([]iniNote, error) {
 		case "gamepad.buttons":
 			switch key {
 			case "press":
-				setWord(&cfg.Gamepad.Buttons.Press)
+				setButton(&cfg.Gamepad.Buttons.Press)
 			case "close":
-				setWord(&cfg.Gamepad.Buttons.Close)
+				setButton(&cfg.Gamepad.Buttons.Close)
 			case "backspace":
-				setWord(&cfg.Gamepad.Buttons.Backspace)
+				setButton(&cfg.Gamepad.Buttons.Backspace)
 			case "space":
-				setWord(&cfg.Gamepad.Buttons.Space)
+				setButton(&cfg.Gamepad.Buttons.Space)
 			case "shift":
-				setWord(&cfg.Gamepad.Buttons.Shift)
+				setButton(&cfg.Gamepad.Buttons.Shift)
 			case "enter":
-				setWord(&cfg.Gamepad.Buttons.Enter)
+				setButton(&cfg.Gamepad.Buttons.Enter)
 			case "left_click":
-				setWord(&cfg.Gamepad.Buttons.LeftClick)
+				setButton(&cfg.Gamepad.Buttons.LeftClick)
 			case "right_click":
-				setWord(&cfg.Gamepad.Buttons.RightClick)
+				setButton(&cfg.Gamepad.Buttons.RightClick)
 			case "position_toggle":
-				setWord(&cfg.Gamepad.Buttons.PositionToggle)
+				setButton(&cfg.Gamepad.Buttons.PositionToggle)
 			default:
 				skip()
 			}
@@ -414,9 +416,9 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString("# your choices\n")
 	b.WriteString(line(kv("device", cfg.Gamepad.Device), "empty = auto-detect, or /dev/input/eventX"))
 	b.WriteString(line(kvf("grab", cfg.Gamepad.Grab), "grab device when visible (prevents input bleed to game)"))
-	b.WriteString(line(kv("deadzone", strconv.FormatFloat(cfg.Gamepad.Deadzone, 'f', -1, 64)), "stick deadzone (0.0-1.0)"))
+	b.WriteString(line(kv("deadzone", strconv.FormatFloat(cfg.Gamepad.Deadzone, 'f', -1, 64)), "stick deadzone (0.05-0.65)"))
 	b.WriteString(line(kvf("nav_curve", cfg.Gamepad.NavCurve), "0-100, a small nav stick tilt repeats slower (0 = off)"))
-	b.WriteString(line(kvf("long_press_ms", cfg.Gamepad.LongPressMs), "ms to hold for the accent popup or a lone Super (100-5000)"))
+	b.WriteString(line(kvf("long_press_ms", cfg.Gamepad.LongPressMs), "ms to hold for the accent popup or a lone Super (200-2000)"))
 	b.WriteString(line(kv("controller", cfg.Gamepad.Controller), "button names: auto (first-party pads by ID, else generic), xbox, xbox360, playstation, ps4, ps3, nintendo, 8bitdo, generic"))
 	b.WriteString(line(kv("mouse_stick", cfg.Gamepad.MouseStick), "left or right - nav uses the other stick"))
 	b.WriteString(line(kv("toggle_combo", cfg.Gamepad.ToggleCombo), "built-in show/hide combo (empty = disabled, use --toggle/evsieve)"))
@@ -656,40 +658,64 @@ func loadConfig(overridePath string, create bool) Config {
 // saveValue sets one key in the saved config file and keeps the
 // other lines as they are
 func saveValue(section, key, value string) {
-	path := UserConfigPath()
-	if configSource.FromFlag {
-		path = configSource.Path
-	} else if err := mkdirOwned(filepath.Dir(path)); err != nil {
+	if path, err := saveValues([]configChange{{section, key, value}}, false); err != nil {
 		saveFailed(path, err)
-		return
 	}
+}
 
+// writeConfig is writeConfigFile; tests swap it to count or fail writes
+var writeConfig = writeConfigFile
+
+// savePath is the file saves go to: the --config file, else the user config
+func savePath() string {
+	if configSource.FromFlag {
+		return configSource.Path
+	}
+	return UserConfigPath()
+}
+
+// saveValues sets every key in one write of the saved config file, keeping
+// the other lines as they are. All or nothing: on an error nothing is written.
+// checked also refuses changes that break a config rule the file kept.
+// Returns the file's path.
+func saveValues(changes []configChange, checked bool) (string, error) {
+	path := savePath()
+	if !configSource.FromFlag {
+		if err := mkdirOwned(filepath.Dir(path)); err != nil {
+			return path, err
+		}
+	}
 	data, err := os.ReadFile(path) //nolint:gosec // G304: user config path
 	created := os.IsNotExist(err)
 	if created {
 		var b strings.Builder
 		if err := writeINI(&b, DefaultConfig()); err != nil {
-			saveFailed(path, err)
-			return
+			return path, err
 		}
 		data, err = []byte(b.String()), nil
 	}
 	if err != nil {
-		saveFailed(path, err)
-		return
+		return path, err
 	}
-	edited := setINIValue(data, section, key, value)
-	if err := checkINIEdit(data, edited, section, key, value); err != nil {
-		saveFailed(path, err)
-		return
+	edited := data
+	for _, ch := range changes {
+		edited = setINIValue(edited, ch.section, ch.key, ch.value)
 	}
-	if err := writeConfigFile(path, edited); err != nil {
-		saveFailed(path, err)
-		return
+	if err := checkINIEdit(data, edited, changes); err != nil {
+		return path, err
+	}
+	if checked {
+		if issues := newIssues(parseINIBytes(data), parseINIBytes(edited)); len(issues) > 0 {
+			return path, errors.New(strings.Join(issues, "; "))
+		}
+	}
+	if err := writeConfig(path, edited); err != nil {
+		return path, err
 	}
 	if created {
 		ownBySudoUser(path)
 	}
+	return path, nil
 }
 
 // writeConfigFile writes a temp file and renames it, so a crash leaves
@@ -749,15 +775,21 @@ func writeConfigFile(path string, data []byte) error {
 }
 
 // checkINIEdit checks that the edited file loads to the old settings
-// plus the one new value, with the same notes on every other key.
+// plus the new values, with the same notes on every other key.
 // If not, nothing is written.
-func checkINIEdit(old, edited []byte, section, key, value string) error {
+func checkINIEdit(old, edited []byte, changes []configChange) error {
 	want := DefaultConfig()
 	wantNotes, err := parseINIKeys(strings.NewReader(string(old)), &want)
 	if err != nil {
 		return err
 	}
-	if _, err := parseINIKeys(strings.NewReader("["+section+"]\n"+key+" = "+value+"\n"), &want); err != nil {
+	var set strings.Builder
+	keys := map[string]bool{}
+	for _, ch := range changes {
+		set.WriteString("[" + ch.section + "]\n" + ch.key + " = " + ch.value + "\n")
+		keys[ch.section+"."+ch.key] = true
+	}
+	if _, err := parseINIKeys(strings.NewReader(set.String()), &want); err != nil {
 		return err
 	}
 	got := DefaultConfig()
@@ -765,18 +797,26 @@ func checkINIEdit(old, edited []byte, section, key, value string) error {
 	if err != nil {
 		return err
 	}
-	if !reflect.DeepEqual(got, want) || !slices.Equal(otherNotes(gotNotes, section+"."+key), otherNotes(wantNotes, section+"."+key)) {
-		return fmt.Errorf("could not change %s.%s without touching other settings, file left as is", section, key)
+	if !reflect.DeepEqual(got, want) || !slices.Equal(otherNotes(gotNotes, keys), otherNotes(wantNotes, keys)) {
+		names := slices.Sorted(maps.Keys(keys))
+		return fmt.Errorf("could not change %s without touching other settings, file left as is", strings.Join(names, ", "))
 	}
 	return nil
 }
 
-// otherNotes returns the messages of notes not about key. Line numbers are left out.
+// parseINIBytes reads a config file's text over the defaults
+func parseINIBytes(data []byte) Config {
+	cfg := DefaultConfig()
+	_, _ = parseINIKeys(strings.NewReader(string(data)), &cfg)
+	return cfg
+}
+
+// otherNotes returns the messages of notes not about keys. Line numbers are left out.
 // An added line moves the ones below it.
-func otherNotes(notes []iniNote, key string) []string {
+func otherNotes(notes []iniNote, keys map[string]bool) []string {
 	var out []string
 	for _, n := range notes {
-		if n.Key != key {
+		if !keys[n.Key] {
 			out = append(out, n.Msg)
 		}
 	}
@@ -1024,23 +1064,43 @@ func checkConfigFile(path string) []string {
 
 // configRule is one config check, used by checkConfig and ValidateConfig
 type configRule struct {
-	bad func(c Config) bool
-	msg func(c Config) string
-	fix func(c *Config, def Config) string // sets the fallback, returns it as text; nil = warn only
+	key    string  // the config key, for a rule over one number
+	lo, hi float64 // that number's range
+	// parts splits a broken rule into its problems, for newIssues; nil = the
+	// message's "; " parts
+	parts func(c Config) []string
+	bad   func(c Config) bool
+	msg   func(c Config) string
+	fix   func(c *Config, def Config) string // sets the fallback, returns it as text; nil = warn only
 }
 
 // Opacity 0 would be invisible but still take the controller
 const minOpacity = 0.2
 
+// Ends that would lock out the pad: at 0 stick drift moves the focus, at 1
+// the sticks never move it. Under 200 ms a tap reads as a long press.
+const (
+	minDeadzone = 0.05
+	maxDeadzone = 0.65
+)
+
 func outside[T int | float64](v, lo, hi T) bool { return v < lo || v > hi }
 
 // rangeRule checks an int in [lo, hi], the fix is the default
 func rangeRule(name string, lo, hi int, get func(*Config) *int) configRule {
-	return configRule{
+	return configRule{key: name, lo: float64(lo), hi: float64(hi),
 		bad: func(c Config) bool { return outside(*get(&c), lo, hi) },
 		msg: func(c Config) string { return fmt.Sprintf("%s %d out of range [%d,%d]", name, *get(&c), lo, hi) },
 		fix: func(c *Config, def Config) string { *get(c) = *get(&def); return strconv.Itoa(*get(c)) },
 	}
+}
+
+// clampRule is rangeRule with the value clamped, for a setting where the
+// nearest allowed value is what the user meant
+func clampRule(name string, lo, hi int, get func(*Config) *int) configRule {
+	r := rangeRule(name, lo, hi, get)
+	r.fix = func(c *Config, _ Config) string { *get(c) = min(max(*get(c), lo), hi); return strconv.Itoa(*get(c)) }
+	return r
 }
 
 // swapRule checks auto, true or false
@@ -1069,7 +1129,7 @@ func buttonRule(name string, emptyOK bool, get func(*Config) *string) configRule
 			return !ok
 		},
 		msg: func(c Config) string {
-			return fmt.Sprintf("%s = %q is not a button (use a, b, x, y, lb, rb, lt, rt, start, select)", name, *get(&c))
+			return fmt.Sprintf("%s = %q is not a button (use a, b, x, y, lb, rb, lt, rt, start, select, or a place: south, east, west, north, or a PlayStation name: cross, circle, square, triangle, l1, r1, l2, r2, share, options)", name, *get(&c))
 		},
 		fix: func(c *Config, def Config) string { *get(c) = *get(&def); return *get(c) },
 	}
@@ -1106,7 +1166,7 @@ var configRules = []configRule{
 		fix: func(c *Config, def Config) string { c.Window.Position = def.Window.Position; return c.Window.Position },
 	},
 	rangeRule("margin", 0, 10000, func(c *Config) *int { return &c.Window.Margin }),
-	{
+	{key: "opacity", lo: minOpacity, hi: 1,
 		bad: func(c Config) bool { return outside(c.Window.Opacity, minOpacity, 1) },
 		msg: func(c Config) string {
 			return fmt.Sprintf("opacity %.2f out of range [%.1f,1]", c.Window.Opacity, minOpacity)
@@ -1122,15 +1182,18 @@ var configRules = []configRule{
 	rangeRule("scale", 30, 100, func(c *Config) *int { return &c.Keys.Scale }),
 	rangeRule("repeat_delay_ms", 100, 2000, func(c *Config) *int { return &c.Keys.RepeatDelayMs }),
 	rangeRule("repeat_rate_ms", 20, 500, func(c *Config) *int { return &c.Keys.RepeatRateMs }),
-	{
-		bad: func(c Config) bool { return outside(c.Gamepad.Deadzone, 0, 1) },
-		msg: func(c Config) string { return fmt.Sprintf("deadzone %.2f out of range [0,1]", c.Gamepad.Deadzone) },
-		fix: func(c *Config, def Config) string {
-			c.Gamepad.Deadzone = def.Gamepad.Deadzone
+	{key: "deadzone", lo: minDeadzone, hi: maxDeadzone,
+		bad: func(c Config) bool { return outside(c.Gamepad.Deadzone, minDeadzone, maxDeadzone) },
+		msg: func(c Config) string {
+			return fmt.Sprintf("deadzone %g out of range [%g,%g]", c.Gamepad.Deadzone, minDeadzone, maxDeadzone)
+		},
+		// Clamp, like opacity: 0 means "as small as allowed"
+		fix: func(c *Config, _ Config) string {
+			c.Gamepad.Deadzone = min(max(c.Gamepad.Deadzone, minDeadzone), maxDeadzone)
 			return strconv.FormatFloat(c.Gamepad.Deadzone, 'f', -1, 64)
 		},
 	},
-	rangeRule("long_press_ms", 100, 5000, func(c *Config) *int { return &c.Gamepad.LongPressMs }),
+	clampRule("long_press_ms", 200, 2000, func(c *Config) *int { return &c.Gamepad.LongPressMs }),
 	swapRule("swap_xy", func(c *Config) *string { return &c.Gamepad.SwapXY }),
 	swapRule("swap_ab", func(c *Config) *string { return &c.Gamepad.SwapAB }),
 	{
@@ -1176,8 +1239,9 @@ var configRules = []configRule{
 	buttonRule("position_toggle", true, func(c *Config) *string { return &c.Gamepad.Buttons.PositionToggle }),
 	{
 		// Unknown which action was meant, so put back all buttons
-		bad: func(c Config) bool { return len(buttonClashes(c)) > 0 },
-		msg: func(c Config) string { return strings.Join(buttonClashes(c), "; ") },
+		parts: clashParts,
+		bad:   func(c Config) bool { return len(buttonClashes(c)) > 0 },
+		msg:   func(c Config) string { return strings.Join(buttonClashes(c), "; ") },
 		fix: func(c *Config, def Config) string {
 			c.Gamepad.Buttons = def.Gamepad.Buttons
 			return "the default buttons for every action (" + buttonList(def.Gamepad.Buttons) + ")"
@@ -1198,16 +1262,33 @@ func buttonList(b ButtonsConfig) string {
 // taken by Caps Lock and left click, so an action there never fires.
 // With the mouse off, the clicks take no button.
 func buttonClashes(c Config) []string {
+	owner := map[string]string{}
+	var out []string
+	for _, u := range buttonUses(c) {
+		if prev, ok := owner[u.button]; ok {
+			out = append(out, fmt.Sprintf("%s and %s are both on %s", prev, u.name, u.button))
+			continue
+		}
+		owner[u.button] = u.name
+	}
+	return out
+}
+
+type buttonUse struct{ name, button string }
+
+// buttonUses lists who takes which button: the stick clicks first, then
+// the actions in order. Actions with no button, and the clicks with the
+// mouse off, take none.
+func buttonUses(c Config) []buttonUse {
 	b := c.Gamepad.Buttons
 	caps, mouse := "l3", "r3"
 	if c.Gamepad.MouseStick == "left" {
 		caps, mouse = "r3", "l3"
 	}
-	owner := map[string]string{caps: "Caps Lock (stick click)"}
+	uses := []buttonUse{{"Caps Lock (stick click)", caps}}
 	if c.Mouse.Enabled {
-		owner[mouse] = "left click (stick click)"
+		uses = append(uses, buttonUse{"left click (stick click)", mouse})
 	}
-	var out []string
 	for _, a := range []struct {
 		name, button string
 		click        bool
@@ -1217,16 +1298,71 @@ func buttonClashes(c Config) []string {
 		{"left_click", b.LeftClick, true}, {"right_click", b.RightClick, true},
 		{"position_toggle", b.PositionToggle, false},
 	} {
-		if a.button == "" || a.click && !c.Mouse.Enabled {
-			continue
+		if a.button != "" && (!a.click || c.Mouse.Enabled) {
+			uses = append(uses, buttonUse{a.name, a.button})
 		}
-		if prev, ok := owner[a.button]; ok {
-			out = append(out, fmt.Sprintf("%s and %s are both on %s", prev, a.name, a.button))
-			continue
+	}
+	return uses
+}
+
+// clashParts names every user of a shared button, one part each, so a
+// save that only takes users off a shared button adds no part
+func clashParts(c Config) []string {
+	users := map[string][]string{}
+	for _, u := range buttonUses(c) {
+		users[u.button] = append(users[u.button], u.name)
+	}
+	var out []string
+	for button, names := range users {
+		if len(names) > 1 {
+			for _, n := range names {
+				out = append(out, n+" on "+button)
+			}
 		}
-		owner[a.button] = a.name
 	}
 	return out
+}
+
+// ruleRange is the range a config rule allows for key
+func ruleRange(key string) (lo, hi float64) {
+	for _, r := range configRules {
+		if r.key == key {
+			return r.lo, r.hi
+		}
+	}
+	panic("no range rule for " + key)
+}
+
+// newIssues lists the rules after breaks with a problem before did not
+// have. A rule broken in both is compared problem by problem, so a second
+// button clash is new even when the file had one.
+func newIssues(before, after Config) []string {
+	var issues []string
+	for _, r := range configRules {
+		if !r.bad(after) {
+			continue
+		}
+		if !r.bad(before) || !subset(ruleParts(r, after), ruleParts(r, before)) {
+			issues = append(issues, r.msg(after))
+		}
+	}
+	return issues
+}
+
+func ruleParts(r configRule, c Config) []string {
+	if r.parts != nil {
+		return r.parts(c)
+	}
+	return strings.Split(r.msg(c), "; ")
+}
+
+func subset(a, b []string) bool {
+	for _, x := range a {
+		if !slices.Contains(b, x) {
+			return false
+		}
+	}
+	return true
 }
 
 func checkConfig(cfg Config) []string {

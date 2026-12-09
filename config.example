@@ -28,9 +28,9 @@ swap_ab = auto               # auto = trade a and b on the Switch 2 Pro (hid-nin
 # your choices
 device =                     # empty = auto-detect, or /dev/input/eventX
 grab = true                  # grab device when visible (prevents input bleed to game)
-deadzone = 0.25              # stick deadzone (0.0-1.0)
+deadzone = 0.25              # stick deadzone (0.05-0.65)
 nav_curve = 0                # 0-100, a small nav stick tilt repeats slower (0 = off)
-long_press_ms = 500          # ms to hold for the accent popup or a lone Super (100-5000)
+long_press_ms = 500          # ms to hold for the accent popup or a lone Super (200-2000)
 controller = auto            # button names: auto (first-party pads by ID, else generic), xbox, xbox360, playstation, ps4, ps3, nintendo, 8bitdo, generic
 mouse_stick = right          # left or right - nav uses the other stick
 toggle_combo =               # built-in show/hide combo (empty = disabled, use --toggle/evsieve)

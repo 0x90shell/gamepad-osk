@@ -83,9 +83,13 @@ func TestValidateConfig(t *testing.T) {
 		desc    string
 	}{
 		{"deadzone too high", func(c *Config) { c.Gamepad.Deadzone = 2.0 },
-			func(c *Config) bool { return c.Gamepad.Deadzone == 0.25 }, "should reset to 0.25"},
+			func(c *Config) bool { return c.Gamepad.Deadzone == 0.65 }, "should clamp to 0.65"},
 		{"deadzone negative", func(c *Config) { c.Gamepad.Deadzone = -0.5 },
-			func(c *Config) bool { return c.Gamepad.Deadzone == 0.25 }, "should reset to 0.25"},
+			func(c *Config) bool { return c.Gamepad.Deadzone == 0.05 }, "should clamp to 0.05"},
+		{"deadzone off", func(c *Config) { c.Gamepad.Deadzone = 0 },
+			func(c *Config) bool { return c.Gamepad.Deadzone == 0.05 }, "should clamp to 0.05"},
+		{"deadzone full", func(c *Config) { c.Gamepad.Deadzone = 1 },
+			func(c *Config) bool { return c.Gamepad.Deadzone == 0.65 }, "should clamp to 0.65"},
 		{"deadzone valid", func(c *Config) { c.Gamepad.Deadzone = 0.5 },
 			func(c *Config) bool { return c.Gamepad.Deadzone == 0.5 }, "should keep 0.5"},
 		{"sensitivity too low", func(c *Config) { c.Mouse.Sensitivity = 0 },
@@ -93,7 +97,11 @@ func TestValidateConfig(t *testing.T) {
 		{"sensitivity too high", func(c *Config) { c.Mouse.Sensitivity = 100 },
 			func(c *Config) bool { return c.Mouse.Sensitivity == 10 }, "should reset to 10"},
 		{"long_press_ms too low", func(c *Config) { c.Gamepad.LongPressMs = 10 },
-			func(c *Config) bool { return c.Gamepad.LongPressMs == 500 }, "should reset to 500"},
+			func(c *Config) bool { return c.Gamepad.LongPressMs == 200 }, "should clamp to 200"},
+		{"long_press_ms old floor", func(c *Config) { c.Gamepad.LongPressMs = 100 },
+			func(c *Config) bool { return c.Gamepad.LongPressMs == 200 }, "should clamp to 200"},
+		{"long_press_ms too high", func(c *Config) { c.Gamepad.LongPressMs = 5000 },
+			func(c *Config) bool { return c.Gamepad.LongPressMs == 2000 }, "should clamp to 2000"},
 		{"unknown theme", func(c *Config) { c.Theme.Name = "nonexistent" },
 			func(c *Config) bool { return c.Theme.Name == "matrix" }, "should reset to matrix"},
 		{"valid theme", func(c *Config) { c.Theme.Name = "nord" },
@@ -1483,7 +1491,7 @@ func TestSetINIValue(t *testing.T) {
 			if got != tt.want {
 				t.Errorf("got\n%q\nwant\n%q", got, tt.want)
 			}
-			if err := checkINIEdit([]byte(tt.in), []byte(got), tt.section, tt.key, tt.value); err != nil {
+			if err := checkINIEdit([]byte(tt.in), []byte(got), []configChange{{tt.section, tt.key, tt.value}}); err != nil {
 				t.Errorf("guard rejects the edit: %v", err)
 			}
 		})
@@ -1500,7 +1508,7 @@ func TestCheckINIEditRejects(t *testing.T) {
 		"emptied":             "",
 	}
 	for name, edited := range bad {
-		if err := checkINIEdit(old, []byte(edited), "theme", "name", "nord"); err == nil {
+		if err := checkINIEdit(old, []byte(edited), []configChange{{"theme", "name", "nord"}}); err == nil {
 			t.Errorf("%s: guard accepted it", name)
 		}
 	}
@@ -1576,7 +1584,7 @@ func FuzzSetINIValue(f *testing.F) {
 		defer log.SetOutput(os.Stderr)
 		for _, kv := range [][3]string{{"theme", "name", "nord"}, {"window", "position", "top"}, {"mouse", "sensitivity", "12"}} {
 			out := setINIValue([]byte(in), kv[0], kv[1], kv[2])
-			if err := checkINIEdit([]byte(in), out, kv[0], kv[1], kv[2]); err != nil {
+			if err := checkINIEdit([]byte(in), out, []configChange{{kv[0], kv[1], kv[2]}}); err != nil {
 				t.Errorf("%s.%s on %q:\n%q\n%v", kv[0], kv[1], in, out, err)
 			}
 		}
@@ -1824,9 +1832,9 @@ func TestConfigRules(t *testing.T) {
 		{"repeat_rate_ms", func(c *Config) { c.Keys.RepeatRateMs = 5 }, func(c *Config) { c.Keys.RepeatRateMs = 60 },
 			func(c Config) string { return strconv.Itoa(c.Keys.RepeatRateMs) }, "80"},
 		{"deadzone", func(c *Config) { c.Gamepad.Deadzone = 2 }, func(c *Config) { c.Gamepad.Deadzone = 0.4 },
-			func(c Config) string { return fmt.Sprint(c.Gamepad.Deadzone) }, "0.25"},
+			func(c Config) string { return fmt.Sprint(c.Gamepad.Deadzone) }, "0.65"},
 		{"long_press_ms", func(c *Config) { c.Gamepad.LongPressMs = 10 }, func(c *Config) { c.Gamepad.LongPressMs = 800 },
-			func(c Config) string { return strconv.Itoa(c.Gamepad.LongPressMs) }, "500"},
+			func(c Config) string { return strconv.Itoa(c.Gamepad.LongPressMs) }, "200"},
 		{"swap_xy", func(c *Config) { c.Gamepad.SwapXY = "True" }, func(c *Config) { c.Gamepad.SwapXY = "false" },
 			func(c Config) string { return c.Gamepad.SwapXY }, "auto"},
 		{"swap_ab", func(c *Config) { c.Gamepad.SwapAB = "yes" }, func(c *Config) { c.Gamepad.SwapAB = "true" },

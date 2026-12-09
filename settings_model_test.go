@@ -36,6 +36,10 @@ func settingsStarts() map[string]Config {
 	hand.Mouse.Curve = 35
 	hand.Gamepad.MouseStick = "left"
 	hand.Theme.Legend = true
+	hand.Gamepad.Deadzone = 0.27
+	hand.Keys.RepeatDelayMs = 333
+	hand.Gamepad.LongPressMs = 230
+	hand.Keys.FollowCapsLock = false
 	posL3 := mouseOff
 	posL3.Gamepad.MouseStick = "left"
 	posL3.Gamepad.Buttons.PositionToggle = "l3"
@@ -131,18 +135,38 @@ func TestSliderRow(t *testing.T) {
 		{key: "opacity", from: 0.2, dir: -1, want: 0.2},
 		{key: "opacity", from: 0.93, dir: -1, want: 0.9},
 		{key: "opacity", from: 0.93, dir: 1, want: 0.95},
+		{key: "deadzone", from: 0.27, dir: 1, want: 0.3},
+		{key: "deadzone", from: 0.05, dir: -1, want: 0.05},
+		{key: "deadzone", from: 0.65, dir: 1, want: 0.65},
+		{key: "deadzone", from: 0.62, dir: 1, want: 0.65},
+		{key: "deadzone", from: 0, dir: 1, want: 0.05},
+		{key: "long_press_ms", from: 200, dir: -1, want: 200},
+		{key: "long_press_ms", from: 260, dir: 1, want: 300},
+		{key: "long_press_ms", from: 2000, dir: 1, want: 2000},
+		{key: "long_press_ms", from: 5000, dir: -1, want: 2000},
+		{key: "repeat_delay_ms", from: 2000, dir: 1, want: 2000},
+		{key: "repeat_delay_ms", from: 333, dir: -1, want: 300},
+		{key: "repeat_rate_ms", from: 20, dir: -1, want: 20},
+		{key: "repeat_rate_ms", from: 40, dir: 1, want: 50},
 	} {
 		c := DefaultConfig()
 		r := settingsRow1(t, tc.key)
-		if tc.key == "opacity" { // a float in the file: set and read it there
+		// floats in the file: set and read them there
+		switch tc.key {
+		case "opacity":
 			c.Window.Opacity = tc.from
-		} else {
+		case "deadzone":
+			c.Gamepad.Deadzone = tc.from
+		default:
 			r.set(&c, int(tc.from))
 		}
 		changeRow(r, &c, tc.dir)
 		got := float64(r.get(&c))
-		if tc.key == "opacity" {
+		switch tc.key {
+		case "opacity":
 			got = c.Window.Opacity
+		case "deadzone":
+			got = c.Gamepad.Deadzone
 		}
 		if got != tc.want {
 			t.Errorf("%s from %v %+d: %v, want %v", tc.key, tc.from, tc.dir, got, tc.want)
