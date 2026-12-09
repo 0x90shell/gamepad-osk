@@ -17,9 +17,10 @@ const (
 	rowSlider
 )
 
-// Settings pages: the main settings and the button mapping
+// Settings pages: the look, the pad and typing, the button mapping
 const (
-	pageSettings = iota
+	pageLook = iota
+	pagePad
 	pageButtons
 )
 
@@ -38,6 +39,8 @@ type settingsRow struct {
 
 // comboChoices: show/hide combos to pick from, empty = off
 var comboChoices = []string{"", "select+start", "guide+start", "guide+select", "l3+r3"}
+
+var keyHintChoices = []string{"pad", "pad_color", "generic", "text", "off"}
 
 var controllerChoices = []string{ProfileAuto, ProfileXbox, ProfileXbox360, ProfilePlayStation,
 	ProfilePS4, ProfilePS3, ProfileNintendo, Profile8BitDo, ProfileGeneric}
@@ -86,17 +89,29 @@ func choiceRow(orig *Config, key string, page int, list func(c *Config) []string
 
 func fixed(list []string) func(*Config) []string { return func(*Config) []string { return list } }
 
-func toggleRow(key string, field func(c *Config) *bool) settingsRow {
-	return settingsRow{key: key, page: pageSettings, kind: rowToggle,
+func toggleRow(key string, page int, field func(c *Config) *bool) settingsRow {
+	return settingsRow{key: key, page: page, kind: rowToggle,
 		get: func(c *Config) int { return b2i(*field(c)) },
 		set: func(c *Config, v int) { *field(c) = v != 0 },
 	}
 }
 
-func sliderRow(key string, lo, hi, step int, field func(c *Config) *int) settingsRow {
-	return settingsRow{key: key, page: pageSettings, kind: rowSlider, min: lo, max: hi, step: step,
+// sliderRow takes its range from the config rule for key
+func sliderRow(key string, page, step int, field func(c *Config) *int) settingsRow {
+	lo, hi := ruleRange(key)
+	return settingsRow{key: key, page: page, kind: rowSlider, min: int(lo), max: int(hi), step: step,
 		get: func(c *Config) int { return *field(c) },
 		set: func(c *Config, v int) { *field(c) = v },
+	}
+}
+
+// floatSliderRow is a slider over a number with two decimals, in hundredths
+func floatSliderRow(key string, page, step int, field func(c *Config) *float64) settingsRow {
+	lo, hi := ruleRange(key)
+	return settingsRow{key: key, page: page, kind: rowSlider,
+		min: int(math.Round(lo * 100)), max: int(math.Round(hi * 100)), step: step,
+		get: func(c *Config) int { return int(math.Round(*field(c) * 100)) },
+		set: func(c *Config, v int) { *field(c) = float64(v) / 100 },
 	}
 }
 
@@ -133,23 +148,24 @@ func mappingRow(orig *Config, a buttonAction) settingsRow {
 func settingsRows(orig Config) []settingsRow {
 	o := &orig
 	rows := []settingsRow{
-		choiceRow(o, "theme", pageSettings, func(*Config) []string { return themeOrder },
+		choiceRow(o, "theme", pageLook, func(*Config) []string { return themeOrder },
 			func(c *Config) *string { return &c.Theme.Name }),
-		choiceRow(o, "key_style", pageSettings, fixed([]string{"square", "rounded"}),
+		choiceRow(o, "key_style", pageLook, fixed([]string{"square", "rounded"}),
 			func(c *Config) *string { return &c.Theme.KeyStyle }),
-		toggleRow("key_shadow", func(c *Config) *bool { return &c.Theme.KeyShadow }),
-		{key: "opacity", page: pageSettings, kind: rowSlider, min: int(minOpacity * 100), max: 100, step: 5,
-			get: func(c *Config) int { return int(math.Round(c.Window.Opacity * 100)) },
-			set: func(c *Config, v int) { c.Window.Opacity = float64(v) / 100 }},
-		choiceRow(o, "position", pageSettings, fixed([]string{"bottom", "top"}),
+		toggleRow("key_shadow", pageLook, func(c *Config) *bool { return &c.Theme.KeyShadow }),
+		floatSliderRow("opacity", pageLook, 5, func(c *Config) *float64 { return &c.Window.Opacity }),
+		choiceRow(o, "position", pageLook, fixed([]string{"bottom", "top"}),
 			func(c *Config) *string { return &c.Window.Position }),
-		sliderRow("scale", 30, 100, 5, func(c *Config) *int { return &c.Keys.Scale }),
-		choiceRow(o, "controller", pageSettings, fixed(controllerChoices),
-			func(c *Config) *string { return &c.Gamepad.Controller }),
-		choiceRow(o, "key_hints", pageSettings, fixed([]string{"pad", "pad_color", "generic", "text", "off"}),
+		sliderRow("scale", pageLook, 5, func(c *Config) *int { return &c.Keys.Scale }),
+		choiceRow(o, "key_hints", pageLook, fixed(keyHintChoices),
 			func(c *Config) *string { return &c.Theme.KeyHints }),
-		toggleRow("legend", func(c *Config) *bool { return &c.Theme.Legend }),
-		{key: "mouse", page: pageSettings, kind: rowChoice, choices: fixed(mouseChoices),
+		toggleRow("legend", pageLook, func(c *Config) *bool { return &c.Theme.Legend }),
+		toggleRow("follow_caps_lock", pageLook, func(c *Config) *bool { return &c.Keys.FollowCapsLock }),
+		choiceRow(o, "controller", pagePad, fixed(controllerChoices),
+			func(c *Config) *string { return &c.Gamepad.Controller }),
+		choiceRow(o, "toggle_combo", pagePad, fixed(comboChoices),
+			func(c *Config) *string { return &c.Gamepad.ToggleCombo }),
+		{key: "mouse", page: pagePad, kind: rowChoice, choices: fixed(mouseChoices),
 			get: func(c *Config) int { return slices.Index(mouseChoices, mouseValue(c)) },
 			set: func(c *Config, v int) {
 				// off keeps the stick: the nav stick stays where it was
@@ -158,11 +174,13 @@ func settingsRows(orig Config) []settingsRow {
 					c.Gamepad.MouseStick = mouseChoices[v]
 				}
 			}},
-		sliderRow("sensitivity", 1, 50, 1, func(c *Config) *int { return &c.Mouse.Sensitivity }),
-		sliderRow("curve", 0, 100, 10, func(c *Config) *int { return &c.Mouse.Curve }),
-		sliderRow("nav_curve", 0, 100, 10, func(c *Config) *int { return &c.Gamepad.NavCurve }),
-		choiceRow(o, "toggle_combo", pageSettings, fixed(comboChoices),
-			func(c *Config) *string { return &c.Gamepad.ToggleCombo }),
+		sliderRow("sensitivity", pagePad, 1, func(c *Config) *int { return &c.Mouse.Sensitivity }),
+		sliderRow("curve", pagePad, 10, func(c *Config) *int { return &c.Mouse.Curve }),
+		sliderRow("nav_curve", pagePad, 10, func(c *Config) *int { return &c.Gamepad.NavCurve }),
+		floatSliderRow("deadzone", pagePad, 5, func(c *Config) *float64 { return &c.Gamepad.Deadzone }),
+		sliderRow("long_press_ms", pagePad, 50, func(c *Config) *int { return &c.Gamepad.LongPressMs }),
+		sliderRow("repeat_delay_ms", pagePad, 50, func(c *Config) *int { return &c.Keys.RepeatDelayMs }),
+		sliderRow("repeat_rate_ms", pagePad, 10, func(c *Config) *int { return &c.Keys.RepeatRateMs }),
 	}
 	for _, a := range buttonActions {
 		rows = append(rows, mappingRow(o, a))
@@ -261,9 +279,14 @@ var settingsKeys = func() []configKey {
 		{"window", "position", func(c Config) string { return c.Window.Position }},
 		{"window", "opacity", func(c Config) string { return fmtFloat(c.Window.Opacity) }},
 		{"keys", "scale", func(c Config) string { return strconv.Itoa(c.Keys.Scale) }},
+		{"keys", "follow_caps_lock", func(c Config) string { return strconv.FormatBool(c.Keys.FollowCapsLock) }},
+		{"keys", "repeat_delay_ms", func(c Config) string { return strconv.Itoa(c.Keys.RepeatDelayMs) }},
+		{"keys", "repeat_rate_ms", func(c Config) string { return strconv.Itoa(c.Keys.RepeatRateMs) }},
 		{"gamepad", "controller", func(c Config) string { return c.Gamepad.Controller }},
 		{"gamepad", "mouse_stick", func(c Config) string { return c.Gamepad.MouseStick }},
 		{"gamepad", "nav_curve", func(c Config) string { return strconv.Itoa(c.Gamepad.NavCurve) }},
+		{"gamepad", "deadzone", func(c Config) string { return fmtFloat(c.Gamepad.Deadzone) }},
+		{"gamepad", "long_press_ms", func(c Config) string { return strconv.Itoa(c.Gamepad.LongPressMs) }},
 		{"gamepad", "toggle_combo", func(c Config) string { return c.Gamepad.ToggleCombo }},
 		{"mouse", "enabled", func(c Config) string { return strconv.FormatBool(c.Mouse.Enabled) }},
 		{"mouse", "sensitivity", func(c Config) string { return strconv.Itoa(c.Mouse.Sensitivity) }},
@@ -278,12 +301,28 @@ var settingsKeys = func() []configKey {
 type configChange struct{ section, key, value string }
 
 // configChanges lists the keys whose text differs between orig and cfg,
-// for Save to write one by one. Unchanged keys are not written.
+// for Save to write. Unchanged keys are not written.
 func configChanges(orig, cfg Config) []configChange {
 	var out []configChange
 	for _, k := range settingsKeys {
 		if v := k.value(cfg); v != k.value(orig) {
 			out = append(out, configChange{k.section, k.key, v})
+		}
+	}
+	return out
+}
+
+// fileChanges lists the keys Save would write that were changed in the file
+// since the window read it (by hand, or by the keyboard), with the file's value.
+// A key changed to the value Save writes is no conflict. orig and disk must be
+// read the same way (the file, validated, no command-line options), or every
+// value a check fixed shows as a conflict.
+func fileChanges(orig, disk, cfg Config) []configChange {
+	var out []configChange
+	for _, k := range settingsKeys {
+		mine, was, now := k.value(cfg), k.value(orig), k.value(disk)
+		if mine != was && now != was && now != mine {
+			out = append(out, configChange{k.section, k.key, now})
 		}
 	}
 	return out
