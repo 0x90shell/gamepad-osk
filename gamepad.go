@@ -152,10 +152,12 @@ type GamepadReader struct {
 	navY       NavAxis
 	dpadX      NavAxis
 	dpadY      NavAxis
-	mouseX     float64
+	mouseX     float64 // the stick, 0 while it rests inside the deadzone
 	mouseRemX  float64 // pixel fractions carried to the next pass
 	mouseRemY  float64
 	mouseY     float64
+	mouseRawX  float64 // the stick as read
+	mouseRawY  float64
 	mouseLast  time.Time            // last pass that moved the pointer, zero when the stick is centered
 	clock      func() time.Time     // time.Now; tests set it
 	ltActive   bool                 // shift axis held
@@ -702,6 +704,7 @@ func (gp *GamepadReader) ReadEvents() []Action {
 				_ = gp.fd.Close()
 				gp.fd = nil
 				gp.mouseX, gp.mouseY, gp.mouseRemX, gp.mouseRemY = 0, 0, 0, 0
+				gp.mouseRawX, gp.mouseRawY = 0, 0
 				gp.navX = NavAxis{}
 				gp.navY = NavAxis{}
 				gp.dpadX = NavAxis{}
@@ -757,9 +760,12 @@ func (gp *GamepadReader) ReadEvents() []Action {
 		}
 		gp.mouseLast = t
 		s := float64(gp.config.Mouse.Sensitivity) * steps
-		// Shape the deflection, keep the direction
+		// Shape the deflection, keep the direction. The speed counts only the
+		// axes past the deadzone, so a slant moves no faster than it did when
+		// the other axis was dropped.
+		dz := gp.config.Gamepad.Deadzone
 		if m := math.Hypot(gp.mouseX, gp.mouseY); m > 0 {
-			s *= mouseCurve(m, gp.config.Gamepad.Deadzone, gp.config.Mouse.Curve) / m
+			s *= mouseCurve(math.Hypot(pastDeadzone(gp.mouseX, dz), pastDeadzone(gp.mouseY, dz)), dz, gp.config.Mouse.Curve) / m
 		}
 		fx, fy := gp.mouseX*s+gp.mouseRemX, gp.mouseY*s+gp.mouseRemY
 		dx, dy := int(fx), int(fy)
@@ -771,6 +777,36 @@ func (gp *GamepadReader) ReadEvents() []Action {
 	}
 
 	return actions
+}
+
+// pastDeadzone is v, or 0 inside the deadzone
+func pastDeadzone(v, dz float64) float64 {
+	if math.Abs(v) < dz {
+		return 0
+	}
+	return v
+}
+
+// mouseAxisSnap: while the stick is past the deadzone, an axis under this
+// counts as 0, so a straight push with some thumb wobble moves straight
+const mouseAxisSnap = 0.1
+
+// setMouse moves the pointer while one axis is past the deadzone, so a
+// stick resting off centre on a diagonal stays still. The other axis then
+// gives the direction too, so a slant moves the way the stick points.
+func (gp *GamepadReader) setMouse(dz float64) {
+	if max(math.Abs(gp.mouseRawX), math.Abs(gp.mouseRawY)) < dz {
+		gp.mouseX, gp.mouseY = 0, 0
+		return
+	}
+	snap := min(dz, mouseAxisSnap)
+	gp.mouseX, gp.mouseY = gp.mouseRawX, gp.mouseRawY
+	if math.Abs(gp.mouseX) < snap {
+		gp.mouseX = 0
+	}
+	if math.Abs(gp.mouseY) < snap {
+		gp.mouseY = 0
+	}
 }
 
 func (gp *GamepadReader) handleEvent(evType, evCode uint16, value int32) Action {
@@ -880,17 +916,11 @@ func (gp *GamepadReader) handleAxis(code uint16, value int32) Action {
 	case ABS_HAT0Y:
 		return gp.updateNav(&gp.dpadY, int(value), false, "D-pad Y")
 	case gp.mouseAxisX: // Mouse stick X
-		if math.Abs(norm) < dz {
-			gp.mouseX = 0
-		} else {
-			gp.mouseX = norm
-		}
+		gp.mouseRawX = norm
+		gp.setMouse(dz)
 	case gp.mouseAxisY: // Mouse stick Y
-		if math.Abs(norm) < dz {
-			gp.mouseY = 0
-		} else {
-			gp.mouseY = norm
-		}
+		gp.mouseRawY = norm
+		gp.setMouse(dz)
 	default:
 		// Check if this axis is mapped to an action (triggers)
 		if action, ok := gp.actionMap.AxisActions[code]; ok {
