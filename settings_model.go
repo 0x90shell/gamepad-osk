@@ -188,6 +188,15 @@ func settingsRows(orig Config) []settingsRow {
 	return rows
 }
 
+// changeRowBy is changeRow with another slider step: 1 is the fine step,
+// one grid unit (1 %, 1 ms or one hundredth). Other rows ignore it.
+func changeRowBy(r settingsRow, c *Config, dir, step int) {
+	if r.kind == rowSlider && step > 0 {
+		r.step = step
+	}
+	changeRow(r, c, dir)
+}
+
 // changeRow moves a row one step: a choice wraps, a toggle flips, a slider
 // stops at its ends. A slider value off the step grid goes to the next grid
 // value in that direction. A step that would make a valid config invalid

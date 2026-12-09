@@ -35,7 +35,9 @@ type App struct {
 	visible       bool
 	daemon        bool
 	togglePending bool
-	showPending   bool // IPC show: shown at the next pass unless held
+	showPending   bool   // IPC show: shown at the next pass unless held
+	syncPending   bool   // the last hold ended: read the pad's state again
+	padPath       string // the pad's device, for IPC info; under lock
 	lock          sync.Mutex
 	themeIdx      int
 	posTop        bool // true = keyboard at top of screen
@@ -327,6 +329,7 @@ func (app *App) Run() error {
 		logf("Legend: no room for %s at this key size", strings.Join(cut, ", "))
 	}
 	app.kb, app.inj, app.rend, app.pad = kb, inj, rend, gamepad
+	app.notePadPath()
 	app.capsOn = capsSource(app.config)
 	app.win = &sdlWindow{app: app, window: window, rend: rend, width: width, height: height}
 
