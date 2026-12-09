@@ -63,6 +63,7 @@ type options struct {
 	toggle, version, help bool
 	setup, install        bool
 	daemon, verbose       bool
+	settings              bool
 	device, theme, config string
 	unknown               []string // ignored with a warning
 }
@@ -93,6 +94,8 @@ func parseArgs(args []string) (options, error) {
 			o.install = true
 		case "--daemon":
 			o.daemon = true
+		case "--settings":
+			o.settings = true
 		case "--verbose", "-v":
 			o.verbose = true
 		case "--device", "-d":
@@ -118,7 +121,7 @@ func parseArgs(args []string) (options, error) {
 }
 
 var longOptions = []string{"--toggle", "--version", "--help", "--setup", "--install",
-	"--daemon", "--verbose", "--device", "--theme", "--config"}
+	"--daemon", "--verbose", "--device", "--theme", "--config", "--settings"}
 
 // unknownArgWarning says an argument is ignored. It names the closest long option for a typo.
 func unknownArgWarning(arg string) string {
@@ -186,6 +189,12 @@ func main() {
 	if opts.help {
 		printHelp(ReadConfig(configPath))
 		os.Exit(0)
+	}
+	if opts.settings {
+		if opts.toggle || opts.setup || opts.install || opts.daemon || opts.theme != "" {
+			fmt.Fprintln(os.Stderr, "Warning: --settings opens the settings window; --toggle, --setup, --install, --daemon and --theme are ignored")
+		}
+		os.Exit(runSettings(configPath, devicePath))
 	}
 	if opts.toggle {
 		if IPCSend("toggle") {

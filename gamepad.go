@@ -394,6 +394,9 @@ func (gp *GamepadReader) Open(devicePath string) bool {
 
 	if gp.rawButtons {
 		gp.SyncQuiet() // a button held while the window opens counts as held
+		// a d-pad held at open does not move the focus until pressed again (a held
+		// stick sends events all the time, so it navigates at its next event)
+		gp.navX, gp.navY, gp.dpadX, gp.dpadY = NavAxis{}, NavAxis{}, NavAxis{}, NavAxis{}
 	}
 	log.Printf("Opened gamepad: %s", path)
 	return true
