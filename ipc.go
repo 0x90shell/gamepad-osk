@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -218,6 +219,9 @@ func (app *App) ipcCommand(cmd string, conn io.ReadWriter) {
 		reply(conn, app.state())
 	case "hold":
 		app.serveHold(conn)
+	case "show":
+		app.requestShow()
+		reply(conn, "ok")
 	case "restart":
 		if app.restartErr != nil {
 			reply(conn, "error: cannot restart: "+app.restartErr.Error())
@@ -230,6 +234,15 @@ func (app *App) ipcCommand(cmd string, conn io.ReadWriter) {
 	default:
 		reply(conn, "error: unknown command")
 	}
+}
+
+// requestShow shows the keyboard at the next pass, unless a hold keeps it
+// hidden. The settings window sends it on close if the keyboard was shown.
+func (app *App) requestShow() {
+	app.lock.Lock()
+	app.showPending = true
+	app.lock.Unlock()
+	app.wakeInput()
 }
 
 // reply sends one line back. The client may be gone already.
@@ -252,9 +265,16 @@ func (app *App) state() string {
 
 // serveHold keeps the keyboard hidden and the pad ungrabbed until the client closes
 // (or half-closes) or dies. It answers once the hide is done, so the client can grab the pad.
+// A "show" line before the close shows the keyboard once the hold is gone, in that order.
 func (app *App) serveHold(conn io.ReadWriter) {
 	done := app.hold()
-	defer app.unhold()
+	show := false
+	defer func() {
+		app.unhold()
+		if show {
+			app.requestShow()
+		}
+	}()
 	select {
 	case <-done:
 		reply(conn, "ok")
@@ -262,7 +282,16 @@ func (app *App) serveHold(conn io.ReadWriter) {
 		reply(conn, "error: timeout")
 		return
 	}
-	_, _ = io.Copy(io.Discard, conn)
+	r := bufio.NewReader(conn)
+	for {
+		line, err := r.ReadString('\n')
+		if parseCommand([]byte(line)) == "show" {
+			show = true
+		}
+		if err != nil {
+			return
+		}
+	}
 }
 
 func (app *App) hold() <-chan struct{} {

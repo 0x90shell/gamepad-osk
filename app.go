@@ -35,6 +35,7 @@ type App struct {
 	visible       bool
 	daemon        bool
 	togglePending bool
+	showPending   bool // IPC show: shown at the next pass unless held
 	lock          sync.Mutex
 	themeIdx      int
 	posTop        bool // true = keyboard at top of screen
