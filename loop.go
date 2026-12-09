@@ -361,6 +361,12 @@ func (app *App) applyToggle() {
 	if len(app.holdWait) > 0 {
 		app.applyHold()
 	}
+	if app.showPending {
+		// a show wins over a pending toggle: it says how the keyboard should end up.
+		// Only the settings window sends it, on close, when toggles were held off anyway.
+		app.showPending = false
+		app.togglePending = !app.visible
+	}
 	if !app.togglePending {
 		return
 	}
