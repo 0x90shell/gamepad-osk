@@ -25,6 +25,8 @@ type fakePad struct {
 	loseOnRead  bool       // the next ReadEvents finds the pad gone (fd -1)
 	onRead      func()     // called by each ReadEvents
 	profile     string     // what Profile names, generic when empty
+	syncs       int        // SyncQuiet calls
+	path        string     // what Path returns
 	sticks      *padSticks // what Sticks says, both when nil
 }
 
@@ -40,6 +42,8 @@ func (p *fakePad) ReadEvents() []Action {
 	return ev
 }
 func (p *fakePad) Fd() int             { return p.fd }
+func (p *fakePad) SyncQuiet()          { p.syncs++ }
+func (p *fakePad) Path() string        { return p.path }
 func (p *fakePad) AnyButtonHeld() bool { return p.held }
 func (p *fakePad) Grab()               { p.grabs++ }
 func (p *fakePad) Ungrab()             { p.ungrabs++ }

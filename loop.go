@@ -10,6 +10,8 @@ import (
 // padDevice is the part of GamepadReader the main loop uses. Tests fake it.
 type padDevice interface {
 	ReadEvents() []Action
+	SyncQuiet() // take the pad's state as it is now, fire nothing
+	Path() string
 	Fd() int
 	AnyButtonHeld() bool
 	Grab()
@@ -361,6 +363,11 @@ func (app *App) applyToggle() {
 	if len(app.holdWait) > 0 {
 		app.applyHold()
 	}
+	if app.syncPending {
+		// the settings window had the pad: what changed meanwhile fires nothing here
+		app.syncPending = false
+		app.pad.SyncQuiet()
+	}
 	if app.showPending {
 		// a show wins over a pending toggle: it says how the keyboard should end up.
 		// Only the settings window sends it, on close, when toggles were held off anyway.
@@ -496,12 +503,16 @@ func (app *App) checkReconnect() {
 	if app.pad.Fd() >= 0 {
 		return
 	}
+	if app.padPath != "" { // written only on this side, so read here without the lock
+		app.notePadPath() // gone: IPC info must not name a node the kernel may give another device
+	}
 	now := app.clock()
 	if now.Sub(app.reconnectLast) < 2*time.Second {
 		return
 	}
 	app.reconnectLast = now
 	if app.pad.Reconnect() {
+		app.notePadPath()
 		// another pad may print other names: a new frame carries them
 		padMarks(app.kb, app.config, app.pad.Profile(), app.pad.Sticks(), app.daemon)
 		app.out().MarkDirty()
@@ -510,6 +521,14 @@ func (app *App) checkReconnect() {
 			app.pad.Grab()
 		}
 	}
+}
+
+// notePadPath keeps the open pad's device for IPC info, read off the input side
+func (app *App) notePadPath() {
+	p := app.pad.Path()
+	app.lock.Lock()
+	app.padPath = p
+	app.lock.Unlock()
 }
 
 // checkTimers: long press, the Alt+Tab auto-release (3 s idle) and key repeat.

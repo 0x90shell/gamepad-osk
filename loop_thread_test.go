@@ -38,6 +38,18 @@ func (s *syncPad) ReadEvents() []Action {
 	return s.p.ReadEvents()
 }
 
+func (s *syncPad) SyncQuiet() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.p.SyncQuiet()
+}
+
+func (s *syncPad) Path() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.p.Path()
+}
+
 func (s *syncPad) Fd() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()

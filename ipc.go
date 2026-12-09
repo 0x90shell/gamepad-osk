@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -222,6 +223,8 @@ func (app *App) ipcCommand(cmd string, conn io.ReadWriter) {
 	case "show":
 		app.requestShow()
 		reply(conn, "ok")
+	case "info":
+		reply(conn, app.info())
 	case "restart":
 		if app.restartErr != nil {
 			reply(conn, "error: cannot restart: "+app.restartErr.Error())
@@ -234,6 +237,34 @@ func (app *App) ipcCommand(cmd string, conn io.ReadWriter) {
 	default:
 		reply(conn, "error: unknown command")
 	}
+}
+
+// info tells the settings window which files and pad the keyboard uses, so
+// it reads, edits and grabs the same ones: load (the file read, "" for the
+// defaults), save (where saves go), device ("" with no pad). Values quoted.
+func (app *App) info() string {
+	app.lock.Lock()
+	dev := app.padPath
+	app.lock.Unlock()
+	return "load=" + strconv.Quote(configSource.Path) + "\tsave=" + strconv.Quote(savePath()) +
+		"\tdevice=" + strconv.Quote(dev)
+}
+
+// parseInfo reads an info reply into its fields
+func parseInfo(line string) (map[string]string, error) {
+	out := map[string]string{}
+	for f := range strings.SplitSeq(line, "\t") {
+		k, v, ok := strings.Cut(f, "=")
+		if !ok {
+			return nil, fmt.Errorf("bad info field %q", f)
+		}
+		s, err := strconv.Unquote(v)
+		if err != nil {
+			return nil, fmt.Errorf("bad info value %q: %w", v, err)
+		}
+		out[k] = s
+	}
+	return out, nil
 }
 
 // requestShow shows the keyboard at the next pass, unless a hold keeps it
@@ -310,6 +341,10 @@ func (app *App) unhold() {
 	app.lock.Lock()
 	app.holds--
 	n := app.holds
+	if n == 0 {
+		app.syncPending = true
+	}
 	app.lock.Unlock()
+	app.wakeInput()
 	log.Printf("IPC: hold released (%d left)", n)
 }

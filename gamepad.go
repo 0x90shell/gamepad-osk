@@ -22,6 +22,8 @@ const (
 	synDropped  = 0x03 // synReport (0x00) is in injector.go
 	// EVIOCGKEY(96): the pressed-key bitmap, KEY_MAX 0x2ff = 768 bits
 	eviocgkey96 = 0x80604518
+	// EVIOCGBIT(EV_KEY, 96): the buttons a device has
+	eviocgbitKey96 = 0x80604521
 
 	// Standard evdev button codes
 	BTN_SOUTH      = 0x130 // 304 - Xbox A, PS Cross
@@ -88,12 +90,15 @@ const (
 	ActionSpaceRelease
 	ActionEnterRelease
 	ActionToggle
+	ActionButton // raw mode: a face, shoulder or menu button, by code
 )
 
 type Action struct {
-	Type ActionType
-	DX   int
-	DY   int
+	Type    ActionType
+	DX      int
+	DY      int
+	Code    uint16 // ActionButton: the evdev code
+	Pressed bool   // ActionButton: down or up
 }
 
 type NavAxis struct {
@@ -146,6 +151,9 @@ func (n *NavAxis) RepeatInterval() time.Duration {
 type GamepadReader struct {
 	config     Config
 	fd         *os.File
+	path       string    // the device opened
+	keyCaps    [96]byte  // the buttons the device has
+	rawButtons bool      // settings window: buttons come out as ActionButton, no action map
 	watch      *padWatch // wakes the input side
 	grabbed    bool
 	navX       NavAxis
@@ -302,6 +310,12 @@ func (gp *GamepadReader) initButtonMap() {
 	if info, ok := table[gp.config.Gamepad.Buttons.Shift]; ok && info.IsAxis {
 		gp.shiftAxis = info.EvdevAxis
 	}
+	if gp.rawButtons {
+		// every button comes out raw; the triggers do nothing
+		gp.pressBtn = absNone
+		clear(gp.actionMap.AxisActions)
+		clear(gp.actionMap.AxisRelease)
+	}
 	if gp.dinputLayout {
 		// Z/RZ are the right stick here: drop trigger-axis actions, the
 		// digital BTN_TL2/BTN_TR2 mappings (dual-mapped) remain active.
@@ -357,6 +371,8 @@ func (gp *GamepadReader) Open(devicePath string) bool {
 	}
 	gp.lastOpenErr = ""
 	gp.fd = fd
+	gp.path = path
+	gp.readKeyCaps()
 	gp.watch.start(fd)
 	gp.readAxisInfo()
 	gp.detectLayout()
@@ -376,8 +392,123 @@ func (gp *GamepadReader) Open(devicePath string) bool {
 	}
 	gp.applyDevice(readDeviceInfo(resolvedPath))
 
+	if gp.rawButtons {
+		gp.SyncQuiet() // a button held while the window opens counts as held
+	}
 	log.Printf("Opened gamepad: %s", path)
 	return true
+}
+
+// readKeyCaps reads which buttons the device has
+func (gp *GamepadReader) readKeyCaps() {
+	gp.keyCaps = [96]byte{}
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, gp.fd.Fd(), eviocgbitKey96,
+		uintptr(unsafe.Pointer(&gp.keyCaps[0]))) //nolint:gosec // G103: ioctl requires pointer to kernel struct
+	if errno != 0 {
+		Debugf("Gamepad button list not readable (%v)", errno)
+	}
+}
+
+// HasButton says whether the open pad has the button at a config name's
+// place (a, b, x, y, ...), after swap_ab and swap_xy
+func (gp *GamepadReader) HasButton(name string) bool {
+	info, ok := padTable(gp.config.Gamepad)[name]
+	if !ok || gp.fd == nil {
+		return false
+	}
+	c := info.EvdevBtn
+	return int(c/8) < len(gp.keyCaps) && gp.keyCaps[c/8]&(1<<(c%8)) != 0
+}
+
+// Path is the device the reader opened, "" when none
+func (gp *GamepadReader) Path() string {
+	if gp.fd == nil {
+		return ""
+	}
+	return gp.path
+}
+
+// readKeyState reads which buttons are down now
+func (gp *GamepadReader) readKeyState() ([96]byte, bool) {
+	var keys [96]byte
+	if gp.fd == nil {
+		return keys, false
+	}
+	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, gp.fd.Fd(), eviocgkey96,
+		uintptr(unsafe.Pointer(&keys[0]))) //nolint:gosec // G103: ioctl requires pointer to kernel struct
+	return keys, errno == 0
+}
+
+// readAxes reads every stick, trigger and hat value now
+func (gp *GamepadReader) readAxes() map[uint16]int32 {
+	abs := make(map[uint16]int32)
+	if gp.fd == nil {
+		return abs
+	}
+	for _, axis := range []uint16{ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ, ABS_HAT0X, ABS_HAT0Y} {
+		var info [6]int32
+		_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, gp.fd.Fd(),
+			uintptr(eviocgabsBase+uint32(axis)), //nolint:gosec // G115: axis fits in uint32
+			uintptr(unsafe.Pointer(&info[0])))   //nolint:gosec // G103: ioctl requires pointer to kernel struct
+		if errno == 0 {
+			abs[axis] = info[0]
+		}
+	}
+	return abs
+}
+
+// SyncQuiet reads the pad's state again and takes it as is: buttons held
+// or up, sticks and d-pad where they are, and fires nothing. For a pad
+// another reader had grabbed (the settings window) while events went past.
+func (gp *GamepadReader) SyncQuiet() {
+	keys, ok := gp.readKeyState()
+	if !ok {
+		keys = [96]byte{}
+	}
+	gp.syncQuietFrom(keys[:], gp.readAxes())
+}
+
+func (gp *GamepadReader) syncQuietFrom(keys []byte, abs map[uint16]int32) {
+	down := func(c uint16) bool { return int(c/8) < len(keys) && keys[c/8]&(1<<(c%8)) != 0 }
+	for code := range gp.btnHeld {
+		gp.btnHeld[code] = down(code)
+	}
+	for code := uint16(0x120); code <= 0x13f; code++ {
+		if down(code) {
+			gp.btnHeld[code] = true
+		}
+	}
+	gp.navX, gp.navY, gp.dpadX, gp.dpadY = NavAxis{}, NavAxis{}, NavAxis{}, NavAxis{}
+	gp.mouseRawX, gp.mouseRawY, gp.mouseX, gp.mouseY = 0, 0, 0, 0
+	gp.ltActive = false
+	clear(gp.trigActive)
+	clear(gp.comboSwallow)
+	gp.comboFired = false
+	for axis, v := range abs {
+		gp.handleAxis(axis, v)
+	}
+	for _, d := range []struct {
+		code uint16
+		nav  *NavAxis
+		dir  int
+		isX  bool
+		name string
+	}{{BTN_DPAD_UP, &gp.dpadY, -1, false, "D-pad Y"}, {BTN_DPAD_DOWN, &gp.dpadY, 1, false, "D-pad Y"},
+		{BTN_DPAD_LEFT, &gp.dpadX, -1, true, "D-pad X"}, {BTN_DPAD_RIGHT, &gp.dpadX, 1, true, "D-pad X"}} {
+		if down(d.code) {
+			gp.btnHeld[d.code] = true
+			gp.updateNav(d.nav, d.dir, d.isX, d.name)
+		}
+	}
+	// A button down now was pressed out of sight: its release does nothing
+	// either (held Type would type on release). A trigger held through it
+	// stays down without a ShiftOn: the keyboard shows unshifted until it is
+	// pulled again; its release sends a harmless ShiftOff.
+	for code, held := range gp.btnHeld {
+		if held {
+			gp.comboSwallow[code] = true
+		}
+	}
 }
 
 // applyDevice sets up what depends on the open pad: swap fixes, profile,
@@ -864,6 +995,10 @@ func (gp *GamepadReader) handleButton(code uint16, value int32) Action {
 			return gp.updateNav(&gp.dpadX, 1, true, "D-pad X")
 		}
 		return gp.updateNav(&gp.dpadX, 0, true, "D-pad X")
+	}
+
+	if gp.rawButtons {
+		return Action{Type: ActionButton, Code: code, Pressed: pressed}
 	}
 
 	if pressed {
