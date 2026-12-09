@@ -309,11 +309,11 @@ func (r *Renderer) Draw(kb *KeyboardState) {
 		r.drawLegend(kb, y)
 	}
 
-	// Accent popup or Super hint
+	// Accent popup or the hint of a key with a hold
 	if kb.AccentPopup != nil {
 		r.drawAccentPopup(kb, pillsEnd)
-	} else if kb.CurrentKey().ModifierType == "meta" && !kb.MetaActive && !r.flashing() {
-		r.drawHint(kb.SuperHint, pillsEnd)
+	} else if hint := kb.HoldHint(); hint != nil && !r.flashing() {
+		r.drawHint(hint, pillsEnd)
 	}
 
 	if layered {
@@ -518,6 +518,12 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 		}
 	}
 
+	// A fold in the top-left corner: a hold does something else. In the
+	// label's colour, readable on every key state.
+	if kb.HasHold(key) {
+		r.drawFold(x, y, h, tc)
+	}
+
 	// Controller glyph (bottom-right)
 	if g, ok := kb.Glyphs[key.Code]; ok && r.fontGlyph != nil {
 		// No Promptfont: show the button name
@@ -528,6 +534,31 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 			r.renderText(r.fontGlyph, r.drawable(r.fontGlyph, g.Text), t.GlyphColor, corner, AlignBottomRight)
 		}
 	}
+}
+
+// drawFold draws a small right triangle in a key's top-left corner, inside
+// the rounded corner, one pixel row at a time
+func (r *Renderer) drawFold(x, y, h int32, col Color) {
+	size, inset := foldSize(h), foldInset(h, r.roundKeys)
+	setColor(r.renderer, col)
+	for i := range size {
+		SDL3RenderFillRect(r.renderer, FRect{X: float32(x) + inset, Y: float32(y) + inset + float32(i), W: float32(size - i), H: 1})
+	}
+}
+
+// foldInset keeps the fold off the border and, on rounded keys, inside the
+// corner's arc (its 45 degree point is 0.293 of the radius in)
+func foldInset(h int32, round bool) float32 {
+	inset := float32(max32(2, h/24))
+	if round {
+		inset += keyRadius(h) * 0.3
+	}
+	return inset
+}
+
+// foldSize is the fold's leg length: a sixth of the key, at least 4 px
+func foldSize(h int32) int32 {
+	return max32(4, h/6)
 }
 
 func (r *Renderer) drawKeyBadge(b KeyBadge, x, y, w int32, keyBg Color) {

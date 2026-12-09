@@ -71,6 +71,7 @@ func TestAltTabPressRestartsTimeout(t *testing.T) {
 // Opens after the threshold only, on a key with accents, once.
 func TestCheckLongPressEdges(t *testing.T) {
 	kb := NewKeyboardState(LayoutQWERTY)
+	kb.ShiftActive = true // the popup is Shift + hold
 	cursorOn(t, kb, "a")
 	kb.StartLongPress()
 	if !kb.LongPressActive {
@@ -208,6 +209,7 @@ func TestHideClearsAccentPopupAndLongPress(t *testing.T) {
 func TestHidePendingLongPressDoesNotOpenPopup(t *testing.T) {
 	l := newTestLoop(t)
 	app, kb := l.app, l.app.kb
+	kb.ShiftActive = true
 	cursorOn(t, kb, "a")
 	kb.StartLongPress()
 	app.togglePending = true
@@ -223,6 +225,7 @@ func TestHidePendingLongPressDoesNotOpenPopup(t *testing.T) {
 func TestNoLongPressWhileHidden(t *testing.T) {
 	l := newTestLoop(t)
 	app, kb := l.app, l.app.kb
+	kb.ShiftActive = true
 	cursorOn(t, kb, "a")
 	app.visible = false
 	kb.StartLongPress()
