@@ -157,10 +157,7 @@ func (app *App) Run() error {
 
 	// Get primary monitor
 	mon, monID := GetPrimaryMonitor()
-	unit := CalcUnitSize(layout, mon.W, cfg)
-	pad := int32(cfg.Keys.Padding) //nolint:gosec // G115: padding fits in int32
-	statusH := max32(20, int32(float64(unit)*0.4))
-	width, height := CalcWindowSize(layout, unit, pad, statusH)
+	unit, pad, width, height := keyboardSize(layout, mon.W, cfg)
 	// Fonts first, the legend height is measured in them
 	fnt, err := openFonts(unit)
 	if err != nil {
@@ -172,8 +169,7 @@ func (app *App) Run() error {
 			fnt.closeFonts()
 		}
 	}()
-	fnt.fitIcons(cfg, app.daemon, width, unit, pad)
-	legendRows, legendH := fnt.legendSpace(cfg, app.daemon, width, unit, pad)
+	legendRows, legendH := fnt.fitLegend(cfg, app.daemon, width, unit, pad)
 	height += legendH
 	if legendRows > 0 {
 		Debugf("Legend: %d lines, %d px, icons %d%%", legendRows, legendH, fnt.iconPct)
@@ -278,6 +274,9 @@ func (app *App) Run() error {
 	rend.roundKeys = cfg.Theme.KeyStyle == "rounded"
 	if rend.slowDraw = slowDrawSetting(os.Getenv("GAMEPAD_OSK_TEST_SLOW_DRAW_MS")); rend.slowDraw > 0 {
 		log.Printf("Test setting: each frame takes %d ms more", rend.slowDraw.Milliseconds())
+	}
+	if rend.dump = os.Getenv("GAMEPAD_OSK_TEST_DUMP"); rend.dump != "" {
+		log.Printf("Test setting: each frame is written to %s", rend.dump)
 	}
 	// Set opacity after renderer creation (SDL3 requires renderer to exist first)
 	applyOpacity(window, rend, cfg.Window.Opacity)

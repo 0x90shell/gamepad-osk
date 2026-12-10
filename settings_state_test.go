@@ -156,14 +156,25 @@ func TestSettingsGrab(t *testing.T) {
 func TestChooseSources(t *testing.T) {
 	isolateConfig(t)
 	info := map[string]string{"load": "/etc/gamepad-osk/config", "save": "/home/u/.config/gamepad-osk/config", "device": "/dev/input/event5"}
-	if got := chooseSources(info, "", ""); got != (settingsSources{info["load"], info["save"], info["device"], false}) {
+	if got := chooseSources(info, "", ""); got != (settingsSources{info["load"], info["save"], info["device"], false, 0, false}) {
 		t.Errorf("from the keyboard: %+v", got)
 	}
-	if got := chooseSources(info, "/tmp/my.conf", "/dev/input/gp"); got != (settingsSources{"/tmp/my.conf", "/tmp/my.conf", "/dev/input/gp", true}) {
+	if got := chooseSources(info, "/tmp/my.conf", "/dev/input/gp"); got != (settingsSources{"/tmp/my.conf", "/tmp/my.conf", "/dev/input/gp", true, 0, false}) {
 		t.Errorf("flags win: %+v", got)
 	}
-	if got := chooseSources(nil, "", ""); got != (settingsSources{"", UserConfigPath(), "", false}) {
+	if got := chooseSources(nil, "", ""); got != (settingsSources{"", UserConfigPath(), "", false, 0, false}) {
 		t.Errorf("no keyboard: %+v", got)
+	}
+	// the preview sizes from the keyboard's monitor and shows its daemon legend
+	info["monw"], info["daemon"] = "2560", "true"
+	if got := chooseSources(info, "/tmp/my.conf", ""); got.monW != 2560 || !got.daemon {
+		t.Errorf("monw and daemon: %+v", got)
+	}
+	for _, bad := range []string{"", "0", "-5", "wide"} {
+		info["monw"], info["daemon"] = bad, "false"
+		if got := chooseSources(info, "", ""); got.monW != 0 || got.daemon {
+			t.Errorf("monw %q, daemon false: %+v, want 0 and false", bad, got)
+		}
 	}
 }
 

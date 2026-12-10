@@ -239,7 +239,9 @@ func (app *App) ipcCommand(cmd string, conn io.ReadWriter) {
 	}
 }
 
-// info tells the settings window which files and pad the keyboard uses, so
+// info tells the settings window which files and pad the keyboard uses
+// (load, save, device), and for the preview its monitor width (monw) and
+// daemon mode (daemon), so
 // it reads, edits and grabs the same ones: load (the file read, "" for the
 // defaults), save (where saves go), device ("" with no pad). Values quoted.
 func (app *App) info() string {
@@ -247,7 +249,8 @@ func (app *App) info() string {
 	dev := app.padPath
 	app.lock.Unlock()
 	return "load=" + strconv.Quote(configSource.Path) + "\tsave=" + strconv.Quote(savePath()) +
-		"\tdevice=" + strconv.Quote(dev)
+		"\tdevice=" + strconv.Quote(dev) + "\tmonw=" + strconv.Quote(strconv.Itoa(int(app.mon.W))) +
+		"\tdaemon=" + strconv.Quote(strconv.FormatBool(app.daemon))
 }
 
 // parseInfo reads an info reply into its fields

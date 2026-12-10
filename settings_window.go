@@ -25,6 +25,7 @@ type padSnapshot struct {
 	hasWest bool
 	confirm string // the pad place that confirms (a, or b when Type is on b)
 	back    string
+	pad     previewPad // what auto picks on this pad, for the preview
 }
 
 type settingsWindow struct {
@@ -124,6 +125,13 @@ func (w *settingsWindow) run() error {
 	defer rend.Destroy()
 	rend.keyShadow = w.cfg.Theme.KeyShadow
 	rend.roundKeys = w.cfg.Theme.KeyStyle == "rounded"
+	monW := w.src.monW
+	if monW <= 0 {
+		mon, _ := GetPrimaryMonitor()
+		monW = mon.W
+	}
+	prev := &preview{sdl: renderer, layout: LayoutQWERTY, dump: os.Getenv("GAMEPAD_OSK_TEST_DUMP")}
+	defer prev.release() // before the renderer goes (deferred above, so it runs after)
 
 	if os.Getenv("GAMEPAD_OSK_TEST_ASSUME_FOCUS") == "1" {
 		// the bench's headless compositors have no keyboard, so no focus ever comes
@@ -131,7 +139,7 @@ func (w *settingsWindow) run() error {
 		log.Printf("Test setting: the window counts as focused")
 	}
 	state := newSettingsState(w.cfg)
-	snap := padSnapshot{confirm: "a", back: "b"}
+	snap := padSnapshot{confirm: "a", back: "b", pad: previewPad{sticks: bothSticks}} // until the pad side reports
 	if w.cfg.Gamepad.Buttons.Press == "b" {
 		snap.confirm, snap.back = "b", "a"
 	}
@@ -185,12 +193,16 @@ func (w *settingsWindow) run() error {
 		if rend.dirtyFrames > 0 {
 			ow, oh := SDL3GetRenderOutputSize(renderer)
 			l := layoutSettings(ow, oh, u, len(pageLabels))
-			if s := fmt.Sprintf("%dx%d u=%d rows=%v footer=%v", ow, oh, u, l.rows, l.footer); s != lastLayout {
+			if s := fmt.Sprintf("%dx%d u=%d rows=%v footer=%v preview=%v", ow, oh, u, l.rows, l.footer, l.preview); s != lastLayout {
 				Debugf("Settings layout: %s", s)
 				lastLayout = s
 			}
 			rend.dirtyFrames--
+			// the preview renders to its own target first, then the window's frame
+			prev.update(previewKey{cfg: pictureConfig(state.cfg), pad: snap.pad, monW: monW,
+				daemon: w.src.daemon, boxW: l.preview.W, boxH: l.preview.H})
 			drawSettings(rend, l, state, snap)
+			prev.draw(l.preview, state.cfg.Window.Opacity, u, rend.theme.KeyBorder)
 			SDL3RenderPresent(renderer)
 		}
 	}
@@ -243,6 +255,7 @@ func (w *settingsWindow) inputLoop() {
 	snapshot := func() padSnapshot {
 		s := padSnapshot{open: gp.Fd() >= 0, profile: gp.Profile(), hasWest: gp.HasButton("x"),
 			confirm: "a", back: "b"}
+		s.pad = gp.previewPad()
 		if router != nil {
 			s.confirm, s.back = router.confirm, router.back
 		}
