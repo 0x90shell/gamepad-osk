@@ -348,7 +348,7 @@ func TestCheckReconnect(t *testing.T) {
 	l.pad.reconnectOK = true
 	l.advance(1)
 	app.checkReconnect()
-	if l.pad.reconnects != 2 || l.pad.grabs != 1 || app.rend.flashText != "Controller connected" {
+	if l.pad.reconnects != 2 || l.pad.grabs != 1 || app.rend.flashText != "Controller Connected" {
 		t.Fatalf("success when shown: attempts=%d grabs=%d flash=%q", l.pad.reconnects, l.pad.grabs,
 			app.rend.flashText)
 	}
@@ -378,7 +378,7 @@ func TestExpireFlash(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
 	rend := app.rend
-	rend.flashText, rend.flashGlyphText, rend.flashEnd = "x", "g", l.t.Add(2*time.Second)
+	rend.flashText, rend.flashEnd = "x", l.t.Add(2*time.Second)
 	app.kb.FlashCode, app.kb.FlashUntil = KEY_SPACE, l.t.Add(150*time.Millisecond)
 
 	app.expireFlash()
@@ -393,8 +393,8 @@ func TestExpireFlash(t *testing.T) {
 	rend.dirtyFrames = 0
 	l.advance(2000)
 	app.expireFlash()
-	if rend.dirtyFrames == 0 || rend.flashText != "" || rend.flashGlyphText != "" {
-		t.Fatalf("flash: dirty=%d text=%q glyph=%q", rend.dirtyFrames, rend.flashText, rend.flashGlyphText)
+	if rend.dirtyFrames == 0 || rend.flashText != "" {
+		t.Fatalf("flash: dirty=%d text=%q", rend.dirtyFrames, rend.flashText)
 	}
 	rend.dirtyFrames = 0
 	app.expireFlash()
@@ -459,9 +459,9 @@ func TestCycleAndSensitivity(t *testing.T) {
 	}
 	app.config.Mouse.Sensitivity = 2
 	app.changeSensitivity(-2)
-	if app.config.Mouse.Sensitivity != 1 || app.rend.flashGlyphText != "⟾" {
-		t.Errorf("down from 2: %d glyph %q, want 1 and the down glyph", app.config.Mouse.Sensitivity,
-			app.rend.flashGlyphText)
+	if app.config.Mouse.Sensitivity != 1 || app.rend.flashText != "Mouse Speed 1" {
+		t.Errorf("down from 2: %d flash %q, want 1 and \"Mouse Speed 1\"", app.config.Mouse.Sensitivity,
+			app.rend.flashText)
 	}
 }
 
@@ -548,8 +548,8 @@ func TestPadLostKeepsArmedModifiers(t *testing.T) {
 	if kb.ShiftHeld || kb.ShiftActive || kb.AccentPopup != nil || app.repeatAction != ActionNone {
 		t.Errorf("held state left: shift held %v on %v, popup %v, repeat %v", kb.ShiftHeld, kb.ShiftActive, kb.AccentPopup != nil, app.repeatAction)
 	}
-	if !app.visible || app.rend.flashText != "Controller lost" {
-		t.Errorf("visible %v, status %q; want shown and \"Controller lost\"", app.visible, app.rend.flashText)
+	if !app.visible || app.rend.flashText != "Controller Lost" {
+		t.Errorf("visible %v, status %q; want shown and \"Controller Lost\"", app.visible, app.rend.flashText)
 	}
 }
 

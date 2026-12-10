@@ -78,13 +78,13 @@ No Steam dependency. Works on X11 and Wayland (key injection via uinput).
 | Theme key | Cycle themes (Shift+Theme = reverse) |
 | Toggle combo (configurable) | Show/hide keyboard |
 
-A few Ctrl+Alt combos are blocked, because from the couch you'd have no way back. The status bar shows "Blocked risky combo" when you hit one:
+A few Ctrl+Alt combos are blocked, because from the couch you'd have no way back. The status bar shows "Blocked Risky Combo" when you hit one:
 
 - Ctrl+Alt+F1 to F12: switches to a text console, where this keyboard can't appear.
 - Ctrl+Alt+Esc: on KDE, the next click kills whatever window it lands on.
 - Ctrl+Alt+Backspace: ends the whole X session on systems that have it turned on.
 
-The keyboard's Caps is its own. Caps Lock on a physical keyboard applies to every keyboard in the session, this one too. So while it is shown, gamepad-osk reads the Caps Lock light of your physical keyboards four times a second and sends letters so they come out as shown. It reads only the light, never the keys, and needs the same `/dev/input` access as the pad; a keyboard it cannot read is named in the log. Shortcuts with Ctrl, Alt or Super go out as they are. When the lock changes, "Keyboard Caps Lock on" or "off" shows in the status bar for 10 s.
+The keyboard's Caps is its own. Caps Lock on a physical keyboard applies to every keyboard in the session, this one too. So while it is shown, gamepad-osk reads the Caps Lock light of your physical keyboards four times a second and sends letters so they come out as shown. It reads only the light, never the keys, and needs the same `/dev/input` access as the pad; a keyboard it cannot read is named in the log. Shortcuts with Ctrl, Alt or Super go out as they are. When the lock changes, "Keyboard Caps Lock On" or "Off" shows in the status bar for 10 s.
 
 gamepad-osk cannot see Sway's keyboard groups. On Sway, a keyboard with its own input settings (an `input "<identifier>"` block with xkb options), or any keyboard with `keyboard_grouping none`, has a Caps Lock of its own: its light comes on, but this keyboard's letters do not change. Set `follow_caps_lock = false` under `[keys]` there, and letters are sent as shown, as in older versions.
 

@@ -390,10 +390,10 @@ func TestRiskyCombosBlocked(t *testing.T) {
 		want   string
 		notice string
 	}{
-		{11, "Undo", "(nothing)", "Blocked risky combo"}, // ctrl+alt+shift
-		{14, "Mute", "(nothing)", "Blocked risky combo"}, // ctrl+alt+super+shift
-		{8, "Esc", "(nothing)", "Blocked risky combo"},   // ctrl+alt
-		{8, "Bksp", "(nothing)", "Blocked risky combo"},
+		{11, "Undo", "(nothing)", "Blocked Risky Combo"}, // ctrl+alt+shift
+		{14, "Mute", "(nothing)", "Blocked Risky Combo"}, // ctrl+alt+super+shift
+		{8, "Esc", "(nothing)", "Blocked Risky Combo"},   // ctrl+alt
+		{8, "Bksp", "(nothing)", "Blocked Risky Combo"},
 		{8, "Del", "+Ctrl +Alt +Del -Del -Ctrl -Alt", ""},
 		{10, "SelAll", "+Alt +F4 -F4 -Alt", ""},              // alt+shift: Alt+F4
 		{9, "Home", "+Ctrl +F6 -F6 -Ctrl", ""},               // ctrl+shift

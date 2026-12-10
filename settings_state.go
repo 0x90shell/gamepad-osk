@@ -6,6 +6,13 @@ import (
 	"time"
 )
 
+// Texts the window shows beside the rows
+const (
+	unsavedNote   = "Unsaved Changes"
+	saveLaterNote = "Save Comes in a Later Build"
+	movedTag      = "Moved"
+)
+
 type settingsState struct {
 	orig, cfg Config
 	rows      []settingsRow
@@ -78,7 +85,7 @@ func (s *settingsState) control(c settingsControl, fine bool) {
 	case ctlNextPage:
 		s.page = (s.page + 1) % n
 	case ctlSave:
-		s.note = "Save comes in a later build"
+		s.note = saveLaterNote
 	case ctlNone:
 	}
 }
@@ -219,13 +226,13 @@ type footerItem struct {
 // can drop from the end when the line is too narrow
 func settingsFooter(confirm, back string, pad, hasWest bool) []footerItem {
 	if !pad {
-		return []footerItem{{[]string{"Enter"}, "change", true}, {[]string{"Esc"}, "close", true},
-			{[]string{"Tab"}, "page", true}, {[]string{"Ctrl+S"}, "save", true}}
+		return []footerItem{{[]string{"Enter"}, "Change", true}, {[]string{"Esc"}, "Close", true},
+			{[]string{"Tab"}, "Page", true}, {[]string{"Ctrl+S"}, "Save", true}}
 	}
-	items := []footerItem{{[]string{confirm}, "change", false}, {[]string{back}, "close", false},
-		{[]string{"lb", "rb"}, "page", false}, {[]string{"start"}, "save", false}, {[]string{"select"}, "next page", false}}
+	items := []footerItem{{[]string{confirm}, "Change", false}, {[]string{back}, "Close", false},
+		{[]string{"lb", "rb"}, "Page", false}, {[]string{"start"}, "Save", false}, {[]string{"select"}, "Next Page", false}}
 	if hasWest {
-		items = append(items, footerItem{[]string{"x"}, "hold: fine steps", false})
+		items = append(items, footerItem{[]string{"x"}, "Hold: Fine Steps", false})
 	}
 	return items
 }

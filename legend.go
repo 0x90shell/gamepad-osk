@@ -19,7 +19,7 @@ const (
 
 // Items dropped first when the legend needs more than legendMaxLines
 const (
-	textFlip       = "Flip view"
+	textFlip       = "Flip View"
 	textOnOff      = "On/Off"
 	legendMaxLines = 2
 )
@@ -91,7 +91,7 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool, sti
 		add("Delete", g.Buttons.Backspace)
 		add("Space", g.Buttons.Space)
 		add("Enter", g.Buttons.Enter)
-		add("Shift (hold)", g.Buttons.Shift)
+		add("Shift (Hold)", g.Buttons.Shift)
 		if navHas {
 			add("Caps Lock", navClick)
 		}
@@ -114,8 +114,8 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool, sti
 		if mouseHas {
 			items = append(items, LegendItem{Chips: []KeyBadge{mouseStick}, Text: "Mouse"})
 		}
-		add("Left click", g.Buttons.LeftClick, mouseClick)
-		add("Right click", g.Buttons.RightClick)
+		add("Left Click", g.Buttons.LeftClick, mouseClick)
+		add("Right Click", g.Buttons.RightClick)
 	}
 	add(textFlip, g.Buttons.PositionToggle)
 	if combo, err := parseComboString(g.ToggleCombo); err == nil && combo != nil {

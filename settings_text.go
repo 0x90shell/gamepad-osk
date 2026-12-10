@@ -6,38 +6,40 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
-var pageLabels = []string{pageLook: "Look", pagePad: "Pad and typing", pageButtons: "Buttons"}
+var pageLabels = []string{pageLook: "Look", pagePad: "Pad and Typing", pageButtons: "Buttons"}
 
 var rowLabels = map[string]string{
 	"theme":            "Theme",
-	"key_style":        "Key shape",
-	"key_shadow":       "Key shadow",
+	"key_style":        "Key Shape",
+	"key_shadow":       "Key Shadow",
 	"opacity":          "Opacity",
 	"position":         "Position",
 	"scale":            "Width",
-	"key_hints":        "Button hints",
+	"key_hints":        "Button Hints",
 	"legend":           "Legend",
 	"follow_caps_lock": "Follow Caps Lock",
 	"controller":       "Controller",
-	"toggle_combo":     "Show/hide combo",
+	"toggle_combo":     "Show/Hide Combo",
 	"mouse":            "Mouse",
-	"sensitivity":      "Mouse speed",
-	"curve":            "Mouse curve",
-	"nav_curve":        "Stick curve",
-	"deadzone":         "Stick dead zone",
-	"long_press_ms":    "Long press",
-	"repeat_delay_ms":  "Repeat delay",
-	"repeat_rate_ms":   "Repeat rate",
+	"sensitivity":      "Mouse Speed",
+	"curve":            "Mouse Curve",
+	"nav_curve":        "Stick Curve",
+	"deadzone":         "Stick Dead Zone",
+	"long_press_ms":    "Long Press",
+	"repeat_delay_ms":  "Repeat Delay",
+	"repeat_rate_ms":   "Repeat Rate",
 	"press":            "Type",
 	"close":            "Close",
 	"backspace":        "Backspace",
 	"space":            "Space",
 	"shift":            "Shift",
 	"enter":            "Enter",
-	"left_click":       "Left click",
-	"right_click":      "Right click",
+	"left_click":       "Left Click",
+	"right_click":      "Right Click",
 	"position_toggle":  textFlip,
 }
 
@@ -45,9 +47,9 @@ var rowLabels = map[string]string{
 var choiceTexts = map[string]map[string]string{
 	"key_style": {"square": "Square", "rounded": "Rounded"},
 	"position":  {"bottom": "Bottom", "top": "Top"},
-	"key_hints": {"pad": "Pad icons", "pad_color": "Pad icons in color", "generic": "Plain icons",
+	"key_hints": {"pad": "Pad Icons", "pad_color": "Pad Icons in Color", "generic": "Plain Icons",
 		"text": "Text", "off": "Off"},
-	"mouse": {"off": "Off", "right": "Right stick", "left": "Left stick"},
+	"mouse": {"off": "Off", "right": "Right Stick", "left": "Left Stick"},
 }
 
 // sliderUnits: what a slider's number counts
@@ -86,7 +88,7 @@ func choiceText(key string, page int, v string) string {
 	case v == "":
 		return "Off"
 	case key == "theme":
-		return capFirst(strings.ReplaceAll(v, "_", " "))
+		return themeTitle(v)
 	case key == "controller":
 		if p, ok := ControllerProfiles[v]; ok {
 			return p.Name
@@ -104,14 +106,14 @@ func choiceText(key string, page int, v string) string {
 	return v
 }
 
-// buttonText is a config button name as words: A, LB, Start, D-pad up
+// buttonText is a config button name as words: A, LB, Start, D-pad Up
 func buttonText(name string) string {
 	if d, ok := strings.CutPrefix(name, "dpad_"); ok {
 		name = d
 	}
 	switch name {
 	case "up", "down", "left", "right":
-		return "D-pad " + name
+		return "D-pad " + capFirst(name)
 	}
 	if len(name) <= 2 {
 		return strings.ToUpper(name)
@@ -119,9 +121,39 @@ func buttonText(name string) string {
 	return capFirst(name)
 }
 
+// titleCase capitalises every word but the short joining ones after the first:
+// "rose pine" -> "Rose Pine", "pad icons in color" -> "Pad Icons in Color"
+func titleCase(s string) string {
+	words := strings.Split(s, " ")
+	for i, w := range words {
+		if i > 0 && smallWords[w] {
+			continue
+		}
+		// "(hold)" and "show/hide" cap each part
+		parts := strings.Split(w, "/")
+		for j, p := range parts {
+			if rest, ok := strings.CutPrefix(p, "("); ok {
+				parts[j] = "(" + capFirst(rest)
+			} else {
+				parts[j] = capFirst(p)
+			}
+		}
+		words[i] = strings.Join(parts, "/")
+	}
+	return strings.Join(words, " ")
+}
+
+var smallWords = map[string]bool{"a": true, "and": true, "in": true, "of": true, "or": true, "the": true, "to": true}
+
+// themeTitle is a theme's config name as shown: tokyo_night -> Tokyo Night
+func themeTitle(name string) string {
+	return titleCase(strings.ReplaceAll(name, "_", " "))
+}
+
 func capFirst(s string) string {
-	if s == "" {
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 {
 		return s
 	}
-	return strings.ToUpper(s[:1]) + s[1:]
+	return string(unicode.ToUpper(r)) + s[n:]
 }

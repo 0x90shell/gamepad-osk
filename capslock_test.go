@@ -157,7 +157,7 @@ func TestCheckCapsLock(t *testing.T) {
 	}
 	l.advance(1)
 	app.checkCapsLock()
-	if *reads != 2 || !app.kb.KeyboardLock || app.rend.notice != "Keyboard Caps Lock on" {
+	if *reads != 2 || !app.kb.KeyboardLock || app.rend.notice != "Keyboard Caps Lock On" {
 		t.Fatalf("lock on: reads %d lock %v notice %q", *reads, app.kb.KeyboardLock, app.rend.notice)
 	}
 	if left := app.rend.noticeEnd.Sub(l.t); left != capsNoticeTime {
@@ -174,7 +174,7 @@ func TestCheckCapsLock(t *testing.T) {
 	*light = false
 	l.advance(int(capsEvery / time.Millisecond))
 	app.checkCapsLock()
-	if app.kb.KeyboardLock || app.rend.notice != "Keyboard Caps Lock off" {
+	if app.kb.KeyboardLock || app.rend.notice != "Keyboard Caps Lock Off" {
 		t.Fatalf("lock off: lock %v notice %q", app.kb.KeyboardLock, app.rend.notice)
 	}
 
@@ -194,7 +194,7 @@ func TestCheckCapsLock(t *testing.T) {
 	app.togglePending = true
 	app.applyToggle()
 	app.checkCapsLock()
-	if *reads != 5 || !app.kb.KeyboardLock || app.rend.notice != "Keyboard Caps Lock on" {
+	if *reads != 5 || !app.kb.KeyboardLock || app.rend.notice != "Keyboard Caps Lock On" {
 		t.Fatalf("show with lock on: reads %d lock %v notice %q", *reads, app.kb.KeyboardLock, app.rend.notice)
 	}
 
@@ -205,7 +205,7 @@ func TestCheckCapsLock(t *testing.T) {
 	app.togglePending = true
 	app.applyToggle()
 	app.checkCapsLock()
-	if app.rend.notice != "Keyboard Caps Lock on" {
+	if app.rend.notice != "Keyboard Caps Lock On" {
 		t.Errorf("show again, lock still on: notice %q", app.rend.notice)
 	}
 }
@@ -243,20 +243,16 @@ func TestCapsLockLetterThroughLoop(t *testing.T) {
 func TestNoticeSurvivesFlash(t *testing.T) {
 	r := &Renderer{}
 	start := time.Now()
-	r.Notice("Keyboard Caps Lock on", start.Add(capsNoticeTime))
-	r.Flash("Super pressed")
-	if _, text := r.statusMessage(start); text != "Super pressed" {
+	r.Notice("Keyboard Caps Lock On", start.Add(capsNoticeTime))
+	r.Flash("Super Pressed")
+	if text := r.statusMessage(start); text != "Super Pressed" {
 		t.Errorf("during the flash: %q", text)
 	}
-	if _, text := r.statusMessage(r.flashEnd.Add(time.Millisecond)); text != "Keyboard Caps Lock on" {
+	if text := r.statusMessage(r.flashEnd.Add(time.Millisecond)); text != "Keyboard Caps Lock On" {
 		t.Errorf("after the flash: %q, want the notice back", text)
 	}
-	r.FlashGlyph("⟹", "12")
-	if g, text := r.statusMessage(start); g != "⟹" || text != "12" {
-		t.Errorf("glyph flash: %q %q", g, text)
-	}
-	if g, text := r.statusMessage(r.noticeEnd); g != "" || text != "" {
-		t.Errorf("after 10 s: %q %q, want nothing", g, text)
+	if text := r.statusMessage(r.noticeEnd); text != "" {
+		t.Errorf("after 10 s: %q, want nothing", text)
 	}
 }
 
@@ -264,7 +260,7 @@ func TestNoticeSurvivesFlash(t *testing.T) {
 func TestExpireNotice(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
-	app.rend.notice, app.rend.noticeEnd = "Keyboard Caps Lock on", l.t.Add(time.Second)
+	app.rend.notice, app.rend.noticeEnd = "Keyboard Caps Lock On", l.t.Add(time.Second)
 	app.expireTextFlash()
 	if app.rend.notice == "" {
 		t.Fatal("notice ended early")

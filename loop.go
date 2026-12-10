@@ -44,7 +44,6 @@ type screen interface {
 // to main. directUI runs it at once (tests).
 type uiSink interface {
 	screen
-	FlashGlyph(glyph, text string)
 	Notice(text string, end time.Time)
 	SetTheme(t Theme)
 	Later(job func()) // window, SDL and file work: runs on the main thread
@@ -54,7 +53,6 @@ type directUI struct{ app *App }
 
 func (u directUI) MarkDirty()                        { u.app.rend.MarkDirty() }
 func (u directUI) Flash(text string)                 { u.app.rend.Flash(text) }
-func (u directUI) FlashGlyph(glyph, text string)     { u.app.rend.FlashGlyph(glyph, text) }
 func (u directUI) Notice(text string, end time.Time) { u.app.rend.Notice(text, end) }
 func (u directUI) SetTheme(t Theme)                  { u.app.rend.SetTheme(t); u.app.rend.MarkDirty() }
 func (u directUI) Later(job func())                  { job() }
@@ -66,10 +64,6 @@ type queuedUI struct{ app *App }
 func (u queuedUI) MarkDirty() { u.app.frameDirty = true }
 func (u queuedUI) Flash(text string) {
 	u.Later(func() { u.app.rend.Flash(text) })
-}
-
-func (u queuedUI) FlashGlyph(glyph, text string) {
-	u.Later(func() { u.app.rend.FlashGlyph(glyph, text) })
 }
 
 func (u queuedUI) Notice(text string, end time.Time) {
@@ -483,7 +477,7 @@ func (app *App) pollPad() {
 	}
 	if prevFd >= 0 && app.pad.Fd() < 0 {
 		app.releasePadHolds(app.kb, app.inj)
-		app.out().Flash("Controller lost")
+		app.out().Flash("Controller Lost")
 	}
 }
 
@@ -516,7 +510,7 @@ func (app *App) checkReconnect() {
 		// another pad may print other names: a new frame carries them
 		padMarks(app.kb, app.config, app.pad.Profile(), app.pad.Sticks(), app.daemon)
 		app.out().MarkDirty()
-		app.out().Flash("Controller connected")
+		app.out().Flash("Controller Connected")
 		if app.visible && app.config.Gamepad.Grab {
 			app.pad.Grab()
 		}
@@ -544,7 +538,7 @@ func (app *App) checkTimers() {
 				app.inj.PressKey(KEY_LEFTMETA, nil)
 			}
 			kb.FlashKey(KEY_LEFTMETA)
-			app.out().Flash("Super pressed")
+			app.out().Flash("Super Pressed")
 		}
 		app.out().MarkDirty()
 	}
@@ -590,7 +584,7 @@ func (app *App) checkCapsLock() {
 	if first && !on {
 		return
 	}
-	app.out().Notice("Keyboard Caps Lock "+onOff(on), now.Add(capsNoticeTime))
+	app.out().Notice("Keyboard Caps Lock "+capFirst(onOff(on)), now.Add(capsNoticeTime))
 }
 
 func (app *App) expireFlash() {
@@ -604,7 +598,6 @@ func (app *App) expireTextFlash() {
 	if app.shown && rend.flashText != "" && app.clock().After(rend.flashEnd) {
 		rend.MarkDirty()
 		rend.flashText = ""
-		rend.flashGlyphText = ""
 	}
 	if app.shown && rend.notice != "" && app.clock().After(rend.noticeEnd) {
 		rend.MarkDirty()
@@ -735,10 +728,6 @@ func (app *App) changeSensitivity(step int) {
 	s := min(50, max(1, app.config.Mouse.Sensitivity+step))
 	app.config.Mouse.Sensitivity = s
 	app.pad.SetSensitivity(s)
-	glyph := "⟹"
-	if step < 0 {
-		glyph = "⟾"
-	}
-	app.out().FlashGlyph(glyph, strconv.Itoa(s))
+	app.out().Flash("Mouse Speed " + strconv.Itoa(s))
 	app.out().Later(func() { SaveSensitivity(s) })
 }

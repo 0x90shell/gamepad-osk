@@ -20,25 +20,24 @@ type texCacheEntry struct {
 }
 
 type Renderer struct {
-	renderer       *SDLRenderer
-	theme          Theme
-	unit           int32
-	pad            int32
-	statusH        int32 // height of modifier status bar
-	legendRows     int   // legend lines (0 = none)
-	flashText      string
-	flashGlyphText string // rendered with Promptfont, placed before flashText
-	flashEnd       time.Time
-	notice         string // longer message, e.g. Caps Lock
-	noticeEnd      time.Time
-	texCache       map[texCacheKey]texCacheEntry
-	dirtyFrames    int // redraw counter for double/triple buffering
-	keyShadow      bool
-	roundKeys      bool
-	shapeTex       map[shapeSpec]*Texture // key and popup shapes
-	cursorText     Color                  // label on HighlightBg
-	accentSelText  Color                  // selected accent text
-	popupBorder    Color
+	renderer      *SDLRenderer
+	theme         Theme
+	unit          int32
+	pad           int32
+	statusH       int32 // height of modifier status bar
+	legendRows    int   // legend lines (0 = none)
+	flashText     string
+	flashEnd      time.Time
+	notice        string // longer message, e.g. Caps Lock
+	noticeEnd     time.Time
+	texCache      map[texCacheKey]texCacheEntry
+	dirtyFrames   int // redraw counter for double/triple buffering
+	keyShadow     bool
+	roundKeys     bool
+	shapeTex      map[shapeSpec]*Texture // key and popup shapes
+	cursorText    Color                  // label on HighlightBg
+	accentSelText Color                  // selected accent text
+	popupBorder   Color
 
 	// See-through drawing when the compositor has no alpha modifier:
 	// frames go to layer, drawn onto the window at layerOpacity (1 = direct)
@@ -387,27 +386,12 @@ func (r *Renderer) drawModifierBar(kb *KeyboardState) int32 {
 	}
 
 	// Status flash or notice (right-aligned)
-	if glyphText, text := r.statusMessage(time.Now()); glyphText != "" || text != "" {
+	if text := r.statusMessage(time.Now()); text != "" {
 		sw, _ := SDL3GetRenderOutputSize(r.renderer)
-		rightEdge := float32(sw - r.pad)
-
-		// Render text part (right-aligned)
-		if text != "" {
-			entry := r.cachedText(r.fontSmall, text, r.theme.KeyText)
-			if entry.tex != nil {
-				dst := FRect{X: rightEdge - entry.w, Y: float32(r.pad + 2), W: entry.w, H: entry.h}
-				SDL3RenderTexture(r.renderer, entry.tex, nil, &dst)
-				rightEdge = dst.X - 4
-			}
-		}
-
-		// Render glyph part (Promptfont, left of text)
-		if glyphText != "" {
-			entry := r.cachedText(r.fontGlyph, r.drawable(r.fontGlyph, glyphText), r.theme.KeyText)
-			if entry.tex != nil {
-				dst := FRect{X: rightEdge - entry.w, Y: float32(r.pad + 2), W: entry.w, H: entry.h}
-				SDL3RenderTexture(r.renderer, entry.tex, nil, &dst)
-			}
+		entry := r.cachedText(r.fontSmall, text, r.theme.KeyText)
+		if entry.tex != nil {
+			dst := FRect{X: float32(sw-r.pad) - entry.w, Y: float32(r.pad + 2), W: entry.w, H: entry.h}
+			SDL3RenderTexture(r.renderer, entry.tex, nil, &dst)
 		}
 	}
 	return x
@@ -928,7 +912,7 @@ func (r *Renderer) SetTheme(t Theme) {
 	r.theme = t
 	r.setTextColors()
 	r.flushTexCache()
-	r.Flash(t.Name)
+	r.Flash(themeTitle(t.Name))
 }
 
 func (r *Renderer) flushTexCache() {
@@ -942,12 +926,11 @@ func (r *Renderer) flushTexCache() {
 }
 
 func (r *Renderer) flashing() bool {
-	return (r.flashText != "" || r.flashGlyphText != "") && time.Now().Before(r.flashEnd)
+	return r.flashText != "" && time.Now().Before(r.flashEnd)
 }
 
 func (r *Renderer) Flash(text string) {
 	r.flashText = text
-	r.flashGlyphText = ""
 	r.flashEnd = time.Now().Add(2 * time.Second)
 	r.MarkDirty()
 }
@@ -959,22 +942,14 @@ func (r *Renderer) Notice(text string, end time.Time) {
 	r.MarkDirty()
 }
 
-func (r *Renderer) statusMessage(now time.Time) (glyphText, text string) {
-	if (r.flashText != "" || r.flashGlyphText != "") && now.Before(r.flashEnd) {
-		return r.flashGlyphText, r.flashText
+func (r *Renderer) statusMessage(now time.Time) string {
+	if r.flashText != "" && now.Before(r.flashEnd) {
+		return r.flashText
 	}
 	if r.notice != "" && now.Before(r.noticeEnd) {
-		return "", r.notice
+		return r.notice
 	}
-	return "", ""
-}
-
-// FlashGlyph renders a Promptfont glyph followed by text in the normal font.
-func (r *Renderer) FlashGlyph(glyph string, text string) {
-	r.flashGlyphText = glyph
-	r.flashText = text
-	r.flashEnd = time.Now().Add(2 * time.Second)
-	r.MarkDirty()
+	return ""
 }
 
 func (r *Renderer) Destroy() {

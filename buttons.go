@@ -301,10 +301,10 @@ func BuildPopupHint(cfg GamepadConfig, hints string, p ControllerProfile) []Hint
 	table := padTable(cfg)
 	hints, p = chipStyle(hints, p)
 	b := cfg.Buttons
-	items := []HintItem{{Glyph: dpadLeftRight, Text: "\u25c0\u25b6", Label: "choose"}}
+	items := []HintItem{{Glyph: dpadLeftRight, Text: "\u25c0\u25b6", Label: "Choose"}}
 	for _, m := range []struct{ button, label string }{
-		{b.Press, "release to type"},
-		{b.Close, "cancel"},
+		{b.Press, "Release to Type"},
+		{b.Close, "Cancel"},
 	} {
 		if _, ok := table[m.button]; ok {
 			items = append(items, HintItem{Badge: buttonBadge(m.button, hints, p, table), Label: m.label})
@@ -321,7 +321,7 @@ func BuildSuperHint(cfg GamepadConfig, hints string, p ControllerProfile) []Hint
 	}
 	hints, p = chipStyle(hints, p)
 	return []HintItem{{Badge: buttonBadge(cfg.Buttons.Press, hints, p, table),
-		Label: "tap: modifier   hold: press alone"}}
+		Label: "Tap: Modifier   Hold: Press Alone"}}
 }
 
 // comboButtonTable returns the full set of buttons available for toggle combos.
