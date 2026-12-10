@@ -1122,8 +1122,9 @@ func TestLoadConfigSearchOrder(t *testing.T) {
 		if cfg := LoadConfig(""); cfg.Theme.Name != "nord" {
 			t.Errorf("theme = %q, want nord", cfg.Theme.Name)
 		}
-		if configSource.Path != cwd || configSource.FromFlag {
-			t.Errorf("configSource = %+v, want %s", configSource, cwd)
+		// read from cwd, then copied to the user file, which is the file from now on
+		if configSource.Path != UserConfigPath() || configSource.FromFlag {
+			t.Errorf("configSource = %+v, want the user file (the copy of %s)", configSource, cwd)
 		}
 	})
 	t.Run("first search path wins", func(t *testing.T) {

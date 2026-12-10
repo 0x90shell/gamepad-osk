@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 type rowKind int
@@ -319,6 +320,34 @@ func configChanges(orig, cfg Config) []configChange {
 		}
 	}
 	return out
+}
+
+// useFile takes the file's values for the conflicting keys into both the
+// window's original and its edit; the user's other edits stay. A conflict on
+// any button takes the file's whole button set, so a swap's two halves move
+// together and no action ends up on two buttons.
+func useFile(orig, cfg, disk Config, conflicts []configChange) (Config, Config) {
+	take := map[string]bool{}
+	for _, ch := range conflicts {
+		take[ch.section+"."+ch.key] = true
+		if ch.section == "gamepad.buttons" {
+			for _, k := range settingsKeys {
+				if k.section == ch.section {
+					take[k.section+"."+k.key] = true
+				}
+			}
+		}
+	}
+	var b strings.Builder
+	for _, k := range settingsKeys {
+		if take[k.section+"."+k.key] {
+			b.WriteString("[" + k.section + "]\n" + k.key + " = " + k.value(disk) + "\n")
+		}
+	}
+	for _, c := range []*Config{&orig, &cfg} {
+		_, _ = parseINIKeys(strings.NewReader(b.String()), c) // values from a parsed config: they parse
+	}
+	return orig, cfg
 }
 
 // fileChanges lists the keys Save would write that were changed in the file

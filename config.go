@@ -617,13 +617,8 @@ func loadConfig(overridePath string, create bool) Config {
 		}
 	}
 
-	// Backward compat: migrate bottom_margin → margin
-	if cfg.Window.BottomMargin != 0 {
-		if cfg.Window.Margin == 0 {
-			cfg.Window.Margin = cfg.Window.BottomMargin
-		} else {
-			log.Printf("Warning: both 'margin' and deprecated 'bottom_margin' are set; using 'margin = %d'. Remove 'bottom_margin' from your config.", cfg.Window.Margin)
-		}
+	if bottomMarginCompat(&cfg) {
+		log.Printf("Warning: both 'margin' and deprecated 'bottom_margin' are set; using 'margin = %d'. Remove 'bottom_margin' from your config.", cfg.Window.Margin)
 	}
 
 	// Auto-create user config if it doesn't exist (not with --config).
@@ -635,6 +630,7 @@ func loadConfig(overridePath string, create bool) Config {
 				if copyFile(src, userPath) == nil {
 					log.Printf("Created user config at %s (copied from %s)", userPath, src) //nolint:gosec // G706: paths from our own config search, not user input
 					copied = true
+					configSource.Path = userPath // the copy is the file from now on: saves and the settings window use it
 				}
 				break
 			}
@@ -679,43 +675,105 @@ func savePath() string {
 // checked also refuses changes that break a config rule the file kept.
 // Returns the file's path.
 func saveValues(changes []configChange, checked bool) (string, error) {
-	path := savePath()
-	if !configSource.FromFlag {
-		if err := mkdirOwned(filepath.Dir(path)); err != nil {
-			return path, err
+	f, err := readSaveFile(savePath(), "")
+	if err != nil {
+		return f.path, err
+	}
+	return f.path, saveValuesTo(f, changes, checked)
+}
+
+// bottomMarginCompat moves the old bottom_margin to margin. True when both
+// are set (margin wins).
+func bottomMarginCompat(cfg *Config) bool {
+	if cfg.Window.BottomMargin == 0 {
+		return false
+	}
+	if cfg.Window.Margin == 0 {
+		cfg.Window.Margin = cfg.Window.BottomMargin
+		return false
+	}
+	return true
+}
+
+// configFile is the file loadConfig reads: the user file, else the first
+// system or binary-side file there is; "" for none. It creates nothing.
+func configFile() string {
+	for _, p := range append([]string{UserConfigPath()}, configSearchPaths()...) {
+		if _, err := os.Stat(p); err == nil { //nolint:gosec // G703: config paths are trusted
+			return p
 		}
 	}
-	data, err := os.ReadFile(path) //nolint:gosec // G304: user config path
-	created := os.IsNotExist(err)
-	if created {
-		var b strings.Builder
-		if err := writeINI(&b, DefaultConfig()); err != nil {
-			return path, err
-		}
-		data, err = []byte(b.String()), nil
+	return ""
+}
+
+// saveFile is a config file read once for a Save: the text the write edits
+// and the values a conflict check compares, so both are the same bytes
+type saveFile struct {
+	path    string // where the save goes
+	data    []byte // the text it edits
+	cfg     Config // data over the defaults
+	created bool   // path does not exist: data is the load file's or the defaults
+}
+
+// readSaveFile reads the save file. When it does not exist yet, the load
+// file stands in (a first save keeps the system file's settings), else the
+// defaults. Nothing is created here.
+func readSaveFile(save, load string) (saveFile, error) {
+	f := saveFile{path: save}
+	data, err := os.ReadFile(save) //nolint:gosec // G304: the config path
+	if err != nil && !os.IsNotExist(err) {
+		return f, err
 	}
 	if err != nil {
-		return path, err
+		f.created, data = true, nil
+		if load != "" && load != save {
+			if d, lerr := os.ReadFile(load); lerr == nil { //nolint:gosec // G304: the config path
+				data = d
+			}
+		}
+		if data == nil {
+			var b strings.Builder
+			if err := writeINI(&b, DefaultConfig()); err != nil {
+				return f, err
+			}
+			data = []byte(b.String())
+		}
 	}
-	edited := data
+	f.data, f.cfg = data, DefaultConfig()
+	if _, err := parseINIKeys(strings.NewReader(string(data)), &f.cfg); err != nil {
+		log.Printf("Warning: error parsing %s: %v", f.path, err) //nolint:gosec // G706: log format from our code
+	}
+	bottomMarginCompat(&f.cfg)
+	return f, nil
+}
+
+// saveValuesTo writes the changes into f's text at f's path in one write.
+// All or nothing. Only the user config's folder is created.
+func saveValuesTo(f saveFile, changes []configChange, checked bool) error {
+	if f.path == UserConfigPath() {
+		if err := mkdirOwned(filepath.Dir(f.path)); err != nil {
+			return err
+		}
+	}
+	edited := f.data
 	for _, ch := range changes {
 		edited = setINIValue(edited, ch.section, ch.key, ch.value)
 	}
-	if err := checkINIEdit(data, edited, changes); err != nil {
-		return path, err
+	if err := checkINIEdit(f.data, edited, changes); err != nil {
+		return err
 	}
 	if checked {
-		if issues := newIssues(parseINIBytes(data), parseINIBytes(edited)); len(issues) > 0 {
-			return path, errors.New(strings.Join(issues, "; "))
+		if issues := newIssues(parseINIBytes(f.data), parseINIBytes(edited)); len(issues) > 0 {
+			return errors.New(strings.Join(issues, "; "))
 		}
 	}
-	if err := writeConfig(path, edited); err != nil {
-		return path, err
+	if err := writeConfig(f.path, edited); err != nil {
+		return err
 	}
-	if created {
-		ownBySudoUser(path)
+	if f.created {
+		ownBySudoUser(f.path)
 	}
-	return path, nil
+	return nil
 }
 
 // writeConfigFile writes a temp file and renames it, so a crash leaves

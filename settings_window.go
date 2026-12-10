@@ -29,7 +29,8 @@ type padSnapshot struct {
 }
 
 type settingsWindow struct {
-	cfg     Config // as read: the window edits a copy in state
+	cfg     Config   // as read: the window edits a copy in state
+	file    saveFile // the file Save edits, as read
 	src     settingsSources
 	focused atomic.Bool
 	focusCh chan struct{} // wakes the input side on a focus change
@@ -59,8 +60,18 @@ func runSettings(configFlag, deviceFlag string) int {
 		}
 	}
 	src := chooseSources(info, configFlag, deviceFlag)
-	cfg := LoadConfig(src.load)
-	Debugf("Settings: config %q (saves to %q), device %q", src.load, src.save, src.device)
+	if src.load == "" {
+		src.load = configFile() // no keyboard told us: the file it would read
+	}
+	// the file Save will edit, read once (else the load file, else the
+	// defaults); nothing is created or migrated by opening the window
+	file, err := readSaveFile(src.save, src.load)
+	if err != nil {
+		log.Printf("Error: %v", err)
+		return 1
+	}
+	cfg := file.cfg
+	Debugf("Settings: config %q (saves to %q, exists %v), device %q", src.load, src.save, !file.created, src.device)
 
 	hold := startKeyboardHold(holdRetry)
 	defer hold.Close()
@@ -69,6 +80,7 @@ func runSettings(configFlag, deviceFlag string) int {
 	}
 
 	w := newSettingsWindow(cfg, src)
+	w.file = file
 	if err := w.run(); err != nil {
 		log.Printf("Error: %v", err)
 		return 1
