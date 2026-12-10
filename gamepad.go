@@ -181,6 +181,10 @@ type GamepadReader struct {
 	mouseAxisY uint16
 	deviceName string // currently unused; stored for future logging/diagnostics
 	profile    string // controller profile ID, detected on every Open unless set in config
+	// What auto would pick on this pad, whatever the config says: the settings
+	// window previews a config that may change those settings to auto
+	detected               string
+	autoSwapXY, autoSwapAB bool
 
 	// swap_xy and swap_ab as configured (auto, true, false).
 	// config.Gamepad holds the values in effect, decided again on every Open.
@@ -519,6 +523,9 @@ func (gp *GamepadReader) syncQuietFrom(keys []byte, abs map[uint16]int32) {
 func (gp *GamepadReader) applyDevice(info deviceInfo) {
 	gp.deviceName = info.Name
 	gp.config.Gamepad.SwapXY = gp.swapXYSetting
+	gp.autoSwapXY = isXpadDriver(info.Driver) || isXboxName(info.Name)
+	gp.autoSwapAB = reportsABByLabel(info)
+	gp.detected = detectProfile(info)
 	if gp.swapXYSetting == "auto" || gp.swapXYSetting == "" {
 		switch {
 		case isXpadDriver(info.Driver):
@@ -544,7 +551,7 @@ func (gp *GamepadReader) applyDevice(info deviceInfo) {
 
 	gp.profile = gp.config.Gamepad.Controller
 	if gp.profile == "" || gp.profile == ProfileAuto {
-		gp.profile = detectProfile(info)
+		gp.profile = gp.detected
 		log.Printf("Controller profile: %s (detected)", ControllerProfiles[gp.profile].Name)
 	}
 
@@ -777,6 +784,16 @@ func (gp *GamepadReader) readAxisInfo() {
 // On a DInput layout the right stick is on ABS_Z/ABS_RZ.
 // Axes spanning only -1 to 1 are a d-pad (some retro pads use ABS_X/Y),
 // not a stick. A 0 to 255 range still counts as a stick.
+// previewPad is what auto picks on the open pad, for the settings preview;
+// with no pad, both sticks as the keyboard assumes
+func (gp *GamepadReader) previewPad() previewPad {
+	p := previewPad{sticks: gp.Sticks()}
+	if gp.fd != nil {
+		p.detected, p.autoSwapXY, p.autoSwapAB = gp.detected, gp.autoSwapXY, gp.autoSwapAB
+	}
+	return p
+}
+
 func (gp *GamepadReader) Sticks() padSticks {
 	if !gp.axesKnown {
 		return bothSticks

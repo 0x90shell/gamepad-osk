@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"strings"
+	"sync"
 	"time"
 	"unsafe"
 )
@@ -47,6 +48,7 @@ type Renderer struct {
 	layerW, layerH int32
 
 	slowDraw time.Duration // test setting: Draw stalls this long
+	dump     string        // test setting: each frame written here as a PNG
 
 	fonts
 }
@@ -152,6 +154,12 @@ var shoulderIcons = map[string]bool{"↘": true, "↙": true, "↰": true, "↱"
 
 const shoulderBoost = 2.0
 
+// fontPaths finds the label font and Promptfont once: the settings preview
+// opens fonts again at each key size, and a search may run fc-match
+var fontPaths = sync.OnceValues(func() (string, string) {
+	return findFont("DejaVu Sans", "Liberation Sans", "FreeSans"), findPromptFont()
+})
+
 func openFonts(unitSize int32) (fonts, error) {
 	fontSize := max32(12, int32(float64(unitSize)*0.32))
 	glyphSize := max32(12, int32(float64(unitSize)*0.28))
@@ -160,7 +168,7 @@ func openFonts(unitSize int32) (fonts, error) {
 		return fonts{}, err
 	}
 
-	fontPath := findFont("DejaVu Sans", "Liberation Sans", "FreeSans")
+	fontPath, p := fontPaths()
 	if fontPath == "" {
 		return fonts{}, errors.New("no suitable font found")
 	}
@@ -177,7 +185,6 @@ func openFonts(unitSize int32) (fonts, error) {
 	}
 
 	var fontGlyph *Font
-	p := findPromptFont()
 	if p != "" {
 		var err error
 		if fontGlyph, err = TTF3OpenFont(p, float32(glyphSize)); err != nil {
@@ -210,7 +217,8 @@ func smallFontPts(unit int32) (small, badge int32) {
 }
 
 // setIconPct opens the icon fonts at pct percent of the glyph font. If either fails, neither is kept.
-// Call it only before NewRenderer. Text is cached by font.
+// Text is cached by font: after NewRenderer, flush the text cache (the
+// settings preview does).
 func (f *fonts) setIconPct(pct int) {
 	if !f.hasPromptfont || (pct == f.iconPct && f.fontIcon != nil) {
 		return
@@ -250,6 +258,14 @@ func iconPct(lines func(pct int) int) int {
 	return iconPctMax
 }
 
+// fitLegend sizes the icons and the legend for a window w wide: the legend's
+// lines and height. The keyboard and the settings preview both size by it.
+func (f *fonts) fitLegend(cfg Config, daemon bool, w, unit, pad int32) (int, int32) {
+	f.setIconPct(iconPctMax) // fitIcons keeps the last size when the legend is off
+	f.fitIcons(cfg, daemon, w, unit, pad)
+	return f.legendSpace(cfg, daemon, w, unit, pad)
+}
+
 // fitIcons sizes icons for a window w wide. Keys share the legend's size.
 func (f *fonts) fitIcons(cfg Config, daemon bool, w, unit, pad int32) {
 	if !cfg.Theme.Legend || !f.hasPromptfont {
@@ -267,7 +283,7 @@ func NewRenderer(r *SDLRenderer, theme Theme, unitSize, padding int32, f fonts) 
 		theme:       theme,
 		unit:        unitSize,
 		pad:         padding,
-		statusH:     max32(20, int32(float64(unitSize)*0.4)),
+		statusH:     statusHeight(unitSize),
 		fonts:       f,
 		texCache:    make(map[texCacheKey]texCacheEntry),
 		shapeTex:    make(map[shapeSpec]*Texture),
@@ -288,7 +304,22 @@ func (r *Renderer) Draw(kb *KeyboardState) {
 	}
 	r.dirtyFrames--
 	layered := r.beginLayer()
+	r.drawFrame(kb)
+	if r.dump != "" {
+		dumpTarget(r.renderer, r.dump) // before the layer's opacity: the frame as drawn
+	}
+	if layered {
+		r.endLayer()
+	}
+	if r.slowDraw > 0 {
+		time.Sleep(r.slowDraw)
+	}
+	SDL3RenderPresent(r.renderer)
+}
 
+// drawFrame draws the keyboard to the current target: the window, the
+// see-through layer, or the settings window's preview
+func (r *Renderer) drawFrame(kb *KeyboardState) {
 	t := r.theme
 	setColor(r.renderer, t.Bg)
 	SDL3RenderClear(r.renderer)
@@ -316,14 +347,6 @@ func (r *Renderer) Draw(kb *KeyboardState) {
 	} else if hint := kb.KeyHint(); hint != nil && !r.flashing() {
 		r.drawHint(hint, pillsEnd, r.noticeLeft(), true)
 	}
-
-	if layered {
-		r.endLayer()
-	}
-	if r.slowDraw > 0 {
-		time.Sleep(r.slowDraw)
-	}
-	SDL3RenderPresent(r.renderer)
 }
 
 // beginLayer draws into the off-screen layer for see-through frames
@@ -1052,6 +1075,18 @@ func keySpan(row []KeyDef, i int, unit, pad int32) (int32, int32) {
 	x0 := int32(math.Round(before * pitch))
 	x1 := int32(math.Round((before + row[i].Width) * pitch))
 	return pad + x0, x1 - x0 - pad
+}
+
+// statusHeight is the modifier bar's height at a key size
+func statusHeight(unit int32) int32 { return max32(20, int32(float64(unit)*0.4)) }
+
+// keyboardSize is the keyboard's key size, gaps and window size (before the
+// legend) on a monitor monW wide
+func keyboardSize(layout [][]KeyDef, monW int32, cfg Config) (unit, pad, w, h int32) {
+	unit = CalcUnitSize(layout, monW, cfg)
+	pad = int32(cfg.Keys.Padding) //nolint:gosec // G115: padding fits in int32
+	w, h = CalcWindowSize(layout, unit, pad, statusHeight(unit))
+	return unit, pad, w, h
 }
 
 func CalcWindowSize(layout [][]KeyDef, unit, pad, statusH int32) (int32, int32) {

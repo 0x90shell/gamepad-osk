@@ -612,3 +612,15 @@ func TestLegendCapRealFonts(t *testing.T) {
 		t.Error("no size drops Flip view alone: the case does not show the order")
 	}
 }
+
+// fitLegend starts from the largest icons: the settings preview reuses its
+// fonts, and fitIcons leaves the last size alone when the legend is off
+func TestFitLegendResetsIcons(t *testing.T) {
+	f := openTestFonts(t, 60)
+	f.setIconPct(iconPctMin)
+	cfg := DefaultConfig()
+	cfg.Theme.Legend = false
+	if rows, h := f.fitLegend(cfg, false, 1300, 60, 4); rows != 0 || h != 0 || f.iconPct != iconPctMax {
+		t.Errorf("legend off: %d lines, %d px, icons %d%%; want none and %d%%", rows, h, f.iconPct, iconPctMax)
+	}
+}

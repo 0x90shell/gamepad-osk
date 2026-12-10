@@ -3,6 +3,8 @@ package main
 // The settings window's state and what each control does to it. No SDL here.
 
 import (
+	"math"
+	"strconv"
 	"time"
 )
 
@@ -194,6 +196,8 @@ type settingsSources struct {
 	save       string // where Save writes
 	device     string // the pad to open first; "" = auto-detect
 	deviceFlag bool   // device came from --device: no auto-detect when it fails
+	monW       int32  // the keyboard's monitor width; 0 = the window's primary monitor
+	daemon     bool   // the keyboard runs as a daemon: its legend has On/Off
 }
 
 // chooseSources takes what the running keyboard reports (info, when it
@@ -202,6 +206,10 @@ func chooseSources(info map[string]string, configFlag, deviceFlag string) settin
 	var s settingsSources
 	if info != nil {
 		s = settingsSources{load: info["load"], save: info["save"], device: info["device"]}
+		if w, err := strconv.Atoi(info["monw"]); err == nil && w > 0 {
+			s.monW = int32(min(w, math.MaxInt32)) //nolint:gosec // G115: capped
+		}
+		s.daemon = info["daemon"] == "true"
 	}
 	if configFlag != "" {
 		s.load, s.save = configFlag, configFlag

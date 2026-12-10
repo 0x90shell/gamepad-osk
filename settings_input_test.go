@@ -209,9 +209,12 @@ func TestInfoCommand(t *testing.T) {
 		if err != nil {
 			t.Fatalf("device %q: %v (reply %q)", dev, err, got)
 		}
-		if f["load"] != "" || f["save"] != user || f["device"] != dev {
-			t.Errorf("device %q: info %q, want load \"\", save %q", dev, f, user)
+		if f["load"] != "" || f["save"] != user || f["device"] != dev || f["monw"] != "0" || f["daemon"] != "false" {
+			t.Errorf("device %q: info %q, want load \"\", save %q, monw 0, daemon false", dev, f, user)
 		}
+	}
+	if f, _ := parseInfo((&App{mon: MonitorRect{W: 1920}, daemon: true}).info()); f["monw"] != "1920" || f["daemon"] != "true" {
+		t.Errorf("monitor 1920, daemon: %q", f)
 	}
 	configSource.Path = "/etc/gamepad-osk/config"
 	t.Cleanup(func() { configSource.Path = "" })

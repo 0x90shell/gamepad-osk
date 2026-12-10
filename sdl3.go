@@ -213,9 +213,11 @@ func SDL3RenderTexture(r *SDLRenderer, tex *Texture, src, dst *FRect) {
 	C.SDL_RenderTexture((*C.SDL_Renderer)(r.ptr), (*C.SDL_Texture)(tex.ptr), csrc, cdst)
 }
 
+// SDL3GetRenderOutputSize is the size of the current target: the window, or
+// a target texture while one is set
 func SDL3GetRenderOutputSize(r *SDLRenderer) (int32, int32) {
 	var w, h C.int
-	C.SDL_GetRenderOutputSize((*C.SDL_Renderer)(r.ptr), &w, &h)
+	C.SDL_GetCurrentRenderOutputSize((*C.SDL_Renderer)(r.ptr), &w, &h)
 	return int32(w), int32(h)
 }
 
@@ -264,6 +266,27 @@ func SDL3SetRenderTarget(r *SDLRenderer, t *Texture) bool {
 
 func SDL3SetTextureAlphaMod(t *Texture, a uint8) {
 	C.SDL_SetTextureAlphaMod((*C.SDL_Texture)(t.ptr), C.Uint8(a))
+}
+
+// SDL3ReadPixelsRGBA reads the current target as RGBA rows, w*4 bytes each
+func SDL3ReadPixelsRGBA(r *SDLRenderer) (w, h int32, px []byte) {
+	s := C.SDL_RenderReadPixels((*C.SDL_Renderer)(r.ptr), nil)
+	if s == nil {
+		return 0, 0, nil
+	}
+	defer C.SDL_DestroySurface(s)
+	c := C.SDL_ConvertSurface(s, C.SDL_PIXELFORMAT_RGBA32)
+	if c == nil {
+		return 0, 0, nil
+	}
+	defer C.SDL_DestroySurface(c)
+	w, h = int32(c.w), int32(c.h)
+	px = make([]byte, 0, int(w)*int(h)*4)
+	for y := range int(h) {
+		row := unsafe.Slice((*byte)(unsafe.Add(c.pixels, y*int(c.pitch))), int(w)*4)
+		px = append(px, row...)
+	}
+	return w, h, px
 }
 
 func SDL3DestroyTexture(t *Texture) {
