@@ -425,17 +425,22 @@ func TestPlaceHint(t *testing.T) {
 	for _, tc := range []struct {
 		name                      string
 		w, wShort, left, right, x float32
-		short                     bool
+		short, ok                 bool
 	}{
-		{"fits centred", 200, 100, 0, 1000, 400, false},
-		{"pushed left of the notice", 200, 100, 0, 550, 350, false},
-		{"right of the pills", 200, 100, 450, 1000, 450, false},
-		{"too wide: short", 600, 100, 300, 800, 450, true},
-		{"no short form", 600, 600, 300, 800, 300, false},
+		{"fits centred", 200, 100, 0, 1000, 400, false, true},
+		{"pushed left of the notice", 200, 100, 0, 550, 350, false, true},
+		{"right of the pills", 200, 100, 450, 1000, 450, false, true},
+		{"too wide: short", 600, 100, 300, 800, 450, true, true},
+		{"exact fit", 200, 100, 300, 500, 300, false, true},
+		{"short, exact fit", 300, 200, 300, 500, 300, true, true},
+		{"no short form, no room", 600, 600, 300, 800, 300, false, false},
+		{"no room even short", 300, 250, 300, 500, 300, true, false},
+		{"pills past the notice", 200, 100, 600, 550, 600, true, false},
+		{"no notice, past the edge", 200, 200, 900, 996, 900, false, false},
 	} {
-		x, short := placeHint(1000, tc.w, tc.wShort, tc.left, tc.right)
-		if x != tc.x || short != tc.short {
-			t.Errorf("%s: x %v short %v, want %v %v", tc.name, x, short, tc.x, tc.short)
+		x, short, ok := placeHint(1000, tc.w, tc.wShort, tc.left, tc.right)
+		if x != tc.x || short != tc.short || ok != tc.ok {
+			t.Errorf("%s: x %v short %v ok %v, want %v %v %v", tc.name, x, short, ok, tc.x, tc.short, tc.ok)
 		}
 	}
 }

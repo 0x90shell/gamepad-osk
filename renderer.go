@@ -314,7 +314,7 @@ func (r *Renderer) Draw(kb *KeyboardState) {
 	if kb.AccentPopup != nil {
 		r.drawAccentPopup(kb, pillsEnd)
 	} else if hint := kb.KeyHint(); hint != nil && !r.flashing() {
-		r.drawHint(hint, pillsEnd, r.noticeLeft())
+		r.drawHint(hint, pillsEnd, r.noticeLeft(), true)
 	}
 
 	if layered {
@@ -643,7 +643,7 @@ func (r *Renderer) drawAccentPopup(kb *KeyboardState, minX int32) {
 		half := float32(tailH + bw - j)
 		SDL3RenderFillRect(r.renderer, FRect{X: cx - half, Y: top + float32(j), W: 2 * half, H: 1})
 	}
-	r.drawHint(kb.PopupHint, minX, r.noticeLeft())
+	r.drawHint(kb.PopupHint, minX, r.noticeLeft(), false)
 
 	ax := xo + r.pad
 	for i, accent := range accents {
@@ -664,13 +664,14 @@ func (r *Renderer) drawAccentPopup(kb *KeyboardState, minX int32) {
 }
 
 // placeHint centres a hint w wide on a screen sw wide, inside left..right,
-// and takes the short labels (wShort) when the full ones do not fit
-func placeHint(sw, w, wShort, left, right float32) (x float32, short bool) {
+// and takes the short labels (wShort) when the full ones do not fit. ok is
+// false when even the width it took does not fit.
+func placeHint(sw, w, wShort, left, right float32) (x float32, short, ok bool) {
 	if left+w > right && wShort < w {
 		w, short = wShort, true
 	}
 	x = max(sw/2-w/2, left)
-	return min(x, max(left, right-w)), short
+	return min(x, max(left, right-w)), short, left+w <= right
 }
 
 // noticeLeft is where the right-aligned notice starts, the hint's right limit
@@ -686,8 +687,9 @@ func (r *Renderer) noticeLeft() int32 {
 
 // Control hints, centred in the status bar between minX and maxX. A key hint
 // may start with "Shift+" and have a clock after its button; a label too wide
-// for the space takes its short form.
-func (r *Renderer) drawHint(items []HintItem, minX, maxX int32) {
+// for the space takes its short form. An optional hint with no room is not
+// drawn; the popup's controls are drawn anyway.
+func (r *Renderer) drawHint(items []HintItem, minX, maxX int32, optional bool) {
 	type part struct {
 		e     texCacheEntry
 		chip  *KeyBadge
@@ -753,7 +755,10 @@ func (r *Renderer) drawHint(items []HintItem, minX, maxX int32) {
 	sw, _ := SDL3GetRenderOutputSize(r.renderer)
 	parts, w := build(false)
 	_, wShort := build(true)
-	x, short := placeHint(float32(sw), w, wShort, float32(minX+r.pad), float32(maxX))
+	x, short, ok := placeHint(float32(sw), w, wShort, float32(minX+r.pad), float32(maxX))
+	if !ok && optional {
+		return
+	}
 	if short {
 		parts, _ = build(true)
 	}
