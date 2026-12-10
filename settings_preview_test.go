@@ -6,7 +6,7 @@ import "testing"
 // A row that does not change the config at all (a refused step) is a test bug.
 func TestPreviewKeyRows(t *testing.T) {
 	noPicture := map[string]bool{
-		"opacity": true, // drawn as the picture's alpha, not in it
+		"opacity":  true, // drawn as the picture's alpha, not in it
 		"position": true, "follow_caps_lock": true, "sensitivity": true, "curve": true,
 		"nav_curve": true, "deadzone": true, "long_press_ms": true, "repeat_delay_ms": true,
 		"repeat_rate_ms": true,
