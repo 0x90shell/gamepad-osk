@@ -138,6 +138,7 @@ type fonts struct {
 	// Pad icon fonts: Promptfont at iconPct percent of fontGlyph, shoulders larger; nil without it
 	fontIcon, fontShoulder *Font
 	iconPct                int
+	faceInk                int32 // buttonInk, measured when the icon fonts open
 	promptPath             string
 	glyphSize              int32
 }
@@ -234,6 +235,7 @@ func (f *fonts) setIconPct(pct int) {
 		icon, shoulder = nil, nil
 	}
 	f.fontIcon, f.fontShoulder, f.iconPct = icon, shoulder, pct
+	f.faceInk = inkHeight(f.iconFont(faceButtonGlyph), []rune(faceButtonGlyph)[0])
 }
 
 // iconFont falls back to fontGlyph without Promptfont
@@ -520,8 +522,8 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 	// Pad badge: icon, or a name chip (top-left)
 	if b, ok := kb.Badges[key.Code]; ok {
 		if b.Icon != "" && r.hasPromptfont {
-			r.renderIcon(b.Icon, iconColor(b, bg, t),
-				FRect{X: float32(x), Y: float32(y), W: float32(w - 3), H: float32(h - 3)}, AlignBottomRight)
+			r.renderIconMax(b.Icon, iconColor(b, bg, t),
+				FRect{X: float32(x), Y: float32(y), W: float32(w - 3), H: float32(h - 3)}, AlignBottomRight, markMax(h))
 		} else {
 			r.drawKeyBadge(b, x, y, w, bg)
 		}
@@ -531,7 +533,7 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 	// In the label's colour, readable on every key state.
 	if isCursor && kb.HasHold(key) {
 		inset := int32(markInset(h, r.roundKeys))
-		r.drawClock(x+inset, y+inset, keyClockSize(h), tc, kb.HoldFill())
+		r.drawClock(x+inset, y+inset, keyClockSize(h, r.buttonInk()), tc, kb.HoldFill())
 	}
 
 	// Controller glyph (bottom-right)
@@ -539,7 +541,7 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 		// No Promptfont: show the button name
 		corner := FRect{X: float32(x), Y: float32(y), W: float32(w - 3), H: float32(h - 3)}
 		if r.hasPromptfont {
-			r.renderIcon(g.Glyph, t.GlyphColor, corner, AlignBottomRight)
+			r.renderIconMax(g.Glyph, t.GlyphColor, corner, AlignBottomRight, markMax(h))
 		} else {
 			r.renderText(r.fontGlyph, r.drawable(r.fontGlyph, g.Text), t.GlyphColor, corner, AlignBottomRight)
 		}
@@ -556,9 +558,45 @@ func markInset(h int32, round bool) float32 {
 	return inset
 }
 
-// keyClockSize is the key clock's width: a fifth of the key, at least 11 px
-func keyClockSize(h int32) int32 {
+// faceButtonGlyph is Promptfont's A. Every face button is the same circle,
+// so its ink is the size the clocks match.
+const faceButtonGlyph = "\u21d3"
+
+// buttonInk is how tall a face button icon's ink is, as the keys and the
+// legend draw it; 0 without Promptfont
+func (f fonts) buttonInk() int32 {
+	if !f.hasPromptfont {
+		return 0
+	}
+	return f.faceInk
+}
+
+// inkHeight is a glyph's ink height in whole pixels; 0 if it has none
+func inkHeight(font *Font, r rune) int32 {
+	ink, ok := TTF3GlyphInk(font, r)
+	if !ok {
+		return 0
+	}
+	return int32(math.Round(float64(ink.MaxY - ink.MinY)))
+}
+
+// keyClockSize is the key clock's width: as tall as a face button, like
+// the glyph in the other corner, no more than markMax; without Promptfont
+// a fifth of the key, at least 11 px
+func keyClockSize(h, buttonInk int32) int32 {
+	if buttonInk > 0 {
+		return min(buttonInk, int32(markMax(h)))
+	}
 	return max32(11, h/5)
+}
+
+// hintMarkH is the height of the hint's buttons and clock: the legend's
+// button size, no taller than the bar; without Promptfont the name chips'
+func hintMarkH(buttonInk, chipH, statusH int32) int32 {
+	if buttonInk > 0 {
+		return min(buttonInk, statusH)
+	}
+	return chipH
 }
 
 func (r *Renderer) drawKeyBadge(b KeyBadge, x, y, w int32, keyBg Color) {
@@ -717,6 +755,9 @@ func (r *Renderer) drawHint(items []HintItem, minX, maxX int32, optional bool) {
 		e     texCacheEntry
 		chip  *KeyBadge
 		chipW int32
+		icon  string // a Promptfont button, drawn by its ink as the legend draws it
+		iconC Color
+		iconW float32
 		clock int // steps filled, for a clock part
 		isClk bool
 		gap   float32
@@ -724,12 +765,28 @@ func (r *Renderer) drawHint(items []HintItem, minX, maxX int32, optional bool) {
 	t := r.theme
 	space := float32(r.unit) / 10
 	chipH := r.chipHeight()
+	clockH := hintMarkH(r.buttonInk(), chipH, r.statusH)
+	iconMax := float32(r.statusH) // the buttons' ink cap, for their width and their drawing
+	icon := func(glyph string, c Color) part {
+		p := part{icon: glyph, iconC: c}
+		if rs := []rune(glyph); len(rs) == 1 {
+			if ink, ok := TTF3GlyphInk(r.iconFont(glyph), rs[0]); ok {
+				p.iconW = (ink.MaxX - ink.MinX) * inkScale(ink.MaxY-ink.MinY, iconMax)
+				return p
+			}
+		}
+		w, _ := TTF3GetStringSize(r.iconFont(glyph), glyph)
+		p.iconW = float32(w)
+		return p
+	}
 	width := func(p part) float32 {
 		switch {
 		case p.chip != nil:
 			return float32(p.chipW)
+		case p.icon != "":
+			return p.iconW
 		case p.isClk:
-			return float32(chipH)
+			return float32(clockH)
 		}
 		return p.e.w
 	}
@@ -748,11 +805,11 @@ func (r *Renderer) drawHint(items []HintItem, minX, maxX int32, optional bool) {
 			var p part
 			switch {
 			case it.Badge.Label == "" && r.hasPromptfont:
-				p.e = r.cachedText(r.fontGlyph, it.Glyph, t.KeyText)
+				p = icon(it.Glyph, t.KeyText)
 			case it.Badge.Label == "":
 				p.e = r.cachedText(r.fontSmall, r.drawable(r.fontSmall, it.Text), t.KeyText)
 			case r.hasPromptfont && it.Badge.Icon != "":
-				p.e = r.cachedText(r.fontGlyph, it.Badge.Icon, iconColor(it.Badge, t.Bg, t))
+				p = icon(it.Badge.Icon, iconColor(it.Badge, t.Bg, t))
 			default:
 				p.chip = &it.Badge
 				tw, _ := TTF3GetStringSize(r.fontBadge, r.drawable(r.fontBadge, it.Badge.Label))
@@ -791,8 +848,11 @@ func (r *Renderer) drawHint(items []HintItem, minX, maxX int32, optional bool) {
 		switch {
 		case p.chip != nil:
 			r.drawChip(*p.chip, int32(x), int32(mid)-chipH/2, p.chipW, t.Bg)
+		case p.icon != "":
+			r.renderIconMax(p.icon, p.iconC, FRect{X: x, Y: mid - float32(clockH)/2, W: p.iconW, H: float32(clockH)},
+				AlignCenter, iconMax)
 		case p.isClk:
-			r.drawClock(int32(x), int32(mid)-chipH/2, chipH, t.KeyText, p.clock)
+			r.drawClock(int32(x), int32(mid)-clockH/2, clockH, t.KeyText, p.clock)
 		case p.e.tex != nil:
 			dst := FRect{X: x, Y: mid - p.e.h/2, W: p.e.w, H: p.e.h}
 			SDL3RenderTexture(r.renderer, p.e.tex, nil, &dst)
@@ -939,6 +999,23 @@ func (r *Renderer) renderText(font *Font, text string, color Color, rect FRect, 
 
 // Places an icon by its ink, not its line box, so all heights sit alike
 func (r *Renderer) renderIcon(icon string, color Color, rect FRect, align TextAlign) {
+	r.renderIconMax(icon, color, rect, align, 0)
+}
+
+// markMax is the tallest a Promptfont mark on a key may be: a third of the
+// key, so on small keys marks do not cover the label
+func markMax(h int32) float32 { return float32(h) / 3 }
+
+// inkScale shrinks ink taller than maxH to fit; maxH 0 means no limit
+func inkScale(inkH, maxH float32) float32 {
+	if maxH <= 0 || inkH <= maxH {
+		return 1
+	}
+	return maxH / inkH
+}
+
+// renderIconMax is renderIcon with the ink no taller than maxH (0: no limit)
+func (r *Renderer) renderIconMax(icon string, color Color, rect FRect, align TextAlign, maxH float32) {
 	font := r.iconFont(icon)
 	rs := []rune(icon)
 	ink, ok := GlyphInk{}, len(rs) == 1
@@ -953,8 +1030,16 @@ func (r *Renderer) renderIcon(icon string, color Color, rect FRect, align TextAl
 	if entry.tex == nil {
 		return
 	}
-	dst := inkRect(rect, entry.w, entry.h, float32(TTF3FontAscent(font)), ink, align)
+	dst := iconRect(rect, entry.w, entry.h, float32(TTF3FontAscent(font)), ink, align, maxH)
 	SDL3RenderTexture(r.renderer, entry.tex, nil, &dst)
+}
+
+// iconRect is inkRect with the glyph scaled so its ink is no taller than
+// maxH (0: no limit)
+func iconRect(rect FRect, w, h, asc float32, ink GlyphInk, align TextAlign, maxH float32) FRect {
+	s := inkScale(ink.MaxY-ink.MinY, maxH)
+	ink = GlyphInk{ink.MinX * s, ink.MaxX * s, ink.MinY * s, ink.MaxY * s}
+	return inkRect(rect, w*s, h*s, asc*s, ink, align)
 }
 
 // inkRect places a glyph's texture in rect by its ink.
@@ -1041,7 +1126,7 @@ func (f fonts) closeFonts() {
 
 func CalcUnitSize(layout [][]KeyDef, screenWidth int32, cfg Config) int32 {
 	if cfg.Keys.UnitSize > 0 {
-		return int32(cfg.Keys.UnitSize) //nolint:gosec // G115: unit size fits in int32
+		return max32(minUnitSize, int32(min(cfg.Keys.UnitSize, maxUnitSize))) //nolint:gosec // G115: capped
 	}
 	var maxUnits float64
 	for _, row := range layout {
@@ -1058,12 +1143,19 @@ func CalcUnitSize(layout [][]KeyDef, screenWidth int32, cfg Config) int32 {
 	target := float64(screenWidth) * scale
 	pad := float64(cfg.Keys.Padding)
 	// A row is maxUnits pitches of unit+pad plus one pad, so it fits target at any padding
-	unit := math.Floor((target-pad)/maxUnits) - pad
-	if unit < 30 {
-		unit = 30
+	if maxUnits == 0 {
+		return minUnitSize // no keys
 	}
-	return int32(unit)
+	unit := math.Floor((target-pad)/maxUnits) - pad
+	return max32(minUnitSize, int32(min(unit, maxUnitSize)))
 }
+
+// Key sizes allowed. Below 40 px the fonts stop shrinking and the keys go
+// out of proportion.
+const (
+	minUnitSize = 40
+	maxUnitSize = 1000
+)
 
 // A key w units wide covers the w-1 gaps inside it, so rows end at the same x
 func keySpan(row []KeyDef, i int, unit, pad int32) (int32, int32) {

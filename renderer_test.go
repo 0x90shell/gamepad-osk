@@ -316,7 +316,7 @@ func TestUnitSizeFollowsScale(t *testing.T) {
 				cfg := DefaultConfig()
 				cfg.Keys.Scale, cfg.Keys.Padding = scale, pad
 				unit := CalcUnitSize(LayoutQWERTY, sw, cfg)
-				if unit == 30 {
+				if unit == minUnitSize {
 					continue // the smallest keys: the window grows past scale
 				}
 				w, _ := CalcWindowSize(LayoutQWERTY, unit, int32(pad), 20) //nolint:gosec // G115: small test padding
@@ -329,7 +329,8 @@ func TestUnitSizeFollowsScale(t *testing.T) {
 	}
 }
 
-// unit_size beats scale, scale 0 means 70%, keys stay at 30 px or more
+// unit_size beats scale, scale 0 means 70%, keys stay at 40 px or more,
+// auto or fixed
 func TestUnitSizeLimits(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Keys.UnitSize = 45
@@ -342,8 +343,26 @@ func TestUnitSizeLimits(t *testing.T) {
 		t.Errorf("scale 0: unit %d, want %d as at 70%%", u, want)
 	}
 	cfg.Keys.Scale = 50
-	if u := CalcUnitSize(LayoutQWERTY, 640, cfg); u != 30 {
-		t.Errorf("640 px at 50%%: unit %d, want 30", u)
+	if u := CalcUnitSize(LayoutQWERTY, 640, cfg); u != 40 {
+		t.Errorf("640 px at 50%%: unit %d, want 40", u)
+	}
+	if u := CalcUnitSize(LayoutQWERTY, 1280, cfg); u != 40 {
+		t.Errorf("1280 px at 50%%: unit %d, want 40 (38 would be under the floor)", u)
+	}
+	cfg.Keys.UnitSize = 25
+	if u := CalcUnitSize(LayoutQWERTY, 1920, cfg); u != 40 {
+		t.Errorf("unit_size 25: unit %d, want 40", u)
+	}
+	cfg.Keys.UnitSize = 0
+	if u := CalcUnitSize(LayoutQWERTY, 100000, cfg); u != 1000 {
+		t.Errorf("100000 px at 50%%: unit %d, want 1000", u)
+	}
+	if u := CalcUnitSize(nil, 1920, cfg); u != 40 {
+		t.Errorf("no keys: unit %d, want 40", u)
+	}
+	cfg.Keys.UnitSize = 1200 // a config the rules did not check, as the tests build them
+	if u := CalcUnitSize(LayoutQWERTY, 1920, cfg); u != 1000 {
+		t.Errorf("unit_size 1200: unit %d, want 1000", u)
 	}
 }
 
@@ -395,6 +414,23 @@ func TestInkRect(t *testing.T) {
 	}
 	if got, want := inkRect(rect, 20, 30, 24, ink, AlignRight), (FRect{X: 43, Y: 24, W: 20, H: 30}); got != want {
 		t.Errorf("right: %+v, want %+v", got, want)
+	}
+}
+
+// A capped icon shrinks about its ink: the ink still lands where inkRect puts it
+func TestIconRect(t *testing.T) {
+	rect := FRect{X: 10, Y: 20, W: 50, H: 40}
+	ink := GlyphInk{MinX: 1, MaxX: 17, MinY: -2, MaxY: 18} // 20 tall: a 10 px cap halves it
+	if got, want := iconRect(rect, 20, 30, 24, ink, AlignBottomRight, 10), (FRect{X: 51.5, Y: 47, W: 10, H: 15}); got != want {
+		t.Errorf("bottom right, capped: %+v, want %+v (ink corner on the rect's)", got, want)
+	}
+	if got, want := iconRect(rect, 20, 30, 24, ink, AlignCenter, 10), (FRect{X: 30.5, Y: 32, W: 10, H: 15}); got != want {
+		t.Errorf("centre, capped: %+v, want %+v", got, want)
+	}
+	for _, maxH := range []float32{0, 20, 30} {
+		if got, want := iconRect(rect, 20, 30, 24, ink, AlignBottomRight, maxH), inkRect(rect, 20, 30, 24, ink, AlignBottomRight); got != want {
+			t.Errorf("cap %v: %+v, want inkRect's %+v", maxH, got, want)
+		}
 	}
 }
 
@@ -622,5 +658,41 @@ func TestFitLegendResetsIcons(t *testing.T) {
 	cfg.Theme.Legend = false
 	if rows, h := f.fitLegend(cfg, false, 1300, 60, 4); rows != 0 || h != 0 || f.iconPct != iconPctMax {
 		t.Errorf("legend off: %d lines, %d px, icons %d%%; want none and %d%%", rows, h, f.iconPct, iconPctMax)
+	}
+}
+
+// The face buttons are one circle: the clocks match any of them, and grow with the keys
+func TestButtonInk(t *testing.T) {
+	last := int32(0)
+	for _, unit := range []int32{40, 59, 123} {
+		f := openTestFonts(t, unit)
+		ink := f.buttonInk()
+		if ink <= last {
+			t.Errorf("unit %d: button ink %d, want more than %d", unit, ink, last)
+		}
+		last = ink
+		for _, g := range []string{"⇒", "⇐", "⇑"} {
+			gi, ok := TTF3GlyphInk(f.iconFont(g), []rune(g)[0])
+			if h := int32(math.Round(float64(gi.MaxY - gi.MinY))); !ok || h < ink-1 || h > ink+1 {
+				t.Errorf("unit %d: %U ink %d, A's %d", unit, []rune(g)[0], h, ink)
+			}
+		}
+		f.hasPromptfont = false
+		if got := f.buttonInk(); got != 0 {
+			t.Errorf("unit %d without Promptfont: %d, want 0", unit, got)
+		}
+		f.hasPromptfont = true
+	}
+}
+
+func TestHintMarkH(t *testing.T) {
+	for _, tc := range []struct{ ink, chip, status, want int32 }{
+		{14, 12, 20, 14}, // the legend's button size
+		{30, 12, 23, 23}, // no taller than the bar
+		{0, 12, 20, 12},  // no Promptfont: the chips' height
+	} {
+		if got := hintMarkH(tc.ink, tc.chip, tc.status); got != tc.want {
+			t.Errorf("hintMarkH(%d, %d, %d) = %d, want %d", tc.ink, tc.chip, tc.status, got, tc.want)
+		}
 	}
 }
