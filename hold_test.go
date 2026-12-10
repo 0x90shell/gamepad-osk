@@ -1,7 +1,12 @@
 package main
 
 import (
-	"strings"
+	"encoding/binary"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"slices"
 	"testing"
 	"time"
 )
@@ -39,137 +44,166 @@ func TestHasHold(t *testing.T) {
 	}
 }
 
-func hintLabel(kb *KeyboardState) string {
-	h := kb.HoldHint()
+// hint is the cursor key's hint as text: "Shift+" and a "(clock n)" mark where
+// the hint has them
+func hint(kb *KeyboardState) string {
+	h := kb.KeyHint()
 	if h == nil {
 		return "<none>"
 	}
-	return h[0].Label
+	it := h[0]
+	out := it.Badge.Label
+	if it.Shift {
+		out = "Shift+" + out
+	}
+	if it.Clock {
+		out += fmt.Sprintf("(clock %d)", it.Fill)
+	}
+	out += " " + it.Label
+	if it.Short != "" {
+		out += " [" + it.Short + "]"
+	}
+	return out
 }
 
-func TestHoldHint(t *testing.T) {
+// Every key hint: holds with a clock, Shift actions no label shows, nothing else
+func TestKeyHint(t *testing.T) {
+	for _, tc := range []struct {
+		label             string
+		shift, caps, meta bool
+		mouseOff, popup   bool
+		want              string
+	}{
+		{label: "Super", want: "A(clock 0) Super Alone"},
+		{label: "Super", shift: true, want: "A(clock 0) Super Alone"},
+		{label: "Super", meta: true, want: "<none>"},
+		{label: "e", want: "<none>"},
+		{label: "e", shift: true, want: "A(clock 0) è é ê ë [Accents]"},
+		{label: "e", shift: true, caps: true, want: "A(clock 0) È É Ê Ë [Accents]"},
+		{label: "a", shift: true, want: "A(clock 0) à á â ä å ã [Accents]"},
+		{label: "n", shift: true, want: "A(clock 0) ñ [Accents]"},
+		{label: "e", shift: true, popup: true, want: "<none>"},
+		{label: "q", shift: true, want: "<none>"},
+		{label: themeKeyLabel, want: "Shift+A Previous Theme"},
+		{label: themeKeyLabel, shift: true, want: "A Previous Theme"},
+		{label: "↑", want: "Shift+A Mouse Speed Up"},
+		{label: "↓", shift: true, want: "A Mouse Speed Down"},
+		{label: "↑", mouseOff: true, want: "<none>"},
+		{label: "↓", shift: true, mouseOff: true, want: "<none>"},
+		{label: "←", shift: true, want: "<none>"},
+		{label: "Ctrl", want: "<none>"},
+	} {
+		kb, _ := holdKeyboard(t)
+		kb.ShiftActive, kb.CapsActive, kb.MetaActive, kb.MouseOff = tc.shift, tc.caps, tc.meta, tc.mouseOff
+		if tc.popup {
+			kb.AccentPopup = &AccentPopupState{Accents: accentE}
+		}
+		cursorOn(t, kb, tc.label)
+		if got := hint(kb); got != tc.want {
+			t.Errorf("%s %+v: %q, want %q", tc.label, tc, got, tc.want)
+		}
+	}
 	kb, _ := holdKeyboard(t)
 	cursorOn(t, kb, "Super")
-	if got := hintLabel(kb); got != "Tap: Modifier   Hold: Press Alone" {
-		t.Errorf("Super: %q", got)
-	}
-	if kb.HoldHint()[0].Badge != kb.SuperHint[0].Badge {
+	if kb.KeyHint()[0].Badge != kb.SuperHint[0].Badge {
 		t.Error("the hint's chip is not the press button's")
 	}
-	kb.MetaActive = true
-	if got := hintLabel(kb); got != "<none>" {
-		t.Errorf("Super armed: %q, want none", got)
-	}
-	kb.MetaActive = false
-	cursorOn(t, kb, "e")
-	if got := hintLabel(kb); got != "<none>" {
-		t.Errorf("e without Shift: %q, want none", got)
-	}
-	kb.ShiftActive = true
-	if got := hintLabel(kb); got != "Tap: E   Hold: Accents" {
-		t.Errorf("e with Shift: %q", got)
-	}
-	kb.AccentPopup = &AccentPopupState{Accents: accentA}
-	if got := hintLabel(kb); got != "<none>" {
-		t.Errorf("popup open: %q, want none", got)
-	}
-	kb.AccentPopup = nil
-	cursorOn(t, kb, "q")
-	if got := hintLabel(kb); got != "<none>" {
-		t.Errorf("q: %q, want none", got)
-	}
 	kb.SuperHint = nil
-	cursorOn(t, kb, "Super")
-	if got := hintLabel(kb); got != "<none>" {
+	if got := hint(kb); got != "<none>" {
 		t.Errorf("no press chip: %q, want none", got)
 	}
 }
 
-// The hint turns to "Keep Holding" once, after max(150 ms, long_press_ms / 3);
-// a tap that ends before never shows it
-func TestHoldHintDelay(t *testing.T) {
-	for _, tc := range []struct {
-		ms   int
-		want time.Duration
-	}{{500, 500 * time.Millisecond / 3}, {200, 150 * time.Millisecond}, {450, 150 * time.Millisecond}, {2000, 2000 * time.Millisecond / 3}} {
-		if got := holdHintDelay(tc.ms); got != tc.want {
-			t.Errorf("long_press_ms %d: delay %v, want %v", tc.ms, got, tc.want)
-		}
-		if holdHintDelay(tc.ms) >= time.Duration(tc.ms)*time.Millisecond {
-			t.Errorf("long_press_ms %d: the hint would come after the hold fires", tc.ms)
+// The mouse setting reaches the keyboard with the pad's marks
+func TestMouseOffFromConfig(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		cfg := DefaultConfig()
+		cfg.Mouse.Enabled = on
+		kb := NewKeyboardState(LayoutQWERTY)
+		padMarks(kb, cfg, ControllerProfiles[ProfileXbox], padSticks{}, false)
+		if kb.MouseOff == on {
+			t.Errorf("mouse enabled %v: MouseOff %v", on, kb.MouseOff)
 		}
 	}
-	for _, label := range []string{"Super", "e"} {
-		kb, now := holdKeyboard(t)
-		kb.ShiftActive = true
+}
+
+// Up and Down show the mouse speed in their corner only while the mouse is on
+func TestShiftLabelOf(t *testing.T) {
+	kb := NewKeyboardState(LayoutQWERTY)
+	for _, label := range []string{"↑", "↓"} {
 		cursorOn(t, kb, label)
-		start := *now
-		kb.StartLongPress()
-		*now = start.Add(holdHintDelay(500) - time.Millisecond)
-		if kb.HoldHintDue(500) || kb.HoldHinted {
-			t.Errorf("%s: hint changed 1 ms early", label)
+		key := kb.CurrentKey()
+		kb.MouseOff = false
+		if got := kb.ShiftLabelOf(key); got == "" || got != key.ShiftLabel {
+			t.Errorf("%s, mouse on: %q, want %q", label, got, key.ShiftLabel)
 		}
-		*now = start.Add(holdHintDelay(500))
-		if !kb.HoldHintDue(500) {
-			t.Errorf("%s: hint not changed at the delay", label)
-		}
-		if kb.HoldHintDue(500) {
-			t.Errorf("%s: hint changed twice for one hold", label)
-		}
-		if got := hintLabel(kb); !strings.HasPrefix(got, "Keep Holding:") {
-			t.Errorf("%s held: %q", label, got)
-		}
-		kb.CancelLongPress()
-		if got := hintLabel(kb); !strings.HasPrefix(got, "Tap:") {
-			t.Errorf("%s released: %q, want the tap hint back", label, got)
-		}
-		// A tap: released before the delay, the hint never changes
-		kb.StartLongPress()
-		*now = now.Add(100 * time.Millisecond)
-		if kb.HoldHintDue(500) {
-			t.Errorf("%s: hint changed 100 ms into a tap", label)
-		}
-		kb.CancelLongPress()
-		*now = now.Add(time.Second)
-		if kb.HoldHintDue(500) || kb.HoldHinted {
-			t.Errorf("%s: hint changed after the tap ended", label)
+		kb.MouseOff = true
+		if got := kb.ShiftLabelOf(key); got != "" {
+			t.Errorf("%s, mouse off: %q, want none", label, got)
 		}
 	}
-}
-
-// Moving off the key ends the hold: no "Keep Holding" on another key
-func TestHoldHintCursorMoved(t *testing.T) {
-	kb, now := holdKeyboard(t)
-	cursorOn(t, kb, "Super")
-	kb.StartLongPress()
-	cursorOn(t, kb, "q")
-	*now = now.Add(time.Second)
-	if kb.HoldHintDue(500) || kb.HoldHinted {
-		t.Error("hint changed with the cursor off the held key")
-	}
-	if kb.CheckLongPress(500) || kb.LongPressActive || kb.HoldHinted {
-		t.Error("hold still on after the cursor moved")
-	}
-	// Hinted, then onto another key with a hold: its own tap hint, before
-	// and after the hold is checked
+	// with Shift on, the face shows the arrow, not the mouse speed, while the mouse is off
 	kb.ShiftActive = true
-	cursorOn(t, kb, "Super")
-	kb.StartLongPress()
-	*now = now.Add(time.Second)
-	if !kb.HoldHintDue(500) {
-		t.Fatal("no hint change on Super")
+	for _, tc := range []struct {
+		off  bool
+		want string
+	}{{false, "\u27F9"}, {true, "↑"}} {
+		kb.MouseOff = tc.off
+		cursorOn(t, kb, "↑")
+		if got := kb.DisplayLabel(kb.CurrentKey()); got != tc.want {
+			t.Errorf("Shift on Up, mouse off %v: face %q, want %q", tc.off, got, tc.want)
+		}
 	}
-	cursorOn(t, kb, "e")
-	if got := hintLabel(kb); got != "Tap: E   Hold: Accents" {
-		t.Errorf("moved to e mid-hold: %q", got)
-	}
-	kb.CheckLongPress(500)
-	if kb.LongPressActive || kb.HoldHinted || kb.AccentPopup != nil {
-		t.Error("hold still on after the cursor moved to e")
+	kb.ShiftActive = false
+	cursorOn(t, kb, "1")
+	if got := kb.ShiftLabelOf(kb.CurrentKey()); got != "!" {
+		t.Errorf("1 with the mouse off: %q, want !", got)
 	}
 }
 
-// Shift let go during a hold on a vowel: the fold is gone, so the hold
+// With the mouse off, Shift+Up and Shift+Down go to the PC; with it on they
+// change the mouse speed and send nothing
+func TestShiftArrowsMouseOff(t *testing.T) {
+	old := keyHoldDuration
+	keyHoldDuration = 0
+	t.Cleanup(func() { keyHoldDuration = old })
+	for _, tc := range []struct {
+		label    string
+		mouseOff bool
+		keys     int // key events sent
+		speed    string
+	}{{"↑", false, 0, "+"}, {"↓", false, 0, "-"}, {"↑", true, 4, ""}, {"↓", true, 4, ""}} {
+		pr, pw, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		kb := NewKeyboardState(LayoutQWERTY)
+		speed := ""
+		kb.OnSensitivityUp = func() { speed += "+" }
+		kb.OnSensitivityDown = func() { speed += "-" }
+		kb.ShiftActive, kb.MouseOff = true, tc.mouseOff
+		cursorOn(t, kb, tc.label)
+		kb.PressCurrent(&Injector{fd: pw})
+		_ = pw.Close()
+		data, _ := io.ReadAll(pr)
+		_ = pr.Close()
+		var codes []uint16
+		for i := 0; i+24 <= len(data); i += 24 {
+			if binary.LittleEndian.Uint16(data[i+16:]) == 1 { // EV_KEY
+				codes = append(codes, binary.LittleEndian.Uint16(data[i+18:]))
+			}
+		}
+		if len(codes) != tc.keys || speed != tc.speed {
+			t.Errorf("Shift+%s, mouse off %v: keys %v, speed %q; want %d keys, speed %q",
+				tc.label, tc.mouseOff, codes, speed, tc.keys, tc.speed)
+		}
+		if tc.mouseOff && (!slices.Contains(codes, KEY_LEFTSHIFT) || !slices.Contains(codes, uint16(kb.CurrentKey().Code))) { //nolint:gosec // G115: a key code
+			t.Errorf("Shift+%s, mouse off: sent %v, want Shift and the arrow", tc.label, codes)
+		}
+	}
+}
+
+// Shift let go during a hold on a vowel: the key has no hold now, so it
 // ends and the popup does not open
 func TestHoldEndsWithShift(t *testing.T) {
 	kb, now := holdKeyboard(t)
@@ -177,101 +211,236 @@ func TestHoldEndsWithShift(t *testing.T) {
 	cursorOn(t, kb, "e")
 	kb.StartLongPress()
 	*now = now.Add(time.Second)
-	kb.HoldHintDue(500)
 	kb.ShiftActive = false
-	if kb.CheckLongPress(500) || kb.AccentPopup != nil || kb.LongPressActive || kb.HoldHinted {
+	if kb.CheckLongPress(500) || kb.AccentPopup != nil || kb.LongPressActive {
 		t.Errorf("Shift let go mid-hold: popup %v, hold %v", kb.AccentPopup, kb.LongPressActive)
 	}
 }
 
-// Shift and Caps: the tap types a lower-case letter, and the hint says so
-func TestHoldHintShiftCaps(t *testing.T) {
-	kb, _ := holdKeyboard(t)
-	kb.ShiftActive, kb.CapsActive = true, true
-	cursorOn(t, kb, "e")
-	if got := hintLabel(kb); got != "Tap: "+kb.DisplayLabel(kb.CurrentKey())+"   Hold: Accents" || got != "Tap: e   Hold: Accents" {
-		t.Errorf("Shift and Caps on e: %q", got)
-	}
-}
-
-// The fold is drawn in the key's label colour: as readable as the label on
-// every key state, in every theme
-func TestFoldReadable(t *testing.T) {
-	for name, th := range Themes {
-		kb := NewKeyboardState(LayoutQWERTY)
-		cursorText := readableText(c(255, 255, 255), th.HighlightBg)
-		for _, label := range []string{"Super", "e"} {
-			cursorOn(t, kb, label)
-			key := kb.CurrentKey()
-			for _, st := range []struct{ shift, meta, cur bool }{{true, false, false}, {true, false, true}, {false, true, false}, {false, true, true}} {
-				kb.ShiftActive, kb.MetaActive = st.shift, st.meta
-				if !kb.HasHold(key) {
-					continue
+// The clock fills in eighths on holds over 1 s, each step once, never the
+// last (the hold fires there); shorter holds never fill
+func TestHoldFillSteps(t *testing.T) {
+	for _, tc := range []struct {
+		ms    int
+		fills bool
+	}{{500, false}, {1000, false}, {1001, true}, {2000, true}} {
+		kb, now := holdKeyboard(t)
+		cursorOn(t, kb, "Super")
+		start := *now
+		kb.StartLongPress()
+		steps := 0
+		for at := time.Duration(0); at < time.Duration(tc.ms)*time.Millisecond; at += time.Millisecond {
+			*now = start.Add(at)
+			if kb.HoldStepDue(tc.ms) {
+				steps++
+				want := int(at * holdSteps / (time.Duration(tc.ms) * time.Millisecond))
+				if kb.HoldStep != want || kb.HoldFill() != want {
+					t.Errorf("%d ms at %v: step %d fill %d, want %d", tc.ms, at, kb.HoldStep, kb.HoldFill(), want)
 				}
-				bg, _, text := keyColors(th, cursorText, key, kb, st.cur, false)
-				if r := contrastRatio(text, bg); r < 3 {
-					t.Errorf("%s, %s %+v: fold %v on %v, contrast %.2f", name, label, st, text, bg, r)
+				if !kb.NextHoldStep(tc.ms).After(*now) {
+					t.Errorf("%d ms at %v: next step %v not after now", tc.ms, at, kb.NextHoldStep(tc.ms).Sub(start))
 				}
 			}
 		}
+		if want := map[bool]int{false: 0, true: holdSteps - 1}[tc.fills]; steps != want {
+			t.Errorf("%d ms: %d steps, want %d", tc.ms, steps, want)
+		}
+		// at the threshold the hold fires (checked after the step): the clock stays at 7 of 8
+		*now = start.Add(time.Duration(tc.ms) * time.Millisecond)
+		if kb.HoldStepDue(tc.ms) {
+			t.Errorf("%d ms: a step at the threshold, %d", tc.ms, kb.HoldStep)
+		}
+		if tc.fills && kb.HoldStep != holdSteps-1 {
+			t.Errorf("%d ms: last step %d, want %d", tc.ms, kb.HoldStep, holdSteps-1)
+		}
+		if got := kb.KeyHint()[0].Fill; got != kb.HoldStep {
+			t.Errorf("%d ms: hint fill %d, want %d", tc.ms, got, kb.HoldStep)
+		}
+	}
+	if holdFills(1000) || !holdFills(1001) {
+		t.Error("the fill starts above 1000 ms")
 	}
 }
 
-func TestFoldInset(t *testing.T) {
-	for _, tc := range []struct {
-		h     int32
-		round bool
-		want  float32
-	}{{48, false, 2}, {72, false, 3}, {48, true, 2 + keyRadius(48)*0.3}} {
-		if got := foldInset(tc.h, tc.round); got != tc.want {
-			t.Errorf("key %d round %v: inset %v, want %v", tc.h, tc.round, got, tc.want)
-		}
-	}
-	// on rounded keys the fold's corner is inside the arc
-	for _, h := range []int32{24, 48, 96} {
-		if foldInset(h, true) < keyRadius(h)*0.293 {
-			t.Errorf("key %d: fold outside the rounded corner", h)
-		}
-	}
-}
-
-// A new hold starts with the tap hint, also after a popup or a Super hold
-func TestHoldHintResets(t *testing.T) {
+// The fill belongs to the held key: none elsewhere, none after the hold
+func TestHoldFillResets(t *testing.T) {
 	kb, now := holdKeyboard(t)
 	kb.ShiftActive = true
 	cursorOn(t, kb, "e")
 	kb.StartLongPress()
 	*now = now.Add(time.Second)
-	kb.HoldHintDue(500)
-	if !kb.CheckLongPress(500) || kb.AccentPopup == nil {
-		t.Fatal("no popup")
+	if !kb.HoldStepDue(2000) || kb.HoldFill() != 4 {
+		t.Fatalf("e at 1 s of 2 s: fill %d, want 4", kb.HoldFill())
 	}
-	kb.CloseAccentPopup()
-	if kb.HoldHinted {
-		t.Error("HoldHinted kept after the popup closed")
+	cursorOn(t, kb, "a")
+	*now = now.Add(300 * time.Millisecond) // the step would move on here
+	if kb.HoldFill() != 0 || kb.HoldStepDue(2000) {
+		t.Errorf("moved to a: fill %d, want 0 and no step", kb.HoldFill())
 	}
-	cursorOn(t, kb, "Super")
+	if got := hint(kb); got != "A(clock 0) à á â ä å ã [Accents]" {
+		t.Errorf("moved to a: %q", got)
+	}
+	kb.CheckLongPress(2000)
+	if kb.LongPressActive || kb.HoldStep != 0 {
+		t.Error("hold or fill kept after the cursor moved")
+	}
 	kb.StartLongPress()
-	if kb.HoldHinted || !strings.HasPrefix(hintLabel(kb), "Tap:") {
-		t.Errorf("new hold: %q", hintLabel(kb))
+	*now = now.Add(1500 * time.Millisecond)
+	kb.HoldStepDue(2000)
+	kb.CancelLongPress()
+	if kb.HoldStep != 0 || kb.HoldFill() != 0 {
+		t.Errorf("released: step %d", kb.HoldStep)
 	}
-	// A Super hold that fired, then a second hold: the tap hint again
-	*now = now.Add(time.Second)
-	kb.HoldHintDue(500)
-	if !kb.CheckLongPress(500) || !kb.LoneSuper {
-		t.Fatal("Super hold did not fire")
-	}
-	if got := hintLabel(kb); !strings.HasPrefix(got, "Tap:") {
-		t.Errorf("Super hold fired: %q, want the tap hint", got)
-	}
-	kb.LoneSuper = false
 	kb.StartLongPress()
-	if got := hintLabel(kb); !strings.HasPrefix(got, "Tap:") {
-		t.Errorf("second Super hold: %q, want the tap hint", got)
+	if kb.HoldStep != 0 {
+		t.Errorf("new hold starts at step %d", kb.HoldStep)
 	}
 }
 
-// The fold takes the top-left corner: no key with a hold has a pad badge
+// The loop redraws once per fill step, also when it runs every 4 ms for a
+// moving stick, and never for the fill on a short hold
+func TestHoldFillRedraws(t *testing.T) {
+	for _, tc := range []struct{ ms, want int }{{2000, holdSteps - 1}, {500, 0}} {
+		cfg := DefaultConfig()
+		cfg.Gamepad.LongPressMs = tc.ms
+		now := time.Unix(1000, 0)
+		app := &App{config: cfg, visible: true, kb: NewKeyboardState(LayoutQWERTY), rend: &Renderer{}}
+		app.now = func() time.Time { return now }
+		app.kb.now = app.clock
+		cursorOn(t, app.kb, "Super")
+		app.kb.StartLongPress()
+		start, redraws := now, 0
+		for at := time.Duration(0); at < time.Duration(tc.ms)*time.Millisecond; at += 4 * time.Millisecond {
+			now = start.Add(at)
+			app.rend.dirtyFrames = 0
+			app.checkTimers()
+			if app.rend.dirtyFrames > 0 {
+				redraws++
+			}
+		}
+		if redraws != tc.want {
+			t.Errorf("%d ms hold: %d redraws, want %d", tc.ms, redraws, tc.want)
+		}
+	}
+}
+
+// The clock: a ring, hands from 12 px up, a pie that grows with the steps
+// and leaves the hands showing
+func TestClockMask(t *testing.T) {
+	const size = 24
+	at := func(m []uint8, x, y int) uint8 { return m[y*size+x] }
+	empty := clockMask(size, 0)
+	if at(empty, size/2, 0) < 128 {
+		t.Error("no ring at 12 o'clock")
+	}
+	if at(empty, size/2, size/2-4) < 128 {
+		t.Error("no hand up from the centre")
+	}
+	if at(empty, 7, 16) != 0 {
+		t.Error("an empty clock has a pie")
+	}
+	prev := -1
+	for k := range holdSteps {
+		sum := 0
+		for _, v := range clockMask(size, k) {
+			sum += int(v)
+		}
+		if sum <= prev {
+			t.Errorf("step %d: ink %d not more than step %d's %d", k, sum, k-1, prev)
+		}
+		prev = sum
+	}
+	seven := clockMask(size, 7)
+	if at(seven, 7, 16) < 200 {
+		t.Error("7 steps: lower left not filled")
+	}
+	if at(seven, size/2, size/2-4) > 60 {
+		t.Error("7 steps: the hand does not show on the pie")
+	}
+	if at(clockMask(size, 1), 7, 16) != 0 || at(clockMask(size, 1), 7, 7) != 0 {
+		t.Error("1 step fills the left half")
+	}
+	if at(clockMask(size, 2), 16, 7) < 200 {
+		t.Error("2 steps: upper right not filled (clockwise from 12)")
+	}
+	// a hand on the pie's edge goes whole: 12 o'clock from step 1, 3 o'clock from step 2
+	one, two := clockMask(size, 1), clockMask(size, 2)
+	if at(one, 11, 8) > 60 || at(one, 12, 8) > 60 {
+		t.Errorf("1 step: 12 o'clock hand half cut (%d, %d), want both sides gone", at(one, 11, 8), at(one, 12, 8))
+	}
+	if at(one, 14, 12) < 128 || at(two, 14, 11) > 60 || at(two, 14, 12) > 60 {
+		t.Errorf("3 o'clock hand: %d at 1 step, %d %d at 2, want shown then gone", at(one, 14, 12), at(two, 14, 11), at(two, 14, 12))
+	}
+	small := clockMask(11, 0)
+	for i, v := range small {
+		x, y := i%11, i/11
+		if dx, dy := float64(x)+0.5-5.5, float64(y)+0.5-5.5; math.Hypot(dx, dy) < 3 && v != 0 {
+			t.Fatalf("11 px clock: ink at %d,%d inside, want no hands", x, y)
+		}
+	}
+}
+
+// The key clock is a fifth of the key, at least 11 px, inside the rounded corner
+func TestKeyClockPlace(t *testing.T) {
+	for h, want := range map[int32]int32{24: 11, 48: 11, 60: 12, 120: 24} {
+		if got := keyClockSize(h); got != want {
+			t.Errorf("key %d px: clock %d, want %d", h, got, want)
+		}
+	}
+	for _, tc := range []struct {
+		h     int32
+		round bool
+		want  float32
+	}{{48, false, 2}, {72, false, 3}, {48, true, 2 + keyRadius(48)*0.3}} {
+		if got := markInset(tc.h, tc.round); got != tc.want {
+			t.Errorf("key %d round %v: inset %v, want %v", tc.h, tc.round, got, tc.want)
+		}
+	}
+	for _, h := range []int32{24, 48, 96} {
+		if markInset(h, true) < keyRadius(h)*0.293 {
+			t.Errorf("key %d: clock outside the rounded corner", h)
+		}
+	}
+}
+
+// The clock is drawn in the cursor's label colour: readable on the cursor in every theme
+func TestClockReadable(t *testing.T) {
+	for name, th := range Themes {
+		kb := NewKeyboardState(LayoutQWERTY)
+		kb.ShiftActive = true
+		cursorText := readableText(c(255, 255, 255), th.HighlightBg)
+		for _, label := range []string{"Super", "e"} {
+			cursorOn(t, kb, label)
+			bg, _, text := keyColors(th, cursorText, kb.CurrentKey(), kb, true, false)
+			if r := contrastRatio(text, bg); r < 3 {
+				t.Errorf("%s, %s: clock %v on %v, contrast %.2f", name, label, text, bg, r)
+			}
+		}
+	}
+}
+
+// The hint sits centred, moves left of a notice, and takes its short labels
+// only when the full ones do not fit
+func TestPlaceHint(t *testing.T) {
+	for _, tc := range []struct {
+		name                      string
+		w, wShort, left, right, x float32
+		short                     bool
+	}{
+		{"fits centred", 200, 100, 0, 1000, 400, false},
+		{"pushed left of the notice", 200, 100, 0, 550, 350, false},
+		{"right of the pills", 200, 100, 450, 1000, 450, false},
+		{"too wide: short", 600, 100, 300, 800, 450, true},
+		{"no short form", 600, 600, 300, 800, 300, false},
+	} {
+		x, short := placeHint(1000, tc.w, tc.wShort, tc.left, tc.right)
+		if x != tc.x || short != tc.short {
+			t.Errorf("%s: x %v short %v, want %v %v", tc.name, x, short, tc.x, tc.short)
+		}
+	}
+}
+
+// The clock takes the top-left corner: no key with a hold has a pad badge
 // there, for any controller, hint style or button mapping
 func TestHoldKeysHaveNoBadge(t *testing.T) {
 	for _, hints := range []string{"pad", "pad_color", "generic", "text", "off"} {
@@ -293,37 +462,6 @@ func TestHoldKeysHaveNoBadge(t *testing.T) {
 					}
 				}
 			}
-		}
-	}
-}
-
-func TestFoldSize(t *testing.T) {
-	for h, want := range map[int32]int32{12: 4, 24: 4, 48: 8, 60: 10, 120: 20} {
-		if got := foldSize(h); got != want {
-			t.Errorf("key %d px: fold %d, want %d", h, got, want)
-		}
-	}
-}
-
-// The loop redraws once when the hint changes, not before and not again
-func TestHoldHintRedrawsOnce(t *testing.T) {
-	cfg := DefaultConfig()
-	now := time.Unix(1000, 0)
-	app := &App{config: cfg, visible: true, kb: NewKeyboardState(LayoutQWERTY), rend: &Renderer{}}
-	app.now = func() time.Time { return now }
-	app.kb.now = app.clock
-	cursorOn(t, app.kb, "Super")
-	app.kb.StartLongPress()
-	start := now
-	for _, step := range []struct {
-		at    time.Duration
-		dirty bool
-	}{{100 * time.Millisecond, false}, {holdHintDelay(cfg.Gamepad.LongPressMs), true}, {holdHintDelay(cfg.Gamepad.LongPressMs) + 50*time.Millisecond, false}} {
-		now = start.Add(step.at)
-		app.rend.dirtyFrames = 0
-		app.checkTimers()
-		if got := app.rend.dirtyFrames > 0; got != step.dirty {
-			t.Errorf("at %v: redraw %v, want %v", step.at, got, step.dirty)
 		}
 	}
 }

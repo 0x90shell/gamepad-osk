@@ -261,13 +261,17 @@ func TestIdleWait(t *testing.T) {
 			app.repeatAction, app.repeatInitial = ActionNavigate, true
 			app.repeatStart = now.Add(-time.Duration(cfg.Keys.RepeatDelayMs-10) * time.Millisecond)
 		}, 10 * time.Millisecond},
-		{"long press, hint not yet changed", func(app *App, _ *fakePad) {
-			app.kb.LongPressActive, app.kb.LongPressStart = true, now.Add(-100*time.Millisecond)
-		}, holdHintDelay(cfg.Gamepad.LongPressMs) - 100*time.Millisecond},
 		{"long press", func(app *App, _ *fakePad) {
 			app.kb.LongPressActive, app.kb.LongPressStart = true, now.Add(-100*time.Millisecond)
-			app.kb.HoldHinted = true
 		}, time.Duration(cfg.Gamepad.LongPressMs-100) * time.Millisecond},
+		{"long press over 1 s: the next fill step", func(app *App, _ *fakePad) {
+			app.config.Gamepad.LongPressMs = 2000
+			app.kb.LongPressActive, app.kb.LongPressStart = true, now.Add(-100*time.Millisecond)
+		}, 150 * time.Millisecond},
+		{"long press over 1 s, step 3", func(app *App, _ *fakePad) {
+			app.config.Gamepad.LongPressMs = 2000
+			app.kb.LongPressActive, app.kb.LongPressStart, app.kb.HoldStep = true, now.Add(-900*time.Millisecond), 3
+		}, 100 * time.Millisecond},
 		{"long press hidden", func(app *App, _ *fakePad) {
 			app.visible = false
 			app.kb.LongPressActive, app.kb.LongPressStart = true, now

@@ -35,6 +35,7 @@ type Renderer struct {
 	keyShadow     bool
 	roundKeys     bool
 	shapeTex      map[shapeSpec]*Texture // key and popup shapes
+	clockTex      map[clockSpec]*Texture // hold clocks
 	cursorText    Color                  // label on HighlightBg
 	accentSelText Color                  // selected accent text
 	popupBorder   Color
@@ -270,6 +271,7 @@ func NewRenderer(r *SDLRenderer, theme Theme, unitSize, padding int32, f fonts) 
 		fonts:       f,
 		texCache:    make(map[texCacheKey]texCacheEntry),
 		shapeTex:    make(map[shapeSpec]*Texture),
+		clockTex:    make(map[clockSpec]*Texture),
 		dirtyFrames: 3, // force initial draw
 	}
 	rend.setTextColors()
@@ -311,8 +313,8 @@ func (r *Renderer) Draw(kb *KeyboardState) {
 	// Accent popup or the hint of a key with a hold
 	if kb.AccentPopup != nil {
 		r.drawAccentPopup(kb, pillsEnd)
-	} else if hint := kb.HoldHint(); hint != nil && !r.flashing() {
-		r.drawHint(hint, pillsEnd)
+	} else if hint := kb.KeyHint(); hint != nil && !r.flashing() {
+		r.drawHint(hint, pillsEnd, r.noticeLeft())
 	}
 
 	if layered {
@@ -481,13 +483,13 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 	r.renderText(labelFont, r.drawable(labelFont, label), tc, rect, AlignCenter)
 
 	// Shift hint (top-right)
-	if key.ShiftLabel != "" && !key.IsModifier && !isCursor {
+	if shiftLabel := kb.ShiftLabelOf(key); shiftLabel != "" && !key.IsModifier && !isCursor {
 		if !kb.Shifted(key) {
 			hintFont := r.fontSmall
-			if r.fontGlyph != nil && hasPromptfontRune(key.ShiftLabel) {
+			if r.fontGlyph != nil && hasPromptfontRune(shiftLabel) {
 				hintFont = r.fontGlyph
 			}
-			r.renderText(hintFont, r.drawable(hintFont, key.ShiftLabel), t.ModifierText,
+			r.renderText(hintFont, r.drawable(hintFont, shiftLabel), t.ModifierText,
 				FRect{X: float32(x), Y: float32(y), W: float32(w - 4), H: float32(h)}, AlignTopRight)
 		}
 	}
@@ -502,10 +504,11 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 		}
 	}
 
-	// A fold in the top-left corner: a hold does something else. In the
-	// label's colour, readable on every key state.
-	if kb.HasHold(key) {
-		r.drawFold(x, y, h, tc)
+	// A clock in the cursor's key, top left: holding it does something else.
+	// In the label's colour, readable on every key state.
+	if isCursor && kb.HasHold(key) {
+		inset := int32(markInset(h, r.roundKeys))
+		r.drawClock(x+inset, y+inset, keyClockSize(h), tc, kb.HoldFill())
 	}
 
 	// Controller glyph (bottom-right)
@@ -520,19 +523,9 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 	}
 }
 
-// drawFold draws a small right triangle in a key's top-left corner, inside
-// the rounded corner, one pixel row at a time
-func (r *Renderer) drawFold(x, y, h int32, col Color) {
-	size, inset := foldSize(h), foldInset(h, r.roundKeys)
-	setColor(r.renderer, col)
-	for i := range size {
-		SDL3RenderFillRect(r.renderer, FRect{X: float32(x) + inset, Y: float32(y) + inset + float32(i), W: float32(size - i), H: 1})
-	}
-}
-
-// foldInset keeps the fold off the border and, on rounded keys, inside the
-// corner's arc (its 45 degree point is 0.293 of the radius in)
-func foldInset(h int32, round bool) float32 {
+// markInset keeps a corner mark off the border and, on rounded keys, inside
+// the corner's arc (its 45 degree point is 0.293 of the radius in)
+func markInset(h int32, round bool) float32 {
 	inset := float32(max32(2, h/24))
 	if round {
 		inset += keyRadius(h) * 0.3
@@ -540,9 +533,9 @@ func foldInset(h int32, round bool) float32 {
 	return inset
 }
 
-// foldSize is the fold's leg length: a sixth of the key, at least 4 px
-func foldSize(h int32) int32 {
-	return max32(4, h/6)
+// keyClockSize is the key clock's width: a fifth of the key, at least 11 px
+func keyClockSize(h int32) int32 {
+	return max32(11, h/5)
 }
 
 func (r *Renderer) drawKeyBadge(b KeyBadge, x, y, w int32, keyBg Color) {
@@ -650,7 +643,7 @@ func (r *Renderer) drawAccentPopup(kb *KeyboardState, minX int32) {
 		half := float32(tailH + bw - j)
 		SDL3RenderFillRect(r.renderer, FRect{X: cx - half, Y: top + float32(j), W: 2 * half, H: 1})
 	}
-	r.drawHint(kb.PopupHint, minX)
+	r.drawHint(kb.PopupHint, minX, r.noticeLeft())
 
 	ax := xo + r.pad
 	for i, accent := range accents {
@@ -670,58 +663,108 @@ func (r *Renderer) drawAccentPopup(kb *KeyboardState, minX int32) {
 	}
 }
 
-// Control hints, centred in the status bar and right of minX
-func (r *Renderer) drawHint(items []HintItem, minX int32) {
+// placeHint centres a hint w wide on a screen sw wide, inside left..right,
+// and takes the short labels (wShort) when the full ones do not fit
+func placeHint(sw, w, wShort, left, right float32) (x float32, short bool) {
+	if left+w > right && wShort < w {
+		w, short = wShort, true
+	}
+	x = max(sw/2-w/2, left)
+	return min(x, max(left, right-w)), short
+}
+
+// noticeLeft is where the right-aligned notice starts, the hint's right limit
+func (r *Renderer) noticeLeft() int32 {
+	sw, _ := SDL3GetRenderOutputSize(r.renderer)
+	right := sw - r.pad
+	if text := r.statusMessage(time.Now()); text != "" {
+		tw, _ := TTF3GetStringSize(r.fontSmall, text)
+		right -= tw + r.unit/10*3
+	}
+	return right
+}
+
+// Control hints, centred in the status bar between minX and maxX. A key hint
+// may start with "Shift+" and have a clock after its button; a label too wide
+// for the space takes its short form.
+func (r *Renderer) drawHint(items []HintItem, minX, maxX int32) {
 	type part struct {
 		e     texCacheEntry
 		chip  *KeyBadge
 		chipW int32
+		clock int // steps filled, for a clock part
+		isClk bool
 		gap   float32
 	}
 	t := r.theme
 	space := float32(r.unit) / 10
 	chipH := r.chipHeight()
 	width := func(p part) float32 {
-		if p.chip != nil {
+		switch {
+		case p.chip != nil:
 			return float32(p.chipW)
+		case p.isClk:
+			return float32(chipH)
 		}
 		return p.e.w
 	}
-	var parts []part
-	for i, it := range items {
-		gap := float32(0)
-		if i > 0 {
-			gap = space * 3
+	build := func(short bool) ([]part, float32) {
+		var parts []part
+		for i, it := range items {
+			gap := float32(0)
+			if i > 0 {
+				gap = space * 3
+			}
+			if it.Shift {
+				parts = append(parts, part{e: r.cachedText(r.fontSmall, "Shift+", t.KeyText), gap: gap})
+				gap = space / 2
+			}
+			// A pad button as the legend shows it: icon or name chip
+			var p part
+			switch {
+			case it.Badge.Label == "" && r.hasPromptfont:
+				p.e = r.cachedText(r.fontGlyph, it.Glyph, t.KeyText)
+			case it.Badge.Label == "":
+				p.e = r.cachedText(r.fontSmall, r.drawable(r.fontSmall, it.Text), t.KeyText)
+			case r.hasPromptfont && it.Badge.Icon != "":
+				p.e = r.cachedText(r.fontGlyph, it.Badge.Icon, iconColor(it.Badge, t.Bg, t))
+			default:
+				p.chip = &it.Badge
+				tw, _ := TTF3GetStringSize(r.fontBadge, r.drawable(r.fontBadge, it.Badge.Label))
+				p.chipW, _ = fitBadge(tw, chipH, math.MaxInt32)
+			}
+			p.gap = gap
+			parts = append(parts, p)
+			if it.Clock {
+				parts = append(parts, part{isClk: true, clock: it.Fill, gap: space / 2})
+			}
+			label := it.Label
+			if short && it.Short != "" {
+				label = it.Short
+			}
+			parts = append(parts, part{e: r.cachedText(r.fontSmall, r.drawable(r.fontSmall, label), t.KeyText), gap: space})
 		}
-		// A pad button as the legend shows it: icon or name chip
-		var p part
-		switch {
-		case it.Badge.Label == "" && r.hasPromptfont:
-			p.e = r.cachedText(r.fontGlyph, it.Glyph, t.KeyText)
-		case it.Badge.Label == "":
-			p.e = r.cachedText(r.fontSmall, r.drawable(r.fontSmall, it.Text), t.KeyText)
-		case r.hasPromptfont && it.Badge.Icon != "":
-			p.e = r.cachedText(r.fontGlyph, it.Badge.Icon, iconColor(it.Badge, t.Bg, t))
-		default:
-			p.chip = &it.Badge
-			tw, _ := TTF3GetStringSize(r.fontBadge, r.drawable(r.fontBadge, it.Badge.Label))
-			p.chipW, _ = fitBadge(tw, chipH, math.MaxInt32)
+		var w float32
+		for _, p := range parts {
+			w += p.gap + width(p)
 		}
-		p.gap = gap
-		parts = append(parts, p, part{e: r.cachedText(r.fontSmall, it.Label, t.KeyText), gap: space})
-	}
-	var w float32
-	for _, p := range parts {
-		w += p.gap + width(p)
+		return parts, w
 	}
 	sw, _ := SDL3GetRenderOutputSize(r.renderer)
-	x := max(float32(sw)/2-w/2, float32(minX+r.pad))
+	parts, w := build(false)
+	_, wShort := build(true)
+	x, short := placeHint(float32(sw), w, wShort, float32(minX+r.pad), float32(maxX))
+	if short {
+		parts, _ = build(true)
+	}
 	mid := float32(r.pad) + float32(r.statusH)/2
 	for _, p := range parts {
 		x += p.gap
 		switch {
 		case p.chip != nil:
 			r.drawChip(*p.chip, int32(x), int32(mid)-chipH/2, p.chipW, t.Bg)
+		case p.isClk:
+			r.drawClock(int32(x), int32(mid)-chipH/2, chipH, t.KeyText, p.clock)
 		case p.e.tex != nil:
 			dst := FRect{X: x, Y: mid - p.e.h/2, W: p.e.w, H: p.e.h}
 			SDL3RenderTexture(r.renderer, p.e.tex, nil, &dst)
@@ -923,6 +966,7 @@ func (r *Renderer) flushTexCache() {
 		delete(r.texCache, k)
 	}
 	r.flushShapeCache()
+	r.flushClockCache()
 }
 
 func (r *Renderer) flashing() bool {

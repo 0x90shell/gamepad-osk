@@ -175,10 +175,11 @@ func TestSettingsFooter(t *testing.T) {
 		}
 		return out
 	}
-	if got := names(settingsFooter("a", "b", true, true)); !slices.Contains(got, "Hold: Fine Steps") || got[0] != "Change" {
-		t.Errorf("pad with west: %v", got)
+	if got := settingsFooter("a", "b", true, true); got[0].text != "Change" || got[len(got)-1].text != "Fine" ||
+		!got[len(got)-1].arrows || got[len(got)-1].places[0] != "x" || slices.ContainsFunc(got[:len(got)-1], func(it footerItem) bool { return it.arrows }) {
+		t.Errorf("pad with west: %+v, want X with the arrows for Fine last", got)
 	}
-	if got := names(settingsFooter("a", "b", true, false)); slices.Contains(got, "Hold: Fine Steps") {
+	if got := names(settingsFooter("a", "b", true, false)); slices.Contains(got, "Fine") {
 		t.Errorf("pad without west: %v", got)
 	}
 	if it := settingsFooter("b", "a", true, true); it[0].places[0] != "b" || it[1].places[0] != "a" {

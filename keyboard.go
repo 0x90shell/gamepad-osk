@@ -20,7 +20,8 @@ type KeyboardState struct {
 	LongPressStart  time.Time
 	LongPressActive bool
 	longPressAt     [2]int           // the key the hold started on
-	HoldHinted      bool             // the hold went on long enough to show "keep holding"
+	HoldStep        int              // eighths of the hold's clock filled, on holds over 1 s
+	MouseOff        bool             // the mouse is off: Shift+Up/Down go to the PC
 	now             func() time.Time // the app's clock; nil is time.Now
 	AccentPopup     *AccentPopupState
 	SkipPress       bool // popup cancelled, the next release types nothing
@@ -36,7 +37,7 @@ type KeyboardState struct {
 	// never changed in place: a published frame reads them.
 	// Badges are the pad icons or name chips on keys.
 	Badges map[int]KeyBadge
-	// Glyphs are the generic glyphs. PopupHint and SuperHint are the status bar hints for the popup and an unarmed Super.
+	// Glyphs are the generic glyphs. PopupHint is the popup's status bar hint; SuperHint the press chip key hints start with.
 	Glyphs               map[int]HintItem
 	PopupHint, SuperHint []HintItem
 	// Legend is what the other buttons do (legend = true).
@@ -129,8 +130,8 @@ func (kb *KeyboardState) CurrentKey() KeyDef {
 }
 
 func (kb *KeyboardState) DisplayLabel(key KeyDef) string {
-	if kb.Shifted(key) && key.ShiftLabel != "" {
-		return key.ShiftLabel
+	if l := kb.ShiftLabelOf(key); kb.Shifted(key) && l != "" {
+		return l
 	}
 	return key.Label
 }
@@ -231,7 +232,7 @@ func (kb *KeyboardState) PressCurrent(inj *Injector) {
 	kb.ReleaseAltTab(inj)
 
 	// Shift+↑/↓: adjust mouse sensitivity instead of sending key
-	if shiftOn && (key.Code == KEY_UP || key.Code == KEY_DOWN) {
+	if shiftOn && kb.mouseSpeedKey(key) {
 		if key.Code == KEY_UP && kb.OnSensitivityUp != nil {
 			kb.OnSensitivityUp()
 		} else if key.Code == KEY_DOWN && kb.OnSensitivityDown != nil {
@@ -373,33 +374,64 @@ func (kb *KeyboardState) StartLongPress() {
 	if len(key.Accents) > 0 || key.ModifierType == "meta" {
 		kb.LongPressStart = kb.clock()
 		kb.LongPressActive = true
-		kb.HoldHinted = false
+		kb.HoldStep = 0
 		kb.longPressAt = [2]int{kb.CursorRow, kb.CursorCol}
 	}
 }
 
 func (kb *KeyboardState) CancelLongPress() {
 	kb.LongPressActive = false
-	kb.HoldHinted = false
+	kb.HoldStep = 0
 }
 
-// holdHintDelay is how long a hold goes on before the hint says "keep
-// holding": long enough that a tap never shows it
-func holdHintDelay(thresholdMs int) time.Duration {
-	return max(150*time.Millisecond, time.Duration(thresholdMs)*time.Millisecond/3)
-}
+// holdSteps is how many parts the hold's clock fills in
+const holdSteps = 8
 
-// HoldHintDue turns the hint to "keep holding" once per hold, after
-// holdHintDelay. Returns true when it changes, so the frame is redrawn once.
-func (kb *KeyboardState) HoldHintDue(thresholdMs int) bool {
-	if !kb.LongPressActive || kb.HoldHinted || kb.longPressAt != [2]int{kb.CursorRow, kb.CursorCol} {
+// holdFills says whether a hold is long enough to show its progress: a
+// shorter one is over before anyone wonders
+func holdFills(thresholdMs int) bool { return thresholdMs > 1000 }
+
+// HoldStepDue moves the clock's fill to the hold's elapsed eighth. Returns
+// true when it changes, so each step is drawn once.
+func (kb *KeyboardState) HoldStepDue(thresholdMs int) bool {
+	if !kb.LongPressActive || !holdFills(thresholdMs) || kb.longPressAt != [2]int{kb.CursorRow, kb.CursorCol} {
 		return false
 	}
-	if kb.clock().Sub(kb.LongPressStart) < holdHintDelay(thresholdMs) {
+	hold := time.Duration(thresholdMs) * time.Millisecond
+	step := min(holdSteps-1, int(kb.clock().Sub(kb.LongPressStart)*holdSteps/hold))
+	if step == kb.HoldStep {
 		return false
 	}
-	kb.HoldHinted = true
+	kb.HoldStep = step
 	return true
+}
+
+// NextHoldStep is when the fill moves on
+func (kb *KeyboardState) NextHoldStep(thresholdMs int) time.Time {
+	hold := time.Duration(thresholdMs) * time.Millisecond
+	return kb.LongPressStart.Add(time.Duration(kb.HoldStep+1) * hold / holdSteps)
+}
+
+// HoldFill is the cursor key's clock fill, in eighths: 0 unless it is being held
+func (kb *KeyboardState) HoldFill() int {
+	if kb.LongPressActive && kb.longPressAt == [2]int{kb.CursorRow, kb.CursorCol} {
+		return kb.HoldStep
+	}
+	return 0
+}
+
+// ShiftLabelOf is what a key shows for Shift: none for the mouse speed on Up
+// and Down while the mouse is off
+func (kb *KeyboardState) ShiftLabelOf(key KeyDef) string {
+	if kb.MouseOff && (key.Code == KEY_UP || key.Code == KEY_DOWN) {
+		return ""
+	}
+	return key.ShiftLabel
+}
+
+// mouseSpeedKey: Up and Down change the mouse speed with Shift, while the mouse is on
+func (kb *KeyboardState) mouseSpeedKey(key KeyDef) bool {
+	return !kb.MouseOff && (key.Code == KEY_UP || key.Code == KEY_DOWN)
 }
 
 func (kb *KeyboardState) CheckLongPress(thresholdMs int) bool {
@@ -435,27 +467,44 @@ func (kb *KeyboardState) CloseAccentPopup() {
 	kb.CancelLongPress()
 }
 
-// HoldHint is the status bar hint for a key with a hold, in Super's format:
-// what a tap and a hold do, or "keep holding" once the hold has gone on a
-// while. nil when the key has none, or the press button has no chip.
-func (kb *KeyboardState) HoldHint() []HintItem {
+// KeyHint is the status bar hint for the cursor's key: its hold, with a
+// clock, and a Shift action no label shows. nil for other keys, with the
+// accent popup open, or when the press button has no chip.
+func (kb *KeyboardState) KeyHint() []HintItem {
 	key := kb.CurrentKey()
-	if len(kb.SuperHint) == 0 || !kb.HasHold(key) || kb.AccentPopup != nil {
+	if len(kb.SuperHint) == 0 || kb.AccentPopup != nil {
 		return nil
 	}
-	held := kb.LongPressActive && kb.longPressAt == [2]int{kb.CursorRow, kb.CursorCol}
-	tap, hold := "Modifier", "Press Alone"
-	if key.ModifierType != "meta" {
-		tap, hold = kb.DisplayLabel(key), "Accents"
-	} else if kb.MetaActive {
-		return nil // armed: the bar shows it
+	shift := func(label string) []HintItem {
+		it := kb.SuperHint[0]
+		it.Shift, it.Label = !kb.ShiftActive, label
+		return []HintItem{it}
 	}
-	it := kb.SuperHint[0]
-	it.Label = "Tap: " + tap + "   Hold: " + hold
-	if held && kb.HoldHinted {
-		it.Label = "Keep Holding: " + hold
+	hold := func(label, short string) []HintItem {
+		it := kb.SuperHint[0]
+		it.Clock, it.Fill, it.Label, it.Short = true, kb.HoldFill(), label, short
+		return []HintItem{it}
 	}
-	return []HintItem{it}
+	switch {
+	case key.Label == themeKeyLabel:
+		return shift("Previous Theme")
+	case kb.mouseSpeedKey(key) && key.Code == KEY_UP:
+		return shift("Mouse Speed Up")
+	case kb.mouseSpeedKey(key):
+		return shift("Mouse Speed Down")
+	case !kb.HasHold(key):
+		return nil
+	case key.ModifierType == "meta":
+		if kb.MetaActive {
+			return nil // armed: the bar shows it
+		}
+		return hold("Super Alone", "")
+	}
+	accents := make([]string, len(key.Accents))
+	for i, a := range key.Accents {
+		accents[i], _ = kb.AccentText(a)
+	}
+	return hold(strings.Join(accents, " "), "Accents")
 }
 
 // CancelAccentPopup closes the popup without typing. The release types nothing either.

@@ -528,7 +528,7 @@ func (app *App) notePadPath() {
 // checkTimers: long press, the Alt+Tab auto-release (3 s idle) and key repeat.
 func (app *App) checkTimers() {
 	kb, cfg := app.kb, app.config
-	if app.visible && kb.HoldHintDue(cfg.Gamepad.LongPressMs) {
+	if app.visible && kb.HoldStepDue(cfg.Gamepad.LongPressMs) {
 		app.out().MarkDirty()
 	}
 	if app.visible && kb.CheckLongPress(cfg.Gamepad.LongPressMs) {
@@ -664,9 +664,10 @@ func (app *App) idleWait() time.Duration {
 	}
 	kb, now := app.kb, app.clock() // time.Now when running, as the keyboard's timers
 	if app.visible && kb.LongPressActive {
-		until(kb.LongPressStart.Add(time.Duration(app.config.Gamepad.LongPressMs) * time.Millisecond).Sub(now))
-		if !kb.HoldHinted {
-			until(kb.LongPressStart.Add(holdHintDelay(app.config.Gamepad.LongPressMs)).Sub(now))
+		lp := app.config.Gamepad.LongPressMs
+		until(kb.LongPressStart.Add(time.Duration(lp) * time.Millisecond).Sub(now))
+		if holdFills(lp) {
+			until(kb.NextHoldStep(lp).Sub(now))
 		}
 	}
 	if kb.AltTabHeld {

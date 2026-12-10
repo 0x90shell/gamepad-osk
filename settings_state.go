@@ -220,19 +220,23 @@ type footerItem struct {
 	places []string // config names of the pad's places, or key names when keys is set
 	text   string
 	keys   bool
+	arrows bool // "+" and the d-pad's left/right after the buttons: held with them
 }
 
 // settingsFooter lists the control hints, most needed first, so the draw
 // can drop from the end when the line is too narrow
 func settingsFooter(confirm, back string, pad, hasWest bool) []footerItem {
 	if !pad {
-		return []footerItem{{[]string{"Enter"}, "Change", true}, {[]string{"Esc"}, "Close", true},
-			{[]string{"Tab"}, "Page", true}, {[]string{"Ctrl+S"}, "Save", true}}
+		return []footerItem{
+			{places: []string{"Enter"}, text: "Change", keys: true}, {places: []string{"Esc"}, text: "Close", keys: true},
+			{places: []string{"Tab"}, text: "Page", keys: true}, {places: []string{"Ctrl+S"}, text: "Save", keys: true}}
 	}
-	items := []footerItem{{[]string{confirm}, "Change", false}, {[]string{back}, "Close", false},
-		{[]string{"lb", "rb"}, "Page", false}, {[]string{"start"}, "Save", false}, {[]string{"select"}, "Next Page", false}}
+	items := []footerItem{
+		{places: []string{confirm}, text: "Change"}, {places: []string{back}, text: "Close"},
+		{places: []string{"lb", "rb"}, text: "Page"}, {places: []string{"start"}, text: "Save"},
+		{places: []string{"select"}, text: "Next Page"}}
 	if hasWest {
-		items = append(items, footerItem{[]string{"x"}, "Hold: Fine Steps", false})
+		items = append(items, footerItem{places: []string{"x"}, text: "Fine", arrows: true})
 	}
 	return items
 }

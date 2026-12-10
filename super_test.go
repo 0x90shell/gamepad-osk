@@ -88,13 +88,13 @@ func TestSuperHoldWhileArmed(t *testing.T) {
 	}
 }
 
-// The hint names the press button, through remaps and swap_ab.
+// The key hints' chip is the press button, through remaps and swap_ab.
 func TestSuperHintFollowsPress(t *testing.T) {
 	cfg := DefaultConfig()
 	h := BuildSuperHint(cfg.Gamepad, "generic", ControllerProfiles[ProfileGeneric])
 	south := padTable(cfg.Gamepad)["a"].Glyph
-	if len(h) != 1 || h[0].Badge.Icon != south || h[0].Label != "Tap: Modifier   Hold: Press Alone" {
-		t.Fatalf("hint %+v, want one a glyph %q with tap and hold", h, south)
+	if len(h) != 1 || h[0].Badge.Icon != south {
+		t.Fatalf("hint %+v, want one a glyph %q", h, south)
 	}
 	cfg.Gamepad.Buttons.Press = "x"
 	if h = BuildSuperHint(cfg.Gamepad, "generic", ControllerProfiles[ProfileGeneric]); h[0].Badge.Icon != padTable(cfg.Gamepad)["x"].Glyph || h[0].Badge.Label != "X" {
