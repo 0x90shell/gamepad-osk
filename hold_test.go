@@ -380,11 +380,24 @@ func TestClockMask(t *testing.T) {
 	}
 }
 
-// The key clock is a fifth of the key, at least 11 px, inside the rounded corner
+// The key clock is a face button's size; without Promptfont a fifth of the
+// key, at least 11 px; inside the rounded corner
 func TestKeyClockPlace(t *testing.T) {
-	for h, want := range map[int32]int32{24: 11, 48: 11, 60: 12, 120: 24} {
-		if got := keyClockSize(h); got != want {
-			t.Errorf("key %d px: clock %d, want %d", h, got, want)
+	for h, want := range map[int32]int32{40: 11, 60: 12, 120: 24} {
+		if got := keyClockSize(h, 0); got != want {
+			t.Errorf("key %d px, no Promptfont: clock %d, want %d", h, got, want)
+		}
+	}
+	if got := keyClockSize(60, 17); got != 17 {
+		t.Errorf("key 60 px, buttons 17 px: clock %d, want 17", got)
+	}
+	// small keys: the button font's floor would cover the label; a third of the key
+	if got := keyClockSize(30, 17); got != 10 {
+		t.Errorf("key 30 px, buttons 17 px: clock %d, want 10", got)
+	}
+	for _, tc := range []struct{ ink, max, want float32 }{{17, 10, 10.0 / 17}, {9, 10, 1}, {17, 0, 1}} {
+		if got := inkScale(tc.ink, tc.max); got != tc.want {
+			t.Errorf("inkScale(%v, %v) = %v, want %v", tc.ink, tc.max, got, tc.want)
 		}
 	}
 	for _, tc := range []struct {

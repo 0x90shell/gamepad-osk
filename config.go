@@ -401,7 +401,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString("\n")
 
 	b.WriteString("[keys]\n")
-	b.WriteString(line(kvf("unit_size", cfg.Keys.UnitSize), "0 = auto-scale, or fixed pixel size (0-1000)"))
+	b.WriteString(line(kvf("unit_size", cfg.Keys.UnitSize), "0 = auto-scale, or fixed pixel size (40-1000)"))
 	b.WriteString(line(kvf("padding", cfg.Keys.Padding), "pixels between keys (0-100)"))
 	b.WriteString(line(kvf("scale", cfg.Keys.Scale), "percentage of screen width (30-100)"))
 	b.WriteString(line(kvf("repeat_delay_ms", cfg.Keys.RepeatDelayMs), "ms before key repeat starts (100-2000)"))
@@ -1235,7 +1235,25 @@ var configRules = []configRule{
 			return strconv.FormatFloat(c.Window.Opacity, 'f', -1, 64)
 		},
 	},
-	rangeRule("unit_size", 0, 1000, func(c *Config) *int { return &c.Keys.UnitSize }),
+	{
+		key: "unit_size", lo: 0, hi: maxUnitSize,
+		bad: func(c Config) bool {
+			u := c.Keys.UnitSize
+			return u != 0 && (u < minUnitSize || u > maxUnitSize)
+		},
+		msg: func(c Config) string {
+			return fmt.Sprintf("unit_size %d out of range: 0 (auto) or [%d,%d]", c.Keys.UnitSize, minUnitSize, maxUnitSize)
+		},
+		// A small fixed size means "as small as allowed"; a negative one is a typo: auto
+		fix: func(c *Config, def Config) string {
+			if c.Keys.UnitSize < 0 {
+				c.Keys.UnitSize = def.Keys.UnitSize
+			} else {
+				c.Keys.UnitSize = min(max(c.Keys.UnitSize, minUnitSize), maxUnitSize)
+			}
+			return strconv.Itoa(c.Keys.UnitSize)
+		},
+	},
 	rangeRule("padding", 0, 100, func(c *Config) *int { return &c.Keys.Padding }),
 	rangeRule("scale", 30, 100, func(c *Config) *int { return &c.Keys.Scale }),
 	rangeRule("repeat_delay_ms", 100, 2000, func(c *Config) *int { return &c.Keys.RepeatDelayMs }),

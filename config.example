@@ -14,7 +14,7 @@ opacity = 0.95               # 0.2-1.0 (1.0 = fully opaque)
 panel_avoid = true           # Wayland: respect panel spacing (false = always screen edge)
 
 [keys]
-unit_size = 0                # 0 = auto-scale, or fixed pixel size (0-1000)
+unit_size = 0                # 0 = auto-scale, or fixed pixel size (40-1000)
 padding = 4                  # pixels between keys (0-100)
 scale = 50                   # percentage of screen width (30-100)
 repeat_delay_ms = 400        # ms before key repeat starts (100-2000)
