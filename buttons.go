@@ -272,6 +272,7 @@ func padMarks(kb *KeyboardState, cfg Config, p ControllerProfile, sticks padStic
 	kb.Badges, kb.Glyphs = badges, glyphs
 	kb.PopupHint = BuildPopupHint(cfg.Gamepad, hints, p)
 	kb.SuperHint = BuildSuperHint(cfg.Gamepad, hints, p)
+	kb.MouseOff = !cfg.Mouse.Enabled
 	if cfg.Theme.Legend {
 		kb.Legend = BuildLegend(cfg, hints, p, daemon, sticks)
 	}
@@ -292,6 +293,10 @@ type HintItem struct {
 	Glyph string   // Promptfont characters
 	Text  string   // shown instead of Glyph without Promptfont
 	Label string   // what the control does
+	Short string   // Label when the line is too narrow; "" keeps Label
+	Shift bool     // "Shift+" before the button: Shift is not on yet
+	Clock bool     // a clock after the button: hold it
+	Fill  int      // eighths of the clock filled while held
 }
 
 const dpadLeftRight = "\u219e\u21a0"
@@ -313,15 +318,14 @@ func BuildPopupHint(cfg GamepadConfig, hints string, p ControllerProfile) []Hint
 	return items
 }
 
-// BuildSuperHint is the hint on the Super key, with the press button once. The hold differs.
+// BuildSuperHint is the press button's chip, which every key hint starts with.
 func BuildSuperHint(cfg GamepadConfig, hints string, p ControllerProfile) []HintItem {
 	table := padTable(cfg)
 	if _, ok := table[cfg.Buttons.Press]; !ok {
 		return nil
 	}
 	hints, p = chipStyle(hints, p)
-	return []HintItem{{Badge: buttonBadge(cfg.Buttons.Press, hints, p, table),
-		Label: "Tap: Modifier   Hold: Press Alone"}}
+	return []HintItem{{Badge: buttonBadge(cfg.Buttons.Press, hints, p, table)}}
 }
 
 // comboButtonTable returns the full set of buttons available for toggle combos.

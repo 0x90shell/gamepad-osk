@@ -89,21 +89,36 @@ func drawSettingsFooter(r *Renderer, rc irect, items []footerItem, p ControllerP
 		chip  string
 		chipW int32
 		text  texCacheEntry
+		after float32 // space after the part
 	}
 	var parts [][]part
 	widths := make([]float32, 0, len(items))
 	for _, it := range items {
 		var ps []part
 		var w float32
-		for _, place := range it.places {
+		for i, place := range it.places {
 			lbl := place
 			if !it.keys {
 				lbl = printedName(p, place)
 			}
 			tw, _ := TTF3GetStringSize(r.fontBadge, r.drawable(r.fontBadge, lbl))
 			cw, _ := fitBadge(tw, chipH, math.MaxInt32)
-			ps = append(ps, part{chip: lbl, chipW: cw})
-			w += float32(cw) + gap
+			after := gap
+			if it.arrows && i == len(it.places)-1 {
+				after = 0 // "[X]+": the arrows go with the button
+			}
+			ps = append(ps, part{chip: lbl, chipW: cw, after: after})
+			w += float32(cw) + after
+		}
+		if it.arrows {
+			// X held with the d-pad's left and right, as the accent popup shows them
+			plus := r.cachedText(r.fontSmall, "+", t.ModifierText)
+			arrows := r.cachedText(r.fontSmall, r.drawable(r.fontSmall, "\u25c0\u25b6"), t.ModifierText)
+			if r.hasPromptfont {
+				arrows = r.cachedText(r.fontGlyph, dpadLeftRight, t.ModifierText)
+			}
+			ps = append(ps, part{text: plus}, part{text: arrows, after: gap})
+			w += plus.w + arrows.w + gap
 		}
 		e := r.cachedText(r.fontSmall, it.text, t.ModifierText)
 		ps = append(ps, part{text: e})
@@ -135,14 +150,14 @@ func drawSettingsFooter(r *Renderer, rc irect, items []footerItem, p ControllerP
 		for _, pt := range ps {
 			if pt.chip != "" {
 				r.drawChip(KeyBadge{Label: pt.chip}, int32(x), int32(mid)-chipH/2, pt.chipW, t.Bg)
-				x += float32(pt.chipW) + gap
+				x += float32(pt.chipW) + pt.after
 				continue
 			}
 			if pt.text.tex != nil {
 				dst := FRect{X: x, Y: mid - pt.text.h/2, W: pt.text.w, H: pt.text.h}
 				SDL3RenderTexture(r.renderer, pt.text.tex, nil, &dst)
 			}
-			x += pt.text.w
+			x += pt.text.w + pt.after
 		}
 	}
 }
