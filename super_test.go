@@ -43,8 +43,8 @@ func TestSuperHoldSendsSuperAlone(t *testing.T) {
 	if kb.MetaActive || !kb.IsFlashed(kb.CurrentKey()) {
 		t.Errorf("after the hold: armed %v, blinking %v; want not armed, blinking", kb.MetaActive, kb.IsFlashed(kb.CurrentKey()))
 	}
-	if got := l.app.rend.flashText; got != "Super pressed" {
-		t.Errorf("status message %q, want %q", got, "Super pressed")
+	if got := l.app.rend.flashText; got != "Super Pressed" {
+		t.Errorf("status message %q, want %q", got, "Super Pressed")
 	}
 	release(l)
 	if kb.MetaActive {
@@ -93,7 +93,7 @@ func TestSuperHintFollowsPress(t *testing.T) {
 	cfg := DefaultConfig()
 	h := BuildSuperHint(cfg.Gamepad, "generic", ControllerProfiles[ProfileGeneric])
 	south := padTable(cfg.Gamepad)["a"].Glyph
-	if len(h) != 1 || h[0].Badge.Icon != south || h[0].Label != "tap: modifier   hold: press alone" {
+	if len(h) != 1 || h[0].Badge.Icon != south || h[0].Label != "Tap: Modifier   Hold: Press Alone" {
 		t.Fatalf("hint %+v, want one a glyph %q with tap and hold", h, south)
 	}
 	cfg.Gamepad.Buttons.Press = "x"

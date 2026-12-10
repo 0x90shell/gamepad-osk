@@ -308,7 +308,7 @@ func (kb *KeyboardState) blockRisky(code int) bool {
 		return false
 	}
 	if kb.OnNotice != nil {
-		kb.OnNotice("Blocked risky combo")
+		kb.OnNotice("Blocked Risky Combo")
 	}
 	return true
 }
@@ -444,16 +444,16 @@ func (kb *KeyboardState) HoldHint() []HintItem {
 		return nil
 	}
 	held := kb.LongPressActive && kb.longPressAt == [2]int{kb.CursorRow, kb.CursorCol}
-	tap, hold := "modifier", "press alone"
+	tap, hold := "Modifier", "Press Alone"
 	if key.ModifierType != "meta" {
-		tap, hold = kb.DisplayLabel(key), "accents"
+		tap, hold = kb.DisplayLabel(key), "Accents"
 	} else if kb.MetaActive {
 		return nil // armed: the bar shows it
 	}
 	it := kb.SuperHint[0]
-	it.Label = "tap: " + tap + "   hold: " + hold
+	it.Label = "Tap: " + tap + "   Hold: " + hold
 	if held && kb.HoldHinted {
-		it.Label = "keep holding: " + hold
+		it.Label = "Keep Holding: " + hold
 	}
 	return []HintItem{it}
 }

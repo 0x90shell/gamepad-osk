@@ -410,7 +410,7 @@ func TestWindowWorkIsQueued(t *testing.T) {
 	app.togglePending = true
 	app.applyToggle() // show
 
-	if !reflect.DeepEqual(rend.theme, theme) || rend.flashText != "" || rend.flashGlyphText != "" ||
+	if !reflect.DeepEqual(rend.theme, theme) || rend.flashText != "" ||
 		app.posTop != posTop || l.win.shows != 0 || l.win.hides != 0 || !app.shown {
 		t.Fatal("the input side changed the renderer or the window itself")
 	}
@@ -445,8 +445,8 @@ func TestWindowWorkIsQueued(t *testing.T) {
 				t.Errorf("theme save job wrote nothing: %v", err)
 			}
 		case 2:
-			if rend.flashGlyphText == "" || rend.flashText != strconv.Itoa(app.config.Mouse.Sensitivity) {
-				t.Errorf("sensitivity flash job: glyph %q text %q", rend.flashGlyphText, rend.flashText)
+			if rend.flashText != "Mouse Speed "+strconv.Itoa(app.config.Mouse.Sensitivity) {
+				t.Errorf("sensitivity flash job: %q", rend.flashText)
 			}
 		case 3:
 			if v := userConfigValue(t, "sensitivity"); v != strconv.Itoa(app.config.Mouse.Sensitivity) {

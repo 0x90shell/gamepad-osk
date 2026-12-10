@@ -31,9 +31,9 @@ func TestLegendDefault(t *testing.T) {
 		{Chips: []KeyBadge{{Label: "D-pad", Icon: iconDpad}, {Label: "LS", Icon: iconLStick}}, Text: "Move"},
 		{Chips: []KeyBadge{{Label: "B", Icon: "⇒"}}, Text: "Close"},
 		{Chips: []KeyBadge{{Label: "RS", Icon: iconRStick}}, Text: "Mouse"},
-		{Chips: []KeyBadge{{Label: "RB", Icon: "↙"}, {Label: "RSB", Icon: "↻"}}, Text: "Left click"},
-		{Chips: []KeyBadge{{Label: "LB", Icon: "↘"}}, Text: "Right click"},
-		{Chips: []KeyBadge{{Label: "Menu", Icon: "⇻"}}, Text: "Flip view"},
+		{Chips: []KeyBadge{{Label: "RB", Icon: "↙"}, {Label: "RSB", Icon: "↻"}}, Text: "Left Click"},
+		{Chips: []KeyBadge{{Label: "LB", Icon: "↘"}}, Text: "Right Click"},
+		{Chips: []KeyBadge{{Label: "Menu", Icon: "⇻"}}, Text: "Flip View"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("legend:\n got %+v\nwant %+v", got, want)
@@ -42,7 +42,7 @@ func TestLegendDefault(t *testing.T) {
 
 // Actions a key shows are left out with key hints on, listed with hints off
 func TestLegendLeavesOutKeyHints(t *testing.T) {
-	keyed := []string{"Delete", "Space", "Enter", "Shift (hold)", "Caps Lock"}
+	keyed := []string{"Delete", "Space", "Enter", "Shift (Hold)", "Caps Lock"}
 	cfg := DefaultConfig()
 	for _, hints := range []string{"pad", "pad_color", "generic", "text"} {
 		for id, p := range ControllerProfiles {
@@ -57,7 +57,7 @@ func TestLegendLeavesOutKeyHints(t *testing.T) {
 	pad := BuildLegend(cfg, "pad", ControllerProfiles[ProfilePlayStation], false, bothSticks)
 	wantChip := map[string]KeyBadge{
 		"Delete": {Label: "□", Icon: "⇠"}, "Space": {Label: "△", Icon: "⇡"},
-		"Enter": {Label: "R2", Icon: "↳"}, "Shift (hold)": {Label: "L2", Icon: "↲"},
+		"Enter": {Label: "R2", Icon: "↳"}, "Shift (Hold)": {Label: "L2", Icon: "↲"},
 		"Caps Lock": {Label: "L3", Icon: "⇯"},
 	}
 	for _, text := range keyed {
@@ -70,8 +70,8 @@ func TestLegendLeavesOutKeyHints(t *testing.T) {
 	for _, it := range off {
 		texts = append(texts, it.Text)
 	}
-	wantTexts := []string{"Type", "Delete", "Space", "Enter", "Shift (hold)", "Caps Lock",
-		"Move", "Close", "Mouse", "Left click", "Right click", "Flip view"}
+	wantTexts := []string{"Type", "Delete", "Space", "Enter", "Shift (Hold)", "Caps Lock",
+		"Move", "Close", "Mouse", "Left Click", "Right Click", "Flip View"}
 	if !reflect.DeepEqual(texts, wantTexts) {
 		t.Errorf("off: %q, want %q", texts, wantTexts)
 	}
@@ -140,10 +140,10 @@ func TestLegendFollowsConfig(t *testing.T) {
 	if _, ok := legendItem(got, "Close"); ok {
 		t.Error("daemon: legend says Close, want Hide")
 	}
-	if _, ok := legendItem(got, "Flip view"); ok {
+	if _, ok := legendItem(got, "Flip View"); ok {
 		t.Error("position_toggle empty: still listed")
 	}
-	if it, _ := legendItem(got, "Left click"); len(it.Chips) != 1 || it.Chips[0].Label != "RSB" {
+	if it, _ := legendItem(got, "Left Click"); len(it.Chips) != 1 || it.Chips[0].Label != "RSB" {
 		t.Errorf("left_click empty: Left click on %+v, want the mouse stick's click alone", it.Chips)
 	}
 
@@ -157,7 +157,7 @@ func TestLegendFollowsConfig(t *testing.T) {
 	if it, _ := legendItem(got, "Move"); it.Chips[1].Icon != iconRStick {
 		t.Errorf("mouse_stick = left: Move on %+v", it.Chips)
 	}
-	if it, _ := legendItem(got, "Left click"); it.Chips[1].Label != "LSB" {
+	if it, _ := legendItem(got, "Left Click"); it.Chips[1].Label != "LSB" {
 		t.Errorf("mouse_stick = left: Left click on %+v", it.Chips)
 	}
 	if it, _ := legendItem(got, "Caps Lock"); it.Chips[0].Label != "RSB" {
@@ -167,7 +167,7 @@ func TestLegendFollowsConfig(t *testing.T) {
 	cfg = DefaultConfig()
 	cfg.Mouse.Enabled = false
 	got = BuildLegend(cfg, "pad", x, false, bothSticks)
-	for _, text := range []string{"Mouse", "Left click", "Right click"} {
+	for _, text := range []string{"Mouse", "Left Click", "Right Click"} {
 		if _, ok := legendItem(got, text); ok {
 			t.Errorf("mouse off: still lists %q", text)
 		}
@@ -462,7 +462,7 @@ func TestStickMoveVsClick(t *testing.T) {
 			items := BuildLegend(cfg, hints, ControllerProfiles[id], false, bothSticks)
 			move, _ := legendItem(items, "Move")
 			mouse, _ := legendItem(items, "Mouse")
-			click, _ := legendItem(items, "Left click")
+			click, _ := legendItem(items, "Left Click")
 			if len(move.Chips) != 2 || len(mouse.Chips) != 1 || len(click.Chips) != 2 {
 				t.Fatalf("%s %s: Move %+v, Mouse %+v, Left click %+v", id, hints, move.Chips, mouse.Chips, click.Chips)
 			}
@@ -668,8 +668,8 @@ func TestLegendStickless(t *testing.T) {
 		cfg := DefaultConfig()
 		cfg.Gamepad.MouseStick = tc.stick
 		got := texts(BuildLegend(cfg, "off", x, false, tc.sticks))
-		if !reflect.DeepEqual(got["Move"], tc.move) || !reflect.DeepEqual(got["Left click"], tc.click) {
-			t.Errorf("%s: Move %q, Left click %q; want %q, %q", tc.name, got["Move"], got["Left click"], tc.move, tc.click)
+		if !reflect.DeepEqual(got["Move"], tc.move) || !reflect.DeepEqual(got["Left Click"], tc.click) {
+			t.Errorf("%s: Move %q, Left click %q; want %q, %q", tc.name, got["Move"], got["Left Click"], tc.move, tc.click)
 		}
 		if _, ok := got["Mouse"]; ok != tc.mouse {
 			t.Errorf("%s: Mouse listed %v, want %v", tc.name, ok, tc.mouse)
@@ -677,14 +677,14 @@ func TestLegendStickless(t *testing.T) {
 		if _, ok := got["Caps Lock"]; ok != tc.caps {
 			t.Errorf("%s: Caps Lock listed %v, want %v", tc.name, ok, tc.caps)
 		}
-		if got["Right click"] == nil {
+		if got["Right Click"] == nil {
 			t.Errorf("%s: Right click gone", tc.name)
 		}
 		// same in the other styles and in daemon mode, where keys show Caps Lock
 		for _, hints := range []string{"pad", "pad_color", "generic", "text"} {
 			got := texts(BuildLegend(cfg, hints, x, true, tc.sticks))
 			if _, ok := got["Mouse"]; ok != tc.mouse || len(got["Move"]) != len(tc.move) ||
-				len(got["Left click"]) != len(tc.click) {
+				len(got["Left Click"]) != len(tc.click) {
 				t.Errorf("%s, %s: %v", tc.name, hints, got)
 			}
 		}

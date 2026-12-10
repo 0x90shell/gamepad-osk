@@ -406,6 +406,67 @@ func TestSettingsTexts(t *testing.T) {
 	}
 }
 
+// On-screen names are title case: joining words stay small, except first
+func TestTitleCase(t *testing.T) {
+	for in, want := range map[string]string{
+		"pad icons in color": "Pad Icons in Color", "and more": "And More", "release to type": "Release to Type",
+		"a tale of the sea or sky": "A Tale of the Sea or Sky", "shift (hold)": "Shift (Hold)",
+		"show/hide combo": "Show/Hide Combo", "élan": "Élan", "": "",
+	} {
+		if got := titleCase(in); got != want {
+			t.Errorf("titleCase(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for in, want := range map[string]string{"tokyo_night": "Tokyo Night", "ayu_dark": "Ayu Dark", "nord": "Nord"} {
+		if got := themeTitle(in); got != want {
+			t.Errorf("themeTitle(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Every name the keyboard and the settings window show is title case
+func TestOnScreenNamesTitleCase(t *testing.T) {
+	var names []string
+	names = append(names, pageLabels...)
+	for _, l := range rowLabels {
+		names = append(names, l)
+	}
+	for _, m := range choiceTexts {
+		for _, l := range m {
+			names = append(names, l)
+		}
+	}
+	cfg, p := DefaultConfig(), ControllerProfiles[ProfileXbox]
+	cfg.Gamepad.Buttons.Press = "a"
+	for _, it := range BuildLegend(cfg, "pad", p, false, bothSticks) {
+		names = append(names, it.Text)
+	}
+	for _, it := range BuildPopupHint(cfg.Gamepad, "pad", p) {
+		names = append(names, it.Label)
+	}
+	for _, pad := range []bool{true, false} {
+		for _, it := range settingsFooter("a", "b", pad, true) {
+			names = append(names, it.text)
+		}
+	}
+	names = append(names, buttonText("dpad_up"), unsavedNote, saveLaterNote, movedTag)
+	names = append(names, BuildSuperHint(cfg.Gamepad, "pad", p)[0].Label)
+	for _, n := range names {
+		if n != titleCase(n) {
+			t.Errorf("%q is not title case (%q)", n, titleCase(n))
+		}
+	}
+}
+
+// A theme change flashes the theme's shown name, not its config name
+func TestThemeFlashTitle(t *testing.T) {
+	r := &Renderer{texCache: map[texCacheKey]texCacheEntry{}}
+	r.SetTheme(Themes["tokyo_night"])
+	if r.flashText != "Tokyo Night" {
+		t.Errorf("flash %q, want \"Tokyo Night\"", r.flashText)
+	}
+}
+
 func TestValueText(t *testing.T) {
 	c := DefaultConfig()
 	c.Window.Opacity = 0.8
@@ -420,9 +481,9 @@ func TestValueText(t *testing.T) {
 	c.Theme.KeyShadow = false
 	c.Mouse.Sensitivity = 7
 	for key, want := range map[string]string{
-		"opacity": "80 %", "deadzone": "25 %", "long_press_ms": "500 ms", "toggle_combo": "Select + D-pad up",
-		"position_toggle": "Off", "shift": "LB", "controller": "Nintendo", "theme": "Steam green",
-		"mouse": "Left stick", "key_shadow": "Off", "sensitivity": "7", "press": "A", "key_hints": "Pad icons",
+		"opacity": "80 %", "deadzone": "25 %", "long_press_ms": "500 ms", "toggle_combo": "Select + D-pad Up",
+		"position_toggle": "Off", "shift": "LB", "controller": "Nintendo", "theme": "Steam Green",
+		"mouse": "Left Stick", "key_shadow": "Off", "sensitivity": "7", "press": "A", "key_hints": "Pad Icons",
 	} {
 		if got := valueText(settingsRowOn(t, c, key), &c); got != want {
 			t.Errorf("%s: %q, want %q", key, got, want)
@@ -437,7 +498,7 @@ func TestValueText(t *testing.T) {
 		t.Errorf("opacity 0.57: %q", got)
 	}
 	c.Gamepad.ToggleCombo = "guide+up"
-	if got := valueText(settingsRowOn(t, c, "toggle_combo"), &c); got != "Guide + D-pad up" {
+	if got := valueText(settingsRowOn(t, c, "toggle_combo"), &c); got != "Guide + D-pad Up" {
 		t.Errorf("guide+up: %q", got)
 	}
 	c.Gamepad.ToggleCombo = ""

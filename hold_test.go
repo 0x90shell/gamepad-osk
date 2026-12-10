@@ -50,7 +50,7 @@ func hintLabel(kb *KeyboardState) string {
 func TestHoldHint(t *testing.T) {
 	kb, _ := holdKeyboard(t)
 	cursorOn(t, kb, "Super")
-	if got := hintLabel(kb); got != "tap: modifier   hold: press alone" {
+	if got := hintLabel(kb); got != "Tap: Modifier   Hold: Press Alone" {
 		t.Errorf("Super: %q", got)
 	}
 	if kb.HoldHint()[0].Badge != kb.SuperHint[0].Badge {
@@ -66,7 +66,7 @@ func TestHoldHint(t *testing.T) {
 		t.Errorf("e without Shift: %q, want none", got)
 	}
 	kb.ShiftActive = true
-	if got := hintLabel(kb); got != "tap: E   hold: accents" {
+	if got := hintLabel(kb); got != "Tap: E   Hold: Accents" {
 		t.Errorf("e with Shift: %q", got)
 	}
 	kb.AccentPopup = &AccentPopupState{Accents: accentA}
@@ -85,7 +85,7 @@ func TestHoldHint(t *testing.T) {
 	}
 }
 
-// The hint turns to "keep holding" once, after max(150 ms, long_press_ms / 3);
+// The hint turns to "Keep Holding" once, after max(150 ms, long_press_ms / 3);
 // a tap that ends before never shows it
 func TestHoldHintDelay(t *testing.T) {
 	for _, tc := range []struct {
@@ -116,11 +116,11 @@ func TestHoldHintDelay(t *testing.T) {
 		if kb.HoldHintDue(500) {
 			t.Errorf("%s: hint changed twice for one hold", label)
 		}
-		if got := hintLabel(kb); !strings.HasPrefix(got, "keep holding:") {
+		if got := hintLabel(kb); !strings.HasPrefix(got, "Keep Holding:") {
 			t.Errorf("%s held: %q", label, got)
 		}
 		kb.CancelLongPress()
-		if got := hintLabel(kb); !strings.HasPrefix(got, "tap:") {
+		if got := hintLabel(kb); !strings.HasPrefix(got, "Tap:") {
 			t.Errorf("%s released: %q, want the tap hint back", label, got)
 		}
 		// A tap: released before the delay, the hint never changes
@@ -137,7 +137,7 @@ func TestHoldHintDelay(t *testing.T) {
 	}
 }
 
-// Moving off the key ends the hold: no "keep holding" on another key
+// Moving off the key ends the hold: no "Keep Holding" on another key
 func TestHoldHintCursorMoved(t *testing.T) {
 	kb, now := holdKeyboard(t)
 	cursorOn(t, kb, "Super")
@@ -160,7 +160,7 @@ func TestHoldHintCursorMoved(t *testing.T) {
 		t.Fatal("no hint change on Super")
 	}
 	cursorOn(t, kb, "e")
-	if got := hintLabel(kb); got != "tap: E   hold: accents" {
+	if got := hintLabel(kb); got != "Tap: E   Hold: Accents" {
 		t.Errorf("moved to e mid-hold: %q", got)
 	}
 	kb.CheckLongPress(500)
@@ -189,7 +189,7 @@ func TestHoldHintShiftCaps(t *testing.T) {
 	kb, _ := holdKeyboard(t)
 	kb.ShiftActive, kb.CapsActive = true, true
 	cursorOn(t, kb, "e")
-	if got := hintLabel(kb); got != "tap: "+kb.DisplayLabel(kb.CurrentKey())+"   hold: accents" || got != "tap: e   hold: accents" {
+	if got := hintLabel(kb); got != "Tap: "+kb.DisplayLabel(kb.CurrentKey())+"   Hold: Accents" || got != "Tap: e   Hold: Accents" {
 		t.Errorf("Shift and Caps on e: %q", got)
 	}
 }
@@ -252,7 +252,7 @@ func TestHoldHintResets(t *testing.T) {
 	}
 	cursorOn(t, kb, "Super")
 	kb.StartLongPress()
-	if kb.HoldHinted || !strings.HasPrefix(hintLabel(kb), "tap:") {
+	if kb.HoldHinted || !strings.HasPrefix(hintLabel(kb), "Tap:") {
 		t.Errorf("new hold: %q", hintLabel(kb))
 	}
 	// A Super hold that fired, then a second hold: the tap hint again
@@ -261,12 +261,12 @@ func TestHoldHintResets(t *testing.T) {
 	if !kb.CheckLongPress(500) || !kb.LoneSuper {
 		t.Fatal("Super hold did not fire")
 	}
-	if got := hintLabel(kb); !strings.HasPrefix(got, "tap:") {
+	if got := hintLabel(kb); !strings.HasPrefix(got, "Tap:") {
 		t.Errorf("Super hold fired: %q, want the tap hint", got)
 	}
 	kb.LoneSuper = false
 	kb.StartLongPress()
-	if got := hintLabel(kb); !strings.HasPrefix(got, "tap:") {
+	if got := hintLabel(kb); !strings.HasPrefix(got, "Tap:") {
 		t.Errorf("second Super hold: %q, want the tap hint", got)
 	}
 }

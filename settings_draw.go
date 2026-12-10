@@ -24,11 +24,11 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 	setColor(r.renderer, t.Bg)
 	SDL3RenderClear(r.renderer)
 
-	// Title, and on the right a note or "unsaved changes"
+	// Title, and on the right a note or "Unsaved Changes"
 	r.renderText(r.font, "Settings", t.KeyText, l.title.f(), AlignLeft)
 	right := s.note
 	if right == "" && s.changed() {
-		right = "unsaved changes"
+		right = unsavedNote
 	}
 	if right != "" {
 		r.renderText(r.fontSmall, right, t.ModifierText, l.title.f(), AlignRight)
@@ -72,7 +72,7 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 			if focused {
 				mc = tc // readable on the cursor colour
 			}
-			r.renderText(r.fontSmall, "moved", mc, vr.f(), AlignLeft)
+			r.renderText(r.fontSmall, movedTag, mc, vr.f(), AlignLeft)
 		}
 	}
 
