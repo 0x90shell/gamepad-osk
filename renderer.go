@@ -404,12 +404,13 @@ func (r *Renderer) drawModifierBar(kb *KeyboardState) int32 {
 		labels = append(labels, "ALT-TAB")
 	}
 
-	x := r.pad
-	tc := r.theme.ModifierActiveText
-	for _, label := range labels {
-		r.drawPill(label, x, r.pad, r.theme.ModifierActiveBg, tc)
-		tw, _ := TTF3GetStringSize(r.fontSmall, label)
-		x += tw + 10 + 6
+	sizes := make([][2]int32, len(labels))
+	for i, label := range labels {
+		sizes[i][0], sizes[i][1] = TTF3GetStringSize(r.fontSmall, label)
+	}
+	boxes, x := pillRow(r.pad, r.statusH, sizes)
+	for i, label := range labels {
+		r.drawPill(label, boxes[i], r.theme.ModifierActiveBg, r.theme.ModifierActiveText)
 	}
 
 	// Status flash or notice (right-aligned)
@@ -417,25 +418,54 @@ func (r *Renderer) drawModifierBar(kb *KeyboardState) int32 {
 		sw, _ := SDL3GetRenderOutputSize(r.renderer)
 		entry := r.cachedText(r.fontSmall, text, r.theme.KeyText)
 		if entry.tex != nil {
-			dst := FRect{X: float32(sw-r.pad) - entry.w, Y: float32(r.pad + 2), W: entry.w, H: entry.h}
+			dst := FRect{X: float32(sw-r.pad) - entry.w, Y: float32(barTop(r.pad, r.statusH, int32(entry.h))), W: entry.w, H: entry.h}
 			SDL3RenderTexture(r.renderer, entry.tex, nil, &dst)
 		}
 	}
 	return x
 }
 
-func (r *Renderer) drawPill(label string, x, y int32, bg Color, fg Color) {
+// drawPill draws one modifier pill in pill, its label centred
+func (r *Renderer) drawPill(label string, pill FRect, bg Color, fg Color) {
 	entry := r.cachedText(r.fontSmall, label, fg)
 	if entry.tex == nil {
 		return
 	}
-	pw := int32(entry.w) + 10
-	ph := int32(entry.h) + 4
-	pill := FRect{X: float32(x), Y: float32(y), W: float32(pw), H: float32(ph)}
-	r.fillShape(pill, float32(ph)/2, bg)
-	dst := FRect{X: float32(x + 5), Y: float32(y + 2), W: entry.w, H: entry.h}
+	r.fillShape(pill, pill.H/2, bg)
+	dx, dy := (int32(pill.W)-int32(entry.w))/2, (int32(pill.H)-int32(entry.h))/2
+	dst := FRect{X: pill.X + float32(dx), Y: pill.Y + float32(dy), W: entry.w, H: entry.h}
 	SDL3RenderTexture(r.renderer, entry.tex, nil, &dst)
 }
+
+// pillHintGap is the room left after the last pill, the same at every size
+const pillHintGap = 6
+
+// pillRow lays out pills for labels of the given text sizes from the bar's left,
+// and returns where the room after them starts
+func pillRow(pad, statusH int32, sizes [][2]int32) ([]FRect, int32) {
+	boxes := make([]FRect, len(sizes))
+	x := pad
+	for i, sz := range sizes {
+		var gap int32
+		boxes[i], gap = pillBox(x, pad, statusH, sz[0], sz[1])
+		x += int32(boxes[i].W) + gap
+		if i == len(sizes)-1 {
+			x += pillHintGap - gap
+		}
+	}
+	return boxes, x
+}
+
+// pillBox is a pill's box for text tw x th, centred in the bar like the hint,
+// with padding and the gap to the next pill in step with the text
+func pillBox(x, pad, statusH, tw, th int32) (FRect, int32) {
+	padX, padY, gap := max32(4, th*3/10), max32(2, th/8), max32(4, th*4/10)
+	pw, ph := tw+2*padX, min(th+2*padY, statusH)
+	return FRect{X: float32(x), Y: float32(barTop(pad, statusH, ph)), W: float32(pw), H: float32(ph)}, gap
+}
+
+// barTop is the top of an item h high on the bar's centre line, as the hint places its chips and clock
+func barTop(pad, statusH, h int32) int32 { return int32(float32(pad)+float32(statusH)/2) - h/2 }
 
 // cachedText returns a cached texture entry, rasterizing on first use.
 func (r *Renderer) cachedText(font *Font, text string, color Color) texCacheEntry {

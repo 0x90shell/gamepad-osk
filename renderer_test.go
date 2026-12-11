@@ -696,3 +696,59 @@ func TestHintMarkH(t *testing.T) {
 		}
 	}
 }
+
+// TestPillBox: a pill sits on the bar's centre line, its padding and gap grow with the text,
+// and it never outgrows the bar.
+func TestPillBox(t *testing.T) {
+	for _, c := range []struct {
+		pad, statusH, tw, th int32
+		want                 FRect
+		gap                  int32
+	}{
+		{4, 20, 40, 12, FRect{X: 9, Y: 6, W: 48, H: 16}, 4},    // key 40
+		{4, 23, 50, 17, FRect{X: 9, Y: 5, W: 60, H: 21}, 6},    // key 59, odd bar
+		{8, 49, 90, 35, FRect{X: 9, Y: 11, W: 110, H: 43}, 14}, // key 123
+		{0, 20, 40, 30, FRect{X: 9, Y: 0, W: 58, H: 20}, 12},   // taller than the bar: capped
+	} {
+		got, gap := pillBox(9, c.pad, c.statusH, c.tw, c.th)
+		if got != c.want || gap != c.gap {
+			t.Errorf("pad %d, bar %d, text %dx%d: got %+v gap %d, want %+v gap %d",
+				c.pad, c.statusH, c.tw, c.th, got, gap, c.want, c.gap)
+		}
+	}
+}
+
+// TestPillRow: pills follow each other a gap apart, and the room after the last
+// one starts the same distance on at every size.
+func TestPillRow(t *testing.T) {
+	boxes, end := pillRow(4, 20, [][2]int32{{40, 12}, {30, 12}})
+	if len(boxes) != 2 || boxes[0].X != 4 || boxes[1].X != 56 || end != 56+38+pillHintGap {
+		t.Errorf("key 40: %+v end %d", boxes, end)
+	}
+	boxes, end = pillRow(4, 49, [][2]int32{{100, 35}, {80, 35}})
+	if len(boxes) != 2 || boxes[1].X != 4+120+14 || end != 138+100+pillHintGap {
+		t.Errorf("key 123: %+v end %d", boxes, end)
+	}
+	if boxes, end = pillRow(4, 20, nil); len(boxes) != 0 || end != 4 {
+		t.Errorf("no pills: %+v end %d, want 4", boxes, end)
+	}
+}
+
+// TestPillsFitBar: with the real fonts, from the smallest key to the largest, a pill
+// is taller and wider than its text, no taller than the bar, and on the hint clock's line.
+func TestPillsFitBar(t *testing.T) {
+	for _, unit := range []int32{minUnitSize, 49, 59, 81, 123, 300, maxUnitSize} {
+		f := openTestFonts(t, unit)
+		statusH := statusHeight(unit)
+		tw, th := TTF3GetStringSize(f.fontSmall, "ALT-TAB")
+		box, _ := pillBox(0, 4, statusH, tw, th)
+		if box.H <= float32(th) || box.H > float32(statusH) || box.W <= float32(tw) {
+			t.Errorf("key %d: pill %+v for text %dx%d in a %d px bar", unit, box, tw, th, statusH)
+		}
+		clockH := hintMarkH(f.buttonInk(), 0, statusH)
+		mid := float32(4) + float32(statusH)/2 // drawHint's line: its clock's top is int32(mid)-clockH/2
+		if got, want := box.Y+box.H/2, float32(int32(mid)-clockH/2)+float32(clockH)/2; got-want > 1 || want-got > 1 {
+			t.Errorf("key %d: pill centre %.1f, hint clock centre %.1f", unit, got, want)
+		}
+	}
+}
