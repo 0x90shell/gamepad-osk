@@ -38,6 +38,8 @@ type settingsWindow struct {
 	snaps   chan padSnapshot
 	wakeOn  atomic.Bool // a wake event is queued: do not push another
 	push    func() bool // wakes main: SDL3PushWake; tests count it
+	hold    *keyboardHold
+	notes   chan string // how a restart went, for main
 }
 
 // runSettings runs the settings window until it is closed. Returns the exit code.
@@ -54,7 +56,7 @@ func runSettings(configFlag, deviceFlag string) int {
 	defer func() { _ = lock.Close() }() // last: the lock is held for the whole run
 
 	var info map[string]string
-	if line, err := ipcAsk("info", time.Second); err == nil {
+	if line, err := ipcAsk("info"); err == nil {
 		if info, err = parseInfo(line); err != nil {
 			log.Printf("Warning: the keyboard's info: %v", err)
 		}
@@ -81,6 +83,7 @@ func runSettings(configFlag, deviceFlag string) int {
 
 	w := newSettingsWindow(cfg, src)
 	w.file = file
+	w.hold = hold
 	if err := w.run(); err != nil {
 		log.Printf("Error: %v", err)
 		return 1
@@ -90,7 +93,34 @@ func runSettings(configFlag, deviceFlag string) int {
 
 func newSettingsWindow(cfg Config, src settingsSources) *settingsWindow {
 	return &settingsWindow{cfg: cfg, src: src, focusCh: make(chan struct{}, 1),
-		stop: make(chan struct{}), snaps: make(chan padSnapshot, 16), push: SDL3PushWake}
+		stop: make(chan struct{}), snaps: make(chan padSnapshot, 16), push: SDL3PushWake, notes: make(chan string, 1)}
+}
+
+// The window is the state's saveStore: the file it read, the keyboard it holds
+
+func (w *settingsWindow) read() (saveFile, error) { return readSaveFile(w.src.save, w.src.load) }
+
+func (w *settingsWindow) write(f saveFile, changes []configChange) error {
+	return saveValuesTo(f, changes, true)
+}
+
+func (w *settingsWindow) keyboard() bool {
+	return w.hold != nil && w.src.keyboardFile && (w.hold.Held() || w.hold.Restarting())
+}
+
+func (w *settingsWindow) restart() { w.hold.Restart(w.note) }
+
+// note hands main how a restart went; only the newest counts
+func (w *settingsWindow) note(n string) {
+	select {
+	case <-w.notes:
+	default:
+	}
+	select {
+	case w.notes <- n:
+		w.wake()
+	default:
+	}
 }
 
 func (w *settingsWindow) run() error {
@@ -101,6 +131,7 @@ func (w *settingsWindow) run() error {
 	SDL3SetHint("SDL_APP_ID", settingsAppID)
 	_ = os.Setenv("SDL_APP_ID", settingsAppID)
 	SDL3SetHint("SDL_VIDEO_ALLOW_SCREENSAVER", "1")
+	SDL3SetHint("SDL_QUIT_ON_LAST_WINDOW_CLOSE", "0") // the close button asks about unsaved changes
 	if err := SDL3Init(SDL_INIT_VIDEO); err != nil {
 		return err
 	}
@@ -151,6 +182,7 @@ func (w *settingsWindow) run() error {
 		log.Printf("Test setting: the window counts as focused")
 	}
 	state := newSettingsState(w.cfg)
+	state.store = w
 	snap := padSnapshot{confirm: "a", back: "b", pad: previewPad{sticks: bothSticks}} // until the pad side reports
 	if w.cfg.Gamepad.Buttons.Press == "b" {
 		snap.confirm, snap.back = "b", "a"
@@ -174,7 +206,7 @@ func (w *settingsWindow) run() error {
 		wg.Wait() // the pad is let go and closed before the window goes
 	}()
 
-	lastLayout := ""
+	lastLayout, lastNote, lastDialog := "", "", "none"
 	for !state.closing {
 		var ev sdlEvent
 		var ok bool
@@ -198,10 +230,14 @@ func (w *settingsWindow) run() error {
 				s.ins = nil
 				snap = s
 				rend.MarkDirty()
+			case n := <-w.notes:
+				state.restarted(n)
+				rend.MarkDirty()
 			default:
 				break drain
 			}
 		}
+		lastNote, lastDialog = logSettingsChange(state, lastNote, lastDialog)
 		if rend.dirtyFrames > 0 {
 			ow, oh := SDL3GetRenderOutputSize(renderer)
 			l := layoutSettings(ow, oh, u, len(pageLabels))
@@ -221,10 +257,29 @@ func (w *settingsWindow) run() error {
 	return nil
 }
 
+// logSettingsChange logs the note and the dialog when they change, so a
+// test can see what the window says
+func logSettingsChange(state *settingsState, note, dialog string) (string, string) {
+	if state.note != note {
+		Debugf("Settings note: %s", state.note)
+	}
+	d := "none"
+	if state.dialog != nil {
+		d = state.dialog.title
+	}
+	if d != dialog {
+		Debugf("Settings dialog: %s", d)
+	}
+	return state.note, d
+}
+
 func (w *settingsWindow) handleEvent(ev sdlEvent, state *settingsState, rend *Renderer) {
 	switch ev.Type {
-	case sdlEventQuit, sdlEventCloseRequested:
+	case sdlEventQuit: // a signal or the session ending: nothing is saved
 		state.closing = true
+	case sdlEventCloseRequested:
+		state.requestClose()
+		rend.MarkDirty()
 	case sdlEventKeyDown:
 		state.apply(keyInput(ev.Key, ev.Mod))
 		rend.MarkDirty()

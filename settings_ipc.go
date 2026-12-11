@@ -18,13 +18,13 @@ import (
 )
 
 // ipcAsk sends one command and returns the keyboard's one-line reply
-func ipcAsk(cmd string, timeout time.Duration) (string, error) {
-	conn, err := dialKeyboard(timeout)
+func ipcAsk(cmd string) (string, error) {
+	conn, err := dialKeyboard(time.Second)
 	if err != nil {
 		return "", err
 	}
 	defer func() { _ = conn.Close() }()
-	return askOn(conn, cmd, timeout)
+	return askOn(conn, cmd, time.Second)
 }
 
 // dialKeyboard connects to the keyboard's socket; tests swap it
@@ -50,6 +50,9 @@ func askOn(conn net.Conn, cmd string, timeout time.Duration) (string, error) {
 // the keyboard, or systemd restarts it, before a toggle can show it
 const holdRetry = 250 * time.Millisecond
 
+// showRetry is how long a close keeps trying to show a keyboard it cannot reach
+const showRetry = 3 * time.Second
+
 // holdAskTimeout covers the keyboard's own wait for the hide (holdTimeout)
 const holdAskTimeout = holdTimeout + time.Second
 
@@ -63,6 +66,11 @@ type keyboardHold struct {
 	conn      net.Conn
 	closed    bool
 	held      bool
+	gen       uint64        // count of holds taken; a restart is over when it grows
+	restarted bool          // a restart was asked for: the keyboard may be between two holds
+	quiet     bool          // Close has begun: the window is gone, report nothing
+	restartOn chan struct{} // closed when the restart running now ends; nil: none
+	again     bool          // a Save came during the restart: one more after it
 	closeOnce sync.Once
 
 	ready     chan struct{} // the first try is over: held, or no keyboard
@@ -74,7 +82,7 @@ type keyboardHold struct {
 // after the first try, so the window opens the pad after the keyboard let go.
 func startKeyboardHold(retry time.Duration) *keyboardHold {
 	h := &keyboardHold{retry: retry, ready: make(chan struct{}), done: make(chan struct{})}
-	if st, err := ipcAsk("state", time.Second); err == nil {
+	if st, err := ipcAsk("state"); err == nil {
 		h.wasShown = st == "shown"
 	}
 	go h.run()
@@ -122,6 +130,7 @@ func (h *keyboardHold) holdOnce() {
 	}
 	h.mu.Lock()
 	h.held = true
+	h.gen++
 	h.mu.Unlock()
 	h.setReady()
 	_, _ = io.Copy(io.Discard, conn) // until the keyboard ends it or Close closes it
@@ -136,14 +145,90 @@ func (h *keyboardHold) Held() bool {
 	return h.held
 }
 
+// restartWait is how long a restart may take before the window says the
+// keyboard did not come back; tests shorten it
+var restartWait = 5 * time.Second
+
+// Restart asks the keyboard to restart and waits, in the background, for the
+// new one to be held; report gets the note. A restart asked for while one
+// runs is done once more after it.
+func (h *keyboardHold) Restart(report func(string)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.restartOn != nil {
+		h.again = true
+		return
+	}
+	done := make(chan struct{})
+	h.restartOn = done
+	go func() {
+		defer close(done)
+		for {
+			note := h.restartOnce()
+			h.mu.Lock()
+			if !h.again { // a queued restart runs even after Close began: the file changed after the first
+				h.restartOn = nil
+				quiet := h.quiet
+				h.mu.Unlock()
+				if !quiet {
+					report(note)
+				}
+				return
+			}
+			h.again = false
+			h.mu.Unlock()
+		}
+	}()
+}
+
+// Restarting says whether a restart is running
+func (h *keyboardHold) Restarting() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.restartOn != nil
+}
+
+// restartOnce asks for one restart. The keyboard is back when a new hold is
+// taken: the old one may still count as held just after the keyboard said ok.
+func (h *keyboardHold) restartOnce() string {
+	h.mu.Lock()
+	g := h.gen
+	h.restarted = true
+	h.mu.Unlock()
+	if reply, err := ipcAsk("restart"); err != nil || reply != "ok" {
+		Debugf("Settings: restart: %q %v", reply, err)
+		return noRestartNote
+	}
+	for deadline := time.Now().Add(restartWait); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		h.mu.Lock()
+		back := h.held && h.gen > g
+		h.mu.Unlock()
+		if back {
+			return savedNote
+		}
+	}
+	return notBackNote
+}
+
 // Close lets the keyboard go and shows it again if it was shown when the
 // window opened. The show goes down the hold itself, so the keyboard drops
-// the hold first; another client's hold still keeps it hidden.
+// the hold first; another client's hold still keeps it hidden. A restart
+// still running is waited for first, so the show reaches the new keyboard.
 func (h *keyboardHold) Close() {
 	h.closeOnce.Do(h.close)
 }
 
 func (h *keyboardHold) close() {
+	h.mu.Lock()
+	on := h.restartOn
+	h.quiet = true
+	h.mu.Unlock()
+	if on != nil {
+		select {
+		case <-on:
+		case <-time.After(2 * (restartWait + 3*time.Second)): // two tries, each up to the dial, the ask and the wait
+		}
+	}
 	h.mu.Lock()
 	h.closed = true
 	sent := false
@@ -158,8 +243,19 @@ func (h *keyboardHold) close() {
 	h.mu.Unlock()
 	<-h.done
 	if h.wasShown && !sent {
-		// no hold to carry it (no keyboard, or between two holds)
-		_, _ = ipcAsk("show", time.Second)
+		// no hold to carry it (no keyboard, or between two holds). After a
+		// restart the socket may be gone for a moment, so keep trying a little.
+		retry := time.Duration(0)
+		h.mu.Lock()
+		if h.restarted {
+			retry = showRetry
+		}
+		h.mu.Unlock()
+		for deadline := time.Now().Add(retry); ; time.Sleep(100 * time.Millisecond) {
+			if _, err := ipcAsk("show"); err == nil || time.Now().After(deadline) {
+				break
+			}
+		}
 	}
 }
 

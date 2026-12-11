@@ -63,17 +63,14 @@ func TestSettingsStateChange(t *testing.T) {
 	if s.cfg.Window.Opacity != 0.85 {
 		t.Errorf("step: %v", s.cfg.Window.Opacity)
 	}
-	s.control(ctlSave, false)
-	if s.note == "" {
-		t.Error("Save gives no note")
-	}
+	s.note = noChangesNote
 	s.navigate(1, 0, false)
 	if s.note != "" {
 		t.Error("the note stays after a change")
 	}
 	s.control(ctlBack, false)
-	if !s.closing {
-		t.Error("back does not close")
+	if s.closing || s.dialog == nil || s.dialog.kind != dialogUnsaved {
+		t.Error("back with changes does not ask")
 	}
 }
 
@@ -156,13 +153,13 @@ func TestSettingsGrab(t *testing.T) {
 func TestChooseSources(t *testing.T) {
 	isolateConfig(t)
 	info := map[string]string{"load": "/etc/gamepad-osk/config", "save": "/home/u/.config/gamepad-osk/config", "device": "/dev/input/event5"}
-	if got := chooseSources(info, "", ""); got != (settingsSources{info["load"], info["save"], info["device"], false, 0, false}) {
+	if got := chooseSources(info, "", ""); got != (settingsSources{info["load"], info["save"], info["device"], false, 0, false, true}) {
 		t.Errorf("from the keyboard: %+v", got)
 	}
-	if got := chooseSources(info, "/tmp/my.conf", "/dev/input/gp"); got != (settingsSources{"/tmp/my.conf", "/tmp/my.conf", "/dev/input/gp", true, 0, false}) {
+	if got := chooseSources(info, "/tmp/my.conf", "/dev/input/gp"); got != (settingsSources{"/tmp/my.conf", "/tmp/my.conf", "/dev/input/gp", true, 0, false, false}) {
 		t.Errorf("flags win: %+v", got)
 	}
-	if got := chooseSources(nil, "", ""); got != (settingsSources{"", UserConfigPath(), "", false, 0, false}) {
+	if got := chooseSources(nil, "", ""); got != (settingsSources{"", UserConfigPath(), "", false, 0, false, false}) {
 		t.Errorf("no keyboard: %+v", got)
 	}
 	// the preview sizes from the keyboard's monitor and shows its daemon legend
@@ -288,6 +285,92 @@ func TestSettingsWindowEvents(t *testing.T) {
 	w.handleEvent(sdlEvent{Type: sdlEventCloseRequested}, s, rend)
 	if !s.closing {
 		t.Error("the window's close button did not close it")
+	}
+	// with changes the close button asks; a quit (a signal) closes at once
+	s = newSettingsState(DefaultConfig())
+	s.cfg.Theme.Name = "nord"
+	w.handleEvent(sdlEvent{Type: sdlEventCloseRequested}, s, rend)
+	if s.closing || s.dialog == nil {
+		t.Error("close button with changes: closed without asking")
+	}
+	w.handleEvent(sdlEvent{Type: sdlEventQuit}, s, rend)
+	if !s.closing {
+		t.Error("quit did not close")
+	}
+}
+
+// A restart's note reaches main through one slot, the newest one, with a wake
+func TestSettingsRestartNote(t *testing.T) {
+	w := newSettingsWindow(DefaultConfig(), settingsSources{})
+	pushes := 0
+	w.push = func() bool { pushes++; return true }
+	w.note(savedNote)
+	w.wakeOn.Store(false)
+	w.note(notBackNote) // main has not read the first: the newest wins, no block
+	if n := <-w.notes; n != notBackNote || pushes != 2 || len(w.notes) != 0 {
+		t.Errorf("note %q, %d pushes", n, pushes)
+	}
+}
+
+// The dialog panel fits over the rows, its parts inside it, the choices in
+// a centred row; long lines are cut to what fits
+func TestLayoutDialog(t *testing.T) {
+	for _, u := range []int32{22, 40, 72} {
+		_, w, h := settingsSize(u*30, u*30)
+		l := layoutSettings(w, h, u, len(pageLabels))
+		rowsArea := irect{l.rows[0].X, l.rows[0].Y, l.rows[0].W, l.rows[len(l.rows)-1].Y + u - l.rows[0].Y}
+		for _, n := range []int{0, 1, 3, 20} {
+			b := layoutDialog(l, n, 3)
+			if !rowsArea.contains(b.panel) {
+				t.Errorf("u %d, %d lines: panel %v outside the rows %v", u, n, b.panel, rowsArea)
+			}
+			if len(b.lines) != min(n, dialogMaxLines) || len(b.choices) != 3 {
+				t.Errorf("u %d, %d lines: %d lines, %d choices", u, n, len(b.lines), len(b.choices))
+			}
+			all := append([]irect{b.title}, append(b.lines, b.choices...)...)
+			for i, rc := range all {
+				if !b.panel.contains(rc) {
+					t.Errorf("u %d, %d lines: part %d %v outside the panel %v", u, n, i, rc, b.panel)
+				}
+				for _, o := range all[i+1:] {
+					if rc.overlaps(o) {
+						t.Errorf("u %d, %d lines: %v overlaps %v", u, n, rc, o)
+					}
+				}
+			}
+			left, right := b.choices[0].X-b.panel.X, b.panel.X+b.panel.W-(b.choices[2].X+b.choices[2].W)
+			if left-right > 1 || right-left > 1 {
+				t.Errorf("u %d: choices not centred (%d left, %d right)", u, left, right)
+			}
+		}
+	}
+}
+
+func TestCapLines(t *testing.T) {
+	lines := make([]string, dialogMaxLines+3)
+	got := capLines(lines)
+	if len(got) != dialogMaxLines || got[len(got)-1] != "+4 More" {
+		t.Errorf("capped: %d lines, last %q", len(got), got[len(got)-1])
+	}
+	if got := capLines(lines[:dialogMaxLines]); len(got) != dialogMaxLines || got[len(got)-1] != "" {
+		t.Errorf("fits: %q", got)
+	}
+}
+
+func TestWrapWords(t *testing.T) {
+	width := func(s string) int32 { return int32(len(s)) } //nolint:gosec // G115: short test strings
+	for _, c := range []struct {
+		text string
+		want []string
+	}{
+		{"", nil},
+		{"open /a/b: permission denied", []string{"open /a/b:", "permission", "denied"}},
+		{"short", []string{"short"}},
+		{"averyveryverylongword x", []string{"averyve\u2026", "x"}}, // "…" is 3 bytes here
+	} {
+		if got := wrapWords(c.text, 10, width); !slices.Equal(got, c.want) {
+			t.Errorf("%q: %q, want %q", c.text, got, c.want)
+		}
 	}
 }
 

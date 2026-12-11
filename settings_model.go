@@ -322,11 +322,12 @@ func configChanges(orig, cfg Config) []configChange {
 	return out
 }
 
-// useFile takes the file's values for the conflicting keys into both the
-// window's original and its edit; the user's other edits stay. A conflict on
-// any button takes the file's whole button set, so a swap's two halves move
-// together and no action ends up on two buttons.
-func useFile(orig, cfg, disk Config, conflicts []configChange) (Config, Config) {
+// useFile rebases the window on the file: the original becomes the file, and
+// the edit is the file plus the user's changes on the keys that do not
+// conflict. A conflict on any button takes the file's whole button set, so a
+// swap's two halves move together and no action ends up on two buttons.
+// Returns the keys taken from the file, as "section.key".
+func useFile(orig, cfg, disk Config, conflicts []configChange) (Config, Config, map[string]bool) {
 	take := map[string]bool{}
 	for _, ch := range conflicts {
 		take[ch.section+"."+ch.key] = true
@@ -339,15 +340,40 @@ func useFile(orig, cfg, disk Config, conflicts []configChange) (Config, Config) 
 		}
 	}
 	var b strings.Builder
-	for _, k := range settingsKeys {
-		if take[k.section+"."+k.key] {
-			b.WriteString("[" + k.section + "]\n" + k.key + " = " + k.value(disk) + "\n")
+	for _, ch := range configChanges(orig, cfg) {
+		if !take[ch.section+"."+ch.key] {
+			b.WriteString("[" + ch.section + "]\n" + ch.key + " = " + ch.value + "\n")
 		}
 	}
-	for _, c := range []*Config{&orig, &cfg} {
-		_, _ = parseINIKeys(strings.NewReader(b.String()), c) // values from a parsed config: they parse
+	mine := disk
+	_, _ = parseINIKeys(strings.NewReader(b.String()), &mine) // values from a parsed config: they parse
+	return disk, mine, take
+}
+
+type saveKind int
+
+const (
+	saveNothing  saveKind = iota // no changes: nothing to write
+	saveConflict                 // the file changed a key the user changed too: ask
+	saveWrite
+)
+
+// saveStep is what a Save does with the file as it is now (disk)
+type saveStep struct {
+	kind      saveKind
+	changes   []configChange // the keys to write
+	conflicts []configChange // with the file's values
+}
+
+func planSave(orig, disk, cfg Config) saveStep {
+	changes := configChanges(orig, cfg)
+	if len(changes) == 0 {
+		return saveStep{kind: saveNothing}
 	}
-	return orig, cfg
+	if c := fileChanges(orig, disk, cfg); len(c) > 0 {
+		return saveStep{kind: saveConflict, changes: changes, conflicts: c}
+	}
+	return saveStep{kind: saveWrite, changes: changes}
 }
 
 // fileChanges lists the keys Save would write that were changed in the file
