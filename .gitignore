@@ -1,6 +1,11 @@
-gamepad-osk
+/gamepad-osk
 *.o
 *.a
+*.test
+*.out
+*.prof
 __pycache__/
 *.pyc
-gamepad_osk-poc/
+.ruff_cache/
+.worktrees/
+*.local.md
