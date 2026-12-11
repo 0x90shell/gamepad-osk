@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -321,5 +322,271 @@ func TestCloseDuringDial(t *testing.T) {
 		if len(c) > 0 && c[0] == "hold" {
 			t.Errorf("a hold sent after Close: %q", f.conns())
 		}
+	}
+}
+
+// restartingKeyboard answers like the keyboard: a hold stays open until a
+// restart, which ends every hold after drop and listens again after back
+// (never when back < 0)
+type restartingKeyboard struct {
+	t          *testing.T
+	reply      string // to restart
+	drop, back time.Duration
+
+	mu       sync.Mutex
+	ln       net.Listener
+	holds    []net.Conn
+	restarts int
+	holdsOK  []time.Time // when each hold got its ok
+	dropped  time.Time
+	shows    []string // "hold" for a show down a hold, "conn" for one on its own
+}
+
+func startRestartingKeyboard(t *testing.T, reply string, drop, back time.Duration) *restartingKeyboard {
+	t.Helper()
+	useTempSocket(t)
+	k := &restartingKeyboard{t: t, reply: reply, drop: drop, back: back}
+	k.listen()
+	t.Cleanup(func() {
+		k.mu.Lock()
+		defer k.mu.Unlock()
+		if k.ln != nil {
+			_ = k.ln.Close()
+		}
+		for _, c := range k.holds {
+			_ = c.Close()
+		}
+	})
+	return k
+}
+
+func (k *restartingKeyboard) listen() {
+	ln, err := net.Listen("unix", sockPath) //nolint:noctx // test listener
+	if err != nil {
+		k.t.Error(err)
+		return
+	}
+	k.mu.Lock()
+	k.ln = ln
+	k.mu.Unlock()
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go k.serve(conn)
+		}
+	}()
+}
+
+func (k *restartingKeyboard) serve(conn net.Conn) {
+	r := bufio.NewReader(conn)
+	held := false
+	for {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			_ = conn.Close()
+			return
+		}
+		switch strings.TrimSpace(line) {
+		case "state":
+			_, _ = conn.Write([]byte("shown\n"))
+		case "hold":
+			k.mu.Lock()
+			k.holds = append(k.holds, conn)
+			k.holdsOK = append(k.holdsOK, time.Now())
+			k.mu.Unlock()
+			held = true
+			_, _ = conn.Write([]byte("ok\n"))
+		case "show":
+			k.mu.Lock()
+			if held {
+				k.shows = append(k.shows, "hold")
+			} else {
+				k.shows = append(k.shows, "conn")
+				_, _ = conn.Write([]byte("ok\n"))
+			}
+			k.mu.Unlock()
+		case "restart":
+			k.mu.Lock()
+			k.restarts++
+			k.mu.Unlock()
+			_, _ = conn.Write([]byte(k.reply + "\n"))
+			if k.reply == "ok" {
+				go k.restart()
+			}
+		}
+	}
+}
+
+func (k *restartingKeyboard) restart() {
+	time.Sleep(k.drop)
+	k.mu.Lock()
+	_ = k.ln.Close()
+	for _, c := range k.holds {
+		_ = c.Close()
+	}
+	k.holds, k.dropped = nil, time.Now()
+	k.mu.Unlock()
+	if k.back >= 0 {
+		time.Sleep(k.back)
+		k.listen()
+	}
+}
+
+func (k *restartingKeyboard) snapshot() (restarts, holds int, dropped time.Time, shows []string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.restarts, len(k.holdsOK), k.dropped, slices.Clone(k.shows)
+}
+
+// A restart is over when the new keyboard is held, not while the old hold
+// is still on after the keyboard said ok
+func TestKeyboardRestart(t *testing.T) {
+	k := startRestartingKeyboard(t, "ok", 300*time.Millisecond, 100*time.Millisecond)
+	h := startKeyboardHold(20 * time.Millisecond)
+	defer h.Close()
+	notes := make(chan string, 2)
+	h.Restart(func(n string) { notes <- n })
+	if !h.Restarting() {
+		t.Error("not restarting after Restart")
+	}
+	select {
+	case n := <-notes:
+		_, holds, dropped, _ := k.snapshot()
+		if n != savedNote || dropped.IsZero() || holds != 2 {
+			t.Errorf("note %q, dropped %v, %d holds; want Saved after the old hold went and a new one came", n, dropped, holds)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("no note")
+	}
+	if h.Restarting() || !h.Held() {
+		t.Errorf("after: restarting %v, held %v", h.Restarting(), h.Held())
+	}
+}
+
+// note waits for a restart's note, at most 3 s
+func note(t *testing.T, notes <-chan string) string {
+	t.Helper()
+	select {
+	case n := <-notes:
+		return n
+	case <-time.After(3 * time.Second):
+		t.Fatal("no note in 3 s")
+		return ""
+	}
+}
+
+func shortRestartWait(t *testing.T) {
+	old := restartWait
+	restartWait = 300 * time.Millisecond
+	t.Cleanup(func() { restartWait = old })
+}
+
+func TestKeyboardRestartFails(t *testing.T) {
+	shortRestartWait(t)
+	startRestartingKeyboard(t, "error: cannot restart: no binary", 0, 0)
+	h := startKeyboardHold(20 * time.Millisecond)
+	defer h.Close()
+	notes := make(chan string, 1)
+	h.Restart(func(n string) { notes <- n })
+	if n := note(t, notes); n != noRestartNote {
+		t.Errorf("error reply: note %q", n)
+	}
+}
+
+func TestKeyboardRestartNotBack(t *testing.T) {
+	shortRestartWait(t)
+	startRestartingKeyboard(t, "ok", 0, -1)
+	h := startKeyboardHold(20 * time.Millisecond)
+	notes := make(chan string, 1)
+	h.Restart(func(n string) { notes <- n })
+	if n := note(t, notes); n != notBackNote {
+		t.Errorf("never back: note %q", n)
+	}
+	h.wasShown = false // no keyboard to show: Close does not wait for one
+	h.Close()
+}
+
+// A Save during a restart runs one more restart after it, only one, and
+// reports once
+func TestKeyboardRestartAgain(t *testing.T) {
+	k := startRestartingKeyboard(t, "ok", 100*time.Millisecond, 50*time.Millisecond)
+	h := startKeyboardHold(20 * time.Millisecond)
+	defer h.Close()
+	notes := make(chan string, 4)
+	report := func(n string) { notes <- n }
+	h.Restart(report)
+	h.Restart(report)
+	h.Restart(report)
+	if n := note(t, notes); n != savedNote {
+		t.Errorf("note %q", n)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if r, _, _, _ := k.snapshot(); r != 2 || len(notes) != 0 {
+		t.Errorf("%d restarts, %d more notes; want 2 and none", r, len(notes))
+	}
+}
+
+// Close waits for a running restart, so the show reaches the new keyboard
+// down its hold
+func TestCloseWaitsForRestart(t *testing.T) {
+	k := startRestartingKeyboard(t, "ok", 100*time.Millisecond, 100*time.Millisecond)
+	h := startKeyboardHold(20 * time.Millisecond)
+	h.Restart(func(string) {})
+	h.Close()
+	waitFor(func() bool { _, _, _, shows := k.snapshot(); return len(shows) > 0 })
+	_, holds, _, shows := k.snapshot()
+	if holds != 2 || !slices.Equal(shows, []string{"hold"}) {
+		t.Errorf("%d holds, shows %v; want the show down the new keyboard's hold", holds, shows)
+	}
+}
+
+// A close after a restart that was given up on (the keyboard slow to come
+// back) keeps trying the show until the keyboard is back
+func TestCloseShowRetries(t *testing.T) {
+	old := restartWait
+	restartWait = 100 * time.Millisecond
+	t.Cleanup(func() { restartWait = old })
+	k := startRestartingKeyboard(t, "ok", 0, 600*time.Millisecond)
+	h := startKeyboardHold(20 * time.Millisecond)
+	notes := make(chan string, 1)
+	h.Restart(func(n string) { notes <- n })
+	if n := note(t, notes); n != notBackNote || h.Held() {
+		t.Fatalf("note %q, held %v; want the restart given up, the keyboard not back", n, h.Held())
+	}
+	h.Close()
+	if _, _, _, shows := k.snapshot(); !slices.Equal(shows, []string{"conn"}) {
+		t.Errorf("shows %v, want one on its own once the keyboard was back", shows)
+	}
+}
+
+// Close waits for a restart with one more queued, then reports nothing: the
+// window that would show the note is gone
+func TestCloseQuietAfterRestarts(t *testing.T) {
+	k := startRestartingKeyboard(t, "ok", 200*time.Millisecond, 100*time.Millisecond)
+	h := startKeyboardHold(20 * time.Millisecond)
+	var reports atomic.Int32
+	report := func(string) { reports.Add(1) }
+	h.Restart(report)
+	h.Restart(report)
+	h.Close()
+	time.Sleep(100 * time.Millisecond)
+	if r, _, _, _ := k.snapshot(); r != 2 || reports.Load() != 0 {
+		t.Errorf("%d restarts, %d reports; want both restarts waited for and no report", r, reports.Load())
+	}
+}
+
+// A close with no restart asked tries the show once: a keyboard that quit
+// does not hold the window up
+func TestCloseShowOnceWithoutRestart(t *testing.T) {
+	useTempSocket(t)
+	h := &keyboardHold{wasShown: true, ready: make(chan struct{}), done: make(chan struct{})}
+	close(h.done)
+	start := time.Now()
+	h.Close()
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("Close took %v with no keyboard and no restart", d)
 	}
 }

@@ -26,11 +26,7 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 
 	// Title, and on the right a note or "Unsaved Changes"
 	r.renderText(r.font, "Settings", t.KeyText, l.title.f(), AlignLeft)
-	right := s.note
-	if right == "" && s.changed() {
-		right = unsavedNote
-	}
-	if right != "" {
+	if right := s.titleNote(); right != "" {
 		r.renderText(r.fontSmall, right, t.ModifierText, l.title.f(), AlignRight)
 	}
 
@@ -76,7 +72,40 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 		}
 	}
 
-	drawSettingsFooter(r, l.footer, settingsFooter(snap.confirm, snap.back, snap.open, snap.hasWest), snap.profile)
+	footer := settingsFooter(snap.confirm, snap.back, snap.open, snap.hasWest)
+	if s.dialog != nil {
+		drawDialog(r, l, s.dialog)
+		footer = dialogFooter(snap.confirm, snap.back, snap.open)
+	}
+	drawSettingsFooter(r, l.footer, footer, snap.profile)
+}
+
+// drawDialog draws a dialog as a panel over the rows; the preview below stays
+func drawDialog(r *Renderer, l settingsLayout, d *settingsDialog) {
+	t := r.theme
+	lineW := l.rows[0].W - 4*l.pad // as layoutDialog's lines
+	var lines []string
+	for _, ln := range d.lines {
+		lines = append(lines, wrapWords(ln, lineW, func(s string) int32 {
+			w, _ := TTF3GetStringSize(r.fontSmall, r.drawable(r.fontSmall, s))
+			return w
+		})...)
+	}
+	lines = capLines(lines)
+	b := layoutDialog(l, len(lines), len(d.choices))
+	r.fillBorderedShape(b.panel.f(), keyRadius(l.u), t.Bg, t.HighlightBorder, 2, r.keyShadow)
+	r.renderText(r.font, d.title, t.KeyText, b.title.f(), AlignCenter)
+	for i, rc := range b.lines {
+		r.renderText(r.fontSmall, lines[i], t.KeyText, rc.f(), AlignCenter)
+	}
+	for i, rc := range b.choices {
+		bg, border, tc := t.KeyBg, t.KeyBorder, t.KeyText
+		if i == d.sel {
+			bg, border, tc = t.HighlightBg, t.HighlightBorder, r.cursorText
+		}
+		r.fillBorderedShape(rc.f(), keyRadius(rc.H), bg, border, 1, r.keyShadow && i != d.sel)
+		r.renderText(r.fontSmall, d.choices[i], tc, rc.f(), AlignCenter)
+	}
 }
 
 // drawSettingsFooter centres the control hints, dropping the last ones

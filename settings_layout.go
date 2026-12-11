@@ -2,6 +2,11 @@ package main
 
 // Settings window layout: where the title, tabs, rows and footer go. No SDL.
 
+import (
+	"strconv"
+	"strings"
+)
+
 type irect struct{ X, Y, W, H int32 }
 
 func (r irect) contains(o irect) bool {
@@ -74,4 +79,72 @@ func layoutSettings(w, h, u int32, tabs int) settingsLayout {
 	l.footer = irect{x, h - 2*pad - u, inner, u}
 	l.preview = irect{x, y, inner, l.footer.Y - pad - y}
 	return l
+}
+
+// dialogMaxLines is how many text lines a dialog shows over the rows
+const dialogMaxLines = settingsMaxRows - 4
+
+// capLines keeps the lines that fit; the last one then says how many are left out
+func capLines(lines []string) []string {
+	if len(lines) <= dialogMaxLines {
+		return lines
+	}
+	return append(lines[:dialogMaxLines-1:dialogMaxLines-1], "+"+strconv.Itoa(len(lines)-dialogMaxLines+1)+" More")
+}
+
+type dialogBoxes struct {
+	panel, title irect
+	lines        []irect // as many as fit, at most dialogMaxLines
+	choices      []irect
+}
+
+// layoutDialog centres a dialog panel over the rows: the title, the lines,
+// then the choices as a centred row of cells
+func layoutDialog(l settingsLayout, lines, choices int) dialogBoxes {
+	u, pad := l.u, l.pad
+	n := int32(min(lines, dialogMaxLines)) //nolint:gosec // G115: a few lines
+	in := 2 * pad
+	first, last := l.rows[0], l.rows[len(l.rows)-1]
+	h := (2+n)*u + (1+n)*pad + 2*in
+	b := dialogBoxes{panel: irect{first.X, first.Y + (last.Y+last.H-first.Y-h)/2, first.W, h}}
+	y := b.panel.Y + in
+	b.title = irect{b.panel.X + in, y, b.panel.W - 2*in, u}
+	y += u + pad
+	for range n {
+		b.lines = append(b.lines, irect{b.panel.X + in, y, b.panel.W - 2*in, u})
+		y += u + pad
+	}
+	k := int32(choices) //nolint:gosec // G115: a few choices
+	cw := min(5*u, (b.panel.W-2*in-(k-1)*pad)/max(k, 1))
+	x := b.panel.X + (b.panel.W-(k*cw+(k-1)*pad))/2
+	for i := range k {
+		b.choices = append(b.choices, irect{x + i*(cw+pad), y, cw, u})
+	}
+	return b
+}
+
+// wrapWords breaks text into lines no wider than maxW, by words; a word
+// wider than a line gets a line of its own, cut to fit
+func wrapWords(text string, maxW int32, width func(string) int32) []string {
+	var out []string
+	line := ""
+	for w := range strings.FieldsSeq(text) {
+		for r := []rune(w); width(w) > maxW && len(r) > 1; {
+			r = r[:len(r)-1]
+			w = string(r) + "\u2026"
+		}
+		try := w
+		if line != "" {
+			try = line + " " + w
+		}
+		if line != "" && width(try) > maxW {
+			out = append(out, line)
+			try = w
+		}
+		line = try
+	}
+	if line != "" {
+		out = append(out, line)
+	}
+	return out
 }

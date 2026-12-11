@@ -10,10 +10,50 @@ import (
 
 // Texts the window shows beside the rows
 const (
-	unsavedNote   = "Unsaved Changes"
-	saveLaterNote = "Save Comes in a Later Build"
-	movedTag      = "Moved"
+	unsavedNote    = "Unsaved Changes"
+	noChangesNote  = "No Changes"
+	restartingNote = "Saved. Restarting the Keyboard"
+	savedNote      = "Saved"
+	nextStartNote  = "Saved. Used When the Keyboard Starts"
+	noRestartNote  = "Saved. The Keyboard Could Not Restart"
+	notBackNote    = "Saved. The Keyboard Did Not Come Back"
+	tookFileNote   = "Took the File's Values"
+	movedTag       = "Moved"
+	conflictTitle  = "Changed in the File"
+	notSavedTitle  = "Not Saved"
+	keepMineChoice = "Keep Mine"
+	useFileChoice  = "Use File"
+	saveChoice     = "Save"
+	discardChoice  = "Discard"
+	backChoice     = "Back"
+	dialogPickText = "Choose"
+	dialogBackText = "Back"
 )
+
+// saveStore is the file Save edits and the keyboard that reads it
+type saveStore interface {
+	read() (saveFile, error)
+	write(f saveFile, changes []configChange) error
+	keyboard() bool // a running keyboard reads this file and can restart
+	restart()       // restarts it; the result comes back through restarted
+}
+
+type dialogKind int
+
+const (
+	dialogConflict dialogKind = iota
+	dialogUnsaved
+	dialogError
+)
+
+// settingsDialog is a question over the rows; every input goes to it while open
+type settingsDialog struct {
+	kind    dialogKind
+	title   string
+	lines   []string
+	choices []string
+	sel     int
+}
 
 type settingsState struct {
 	orig, cfg Config
@@ -21,13 +61,29 @@ type settingsState struct {
 	page      int
 	focus     []int           // the focused row on each page, kept across page changes
 	moved     map[string]bool // actions a swap moved since the window opened, shown until Save
-	note      string          // a line in the footer, e.g. why Save did nothing
+	note      string          // a line in the title bar, e.g. what Save did
 	closing   bool
+	dialog    *settingsDialog
+	closeNext bool      // Save from the close dialog met a conflict: close once it writes
+	store     saveStore // nil: Save does nothing
 }
 
 func newSettingsState(orig Config) *settingsState {
-	return &settingsState{orig: orig, cfg: orig, rows: settingsRows(orig),
-		focus: make([]int, len(pageLabels)), moved: map[string]bool{}}
+	s := &settingsState{focus: make([]int, len(pageLabels)), moved: map[string]bool{}}
+	s.reset(orig, orig)
+	return s
+}
+
+// reset takes a new original and edit, as after a Save; the rows are built
+// again (a custom value joins the choices) and each page keeps its focus
+func (s *settingsState) reset(orig, cfg Config) {
+	s.orig, s.cfg, s.rows = orig, cfg, settingsRows(orig)
+	shown := s.page
+	for p := range s.focus {
+		s.page = p
+		s.focus[p] = max(min(s.focus[p], len(s.pageRows())-1), 0)
+	}
+	s.page = shown
 }
 
 // pageRows are the rows on the shown page, in order
@@ -81,13 +137,13 @@ func (s *settingsState) control(c settingsControl, fine bool) {
 	case ctlConfirm:
 		s.change(1, fine)
 	case ctlBack:
-		s.closing = true
+		s.requestClose()
 	case ctlPrevPage:
 		s.page = (s.page + n - 1) % n
 	case ctlNextPage:
 		s.page = (s.page + 1) % n
 	case ctlSave:
-		s.note = saveLaterNote
+		s.save()
 	case ctlNone:
 	}
 }
@@ -100,6 +156,10 @@ type settingsInput struct {
 }
 
 func (s *settingsState) apply(in settingsInput) {
+	if s.dialog != nil {
+		s.dialogInput(in)
+		return
+	}
 	if in.ctl != ctlNone {
 		s.control(in.ctl, in.fine)
 		return
@@ -198,6 +258,9 @@ type settingsSources struct {
 	deviceFlag bool   // device came from --device: no auto-detect when it fails
 	monW       int32  // the keyboard's monitor width; 0 = the window's primary monitor
 	daemon     bool   // the keyboard runs as a daemon: its legend has On/Off
+	// keyboardFile: the running keyboard reads the save file, so a Save
+	// restarts it (not when --config names another file)
+	keyboardFile bool
 }
 
 // chooseSources takes what the running keyboard reports (info, when it
@@ -220,6 +283,7 @@ func chooseSources(info map[string]string, configFlag, deviceFlag string) settin
 	if deviceFlag != "" {
 		s.device, s.deviceFlag = deviceFlag, true
 	}
+	s.keyboardFile = info != nil && info["save"] == s.save
 	return s
 }
 
