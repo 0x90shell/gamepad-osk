@@ -460,7 +460,7 @@ func TestIconsOneRune(t *testing.T) {
 			}
 		}
 	}
-	for _, icon := range []string{iconLStick, iconRStick, iconDpad} {
+	for _, icon := range []string{iconLStick, iconRStick, iconDpad, dpadLeftRight} {
 		if len([]rune(icon)) != 1 {
 			t.Errorf("icon %q is not one rune", icon)
 		}
@@ -524,6 +524,20 @@ func TestFitIcons(t *testing.T) {
 	}
 	if !shrunk || !wrapped {
 		t.Errorf("narrowing the window never shrank the icons (%v) or wrapped them (%v)", shrunk, wrapped)
+	}
+}
+
+// The popup's d-pad is one cross, about as wide as it is tall. The width is
+// the drawn advance: two crosses side by side have one cross's ink each.
+func TestDpadLeftRightSquare(t *testing.T) {
+	f := openTestFonts(t, 60)
+	g, ok := TTF3GlyphInk(f.iconFont(dpadLeftRight), []rune(dpadLeftRight)[0])
+	if !ok {
+		t.Fatalf("no ink for %q", dpadLeftRight)
+	}
+	w, _ := TTF3GetStringSize(f.iconFont(dpadLeftRight), dpadLeftRight)
+	if r := float32(w) / (g.MaxY - g.MinY); r < 0.8 || r > 1.25 {
+		t.Errorf("%q: %.2f times as wide as tall, want about 1", dpadLeftRight, r)
 	}
 }
 

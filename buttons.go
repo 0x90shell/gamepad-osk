@@ -299,7 +299,8 @@ type HintItem struct {
 	Fill  int      // eighths of the clock filled while held
 }
 
-const dpadLeftRight = "\u219e\u21a0"
+// dpadLeftRight is Promptfont's d-pad with left and right lit
+const dpadLeftRight = "\u21a2"
 
 // BuildPopupHint lists the accent popup controls with their buttons.
 func BuildPopupHint(cfg GamepadConfig, hints string, p ControllerProfile) []HintItem {
