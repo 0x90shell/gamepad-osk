@@ -19,7 +19,9 @@ func printedName(p ControllerProfile, name string) string {
 	return buttonText(name)
 }
 
-func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnapshot) {
+// drawSettings draws the window but the preview; it returns where an open
+// dialog went
+func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnapshot) *dialogBoxes {
 	t := r.theme
 	setColor(r.renderer, t.Bg)
 	SDL3RenderClear(r.renderer)
@@ -73,30 +75,40 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 	}
 
 	footer := settingsFooter(snap.confirm, snap.back, snap.open, snap.hasWest)
+	var boxes *dialogBoxes
 	if s.dialog != nil {
-		drawDialog(r, l, s.dialog)
+		b := drawDialog(r, l, s.dialog)
+		boxes = &b
 		footer = dialogFooter(snap.confirm, snap.back, snap.open)
 	}
 	drawSettingsFooter(r, l.footer, footer, snap.profile)
+	return boxes
 }
 
-// drawDialog draws a dialog as a panel over the rows; the preview below stays
-func drawDialog(r *Renderer, l settingsLayout, d *settingsDialog) {
+// drawDialog dims the title, tabs and rows, then draws the dialog as a panel
+// over the rows; the preview below stays bright
+func drawDialog(r *Renderer, l settingsLayout, d *settingsDialog) dialogBoxes {
 	t := r.theme
+	last := l.rows[len(l.rows)-1]
+	ow, _ := SDL3GetRenderOutputSize(r.renderer)
+	dim := t.Bg
+	dim.A = popupDim
+	setColor(r.renderer, dim)
+	SDL3RenderFillRect(r.renderer, FRect{W: float32(ow), H: float32(last.Y + last.H + l.pad)})
 	lineW := l.rows[0].W - 4*l.pad // as layoutDialog's lines
 	var lines []string
 	for _, ln := range d.lines {
 		lines = append(lines, wrapWords(ln, lineW, func(s string) int32 {
-			w, _ := TTF3GetStringSize(r.fontSmall, r.drawable(r.fontSmall, s))
+			w, _ := TTF3GetStringSize(r.fontDlgMsg, r.drawable(r.fontDlgMsg, s))
 			return w
 		})...)
 	}
 	lines = capLines(lines)
 	b := layoutDialog(l, len(lines), len(d.choices))
 	r.fillBorderedShape(b.panel.f(), keyRadius(l.u), t.Bg, t.HighlightBorder, 2, r.keyShadow)
-	r.renderText(r.font, d.title, t.KeyText, b.title.f(), AlignCenter)
+	r.renderText(r.fontDlgTitle, d.title, t.KeyText, b.title.f(), AlignCenter)
 	for i, rc := range b.lines {
-		r.renderText(r.fontSmall, lines[i], t.KeyText, rc.f(), AlignCenter)
+		r.renderText(r.fontDlgMsg, lines[i], t.KeyText, rc.f(), AlignCenter)
 	}
 	for i, rc := range b.choices {
 		bg, border, tc := t.KeyBg, t.KeyBorder, t.KeyText
@@ -104,8 +116,9 @@ func drawDialog(r *Renderer, l settingsLayout, d *settingsDialog) {
 			bg, border, tc = t.HighlightBg, t.HighlightBorder, r.cursorText
 		}
 		r.fillBorderedShape(rc.f(), keyRadius(rc.H), bg, border, 1, r.keyShadow && i != d.sel)
-		r.renderText(r.fontSmall, d.choices[i], tc, rc.f(), AlignCenter)
+		r.renderText(r.fontDlgBtn, d.choices[i], tc, rc.f(), AlignCenter)
 	}
+	return b
 }
 
 // drawSettingsFooter centres the control hints, dropping the last ones

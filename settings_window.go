@@ -163,6 +163,10 @@ func (w *settingsWindow) run() error {
 	if err != nil {
 		return err
 	}
+	if err := fnt.openDialogFonts(u); err != nil {
+		fnt.closeFonts()
+		return err
+	}
 	pad := settingsPad(u)
 	rend := NewRenderer(renderer, GetTheme(w.cfg.Theme.Name), u, pad, fnt)
 	defer rend.Destroy()
@@ -206,7 +210,7 @@ func (w *settingsWindow) run() error {
 		wg.Wait() // the pad is let go and closed before the window goes
 	}()
 
-	lastLayout, lastNote, lastDialog := "", "", "none"
+	lastLayout, lastNote, lastDialog, lastBoxes := "", "", "none", ""
 	for !state.closing {
 		var ev sdlEvent
 		var ok bool
@@ -249,7 +253,14 @@ func (w *settingsWindow) run() error {
 			// the preview renders to its own target first, then the window's frame
 			prev.update(previewKey{cfg: pictureConfig(state.cfg), pad: snap.pad, monW: monW,
 				daemon: w.src.daemon, boxW: l.preview.W, boxH: l.preview.H})
-			drawSettings(rend, l, state, snap)
+			if b := drawSettings(rend, l, state, snap); b != nil {
+				if s := fmt.Sprintf("panel=%v title=%v lines=%v choices=%v", b.panel, b.title, b.lines, b.choices); s != lastBoxes {
+					Debugf("Settings dialog boxes: %s", s)
+					lastBoxes = s
+				}
+			} else {
+				lastBoxes = ""
+			}
 			prev.draw(l.preview, state.cfg.Window.Opacity, u, rend.theme.KeyBorder)
 			SDL3RenderPresent(renderer)
 		}

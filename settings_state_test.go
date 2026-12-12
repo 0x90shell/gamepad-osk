@@ -313,9 +313,9 @@ func TestSettingsRestartNote(t *testing.T) {
 }
 
 // The dialog panel fits over the rows, its parts inside it, the choices in
-// a centred row; long lines are cut to what fits
+// a centred row; up to 8 lines, set closer than the rows
 func TestLayoutDialog(t *testing.T) {
-	for _, u := range []int32{22, 40, 72} {
+	for u := int32(22); u <= 72; u++ {
 		_, w, h := settingsSize(u*30, u*30)
 		l := layoutSettings(w, h, u, len(pageLabels))
 		rowsArea := irect{l.rows[0].X, l.rows[0].Y, l.rows[0].W, l.rows[len(l.rows)-1].Y + u - l.rows[0].Y}
@@ -324,8 +324,13 @@ func TestLayoutDialog(t *testing.T) {
 			if !rowsArea.contains(b.panel) {
 				t.Errorf("u %d, %d lines: panel %v outside the rows %v", u, n, b.panel, rowsArea)
 			}
-			if len(b.lines) != min(n, dialogMaxLines) || len(b.choices) != 3 {
+			if len(b.lines) != min(n, 8) || len(b.choices) != 3 {
 				t.Errorf("u %d, %d lines: %d lines, %d choices", u, n, len(b.lines), len(b.choices))
+			}
+			for i, rc := range b.lines {
+				if rc.H != u*3/5 || (i > 0 && rc.Y != b.lines[i-1].Y+b.lines[i-1].H) {
+					t.Errorf("u %d, %d lines: line %d at %v, want %d tall under the one above", u, n, i, rc, u*3/5)
+				}
 			}
 			all := append([]irect{b.title}, append(b.lines, b.choices...)...)
 			for i, rc := range all {
@@ -347,13 +352,30 @@ func TestLayoutDialog(t *testing.T) {
 }
 
 func TestCapLines(t *testing.T) {
-	lines := make([]string, dialogMaxLines+3)
+	lines := make([]string, 11)
 	got := capLines(lines)
-	if len(got) != dialogMaxLines || got[len(got)-1] != "+4 More" {
+	if len(got) != 8 || got[len(got)-1] != "+4 More" {
 		t.Errorf("capped: %d lines, last %q", len(got), got[len(got)-1])
 	}
-	if got := capLines(lines[:dialogMaxLines]); len(got) != dialogMaxLines || got[len(got)-1] != "" {
+	if got := capLines(lines[:8]); len(got) != 8 || got[len(got)-1] != "" {
 		t.Errorf("fits: %q", got)
+	}
+}
+
+// The dialog's text is larger than the rows' (the label font) and the small
+// font; the choices a little larger than the message, the title largest
+func TestDialogFontPts(t *testing.T) {
+	for u := int32(22); u <= 72; u++ {
+		p := dialogFontPts(u)
+		title, msg, btn := p[0], p[1], p[2]
+		small, _ := smallFontPts(u)
+		row := max32(12, int32(float64(u)*0.32))
+		if msg >= btn || btn >= title || msg <= small || title <= row {
+			t.Errorf("u %d: title %d, message %d, choices %d (rows %d, small %d)", u, title, msg, btn, row, small)
+		}
+	}
+	if p := dialogFontPts(34); p != [3]int32{16, 13, 14} {
+		t.Errorf("u 34: %v, want the chosen look [16 13 14]", p)
 	}
 }
 

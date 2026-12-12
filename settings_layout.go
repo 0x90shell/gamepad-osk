@@ -82,7 +82,17 @@ func layoutSettings(w, h, u int32, tabs int) settingsLayout {
 }
 
 // dialogMaxLines is how many text lines a dialog shows over the rows
-const dialogMaxLines = settingsMaxRows - 4
+const dialogMaxLines = settingsMaxRows - 2
+
+// dialogLineH is the height of one dialog text line: closer than the rows
+func dialogLineH(u int32) int32 { return u * 3 / 5 }
+
+// dialogFontPts are the dialog's title, message and choice sizes: larger
+// than the rows' text, the choices a little larger than the message
+func dialogFontPts(u int32) [3]int32 {
+	pt := func(pct, least int32) int32 { return max32(least, (u*pct+50)/100) }
+	return [3]int32{pt(46, 14), pt(38, 11), pt(42, 12)}
+}
 
 // capLines keeps the lines that fit; the last one then says how many are left out
 func capLines(lines []string) []string {
@@ -104,15 +114,22 @@ func layoutDialog(l settingsLayout, lines, choices int) dialogBoxes {
 	u, pad := l.u, l.pad
 	n := int32(min(lines, dialogMaxLines)) //nolint:gosec // G115: a few lines
 	in := 2 * pad
+	lh := dialogLineH(u)
 	first, last := l.rows[0], l.rows[len(l.rows)-1]
-	h := (2+n)*u + (1+n)*pad + 2*in
+	h := 2*u + pad + 2*in
+	if n > 0 {
+		h += n*lh + pad
+	}
 	b := dialogBoxes{panel: irect{first.X, first.Y + (last.Y+last.H-first.Y-h)/2, first.W, h}}
 	y := b.panel.Y + in
 	b.title = irect{b.panel.X + in, y, b.panel.W - 2*in, u}
 	y += u + pad
 	for range n {
-		b.lines = append(b.lines, irect{b.panel.X + in, y, b.panel.W - 2*in, u})
-		y += u + pad
+		b.lines = append(b.lines, irect{b.panel.X + in, y, b.panel.W - 2*in, lh})
+		y += lh
+	}
+	if n > 0 {
+		y += pad
 	}
 	k := int32(choices) //nolint:gosec // G115: a few choices
 	cw := min(5*u, (b.panel.W-2*in-(k-1)*pad)/max(k, 1))

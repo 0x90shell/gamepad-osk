@@ -141,6 +141,9 @@ type fonts struct {
 	faceInk                int32 // buttonInk, measured when the icon fonts open
 	promptPath             string
 	glyphSize              int32
+
+	// The settings window's dialog: title, message and choices; nil in the keyboard
+	fontDlgTitle, fontDlgMsg, fontDlgBtn *Font
 }
 
 // Pad icon size range, in percent of the glyph font
@@ -210,6 +213,25 @@ func openFonts(unitSize int32) (fonts, error) {
 		hasPromptfont: hasPromptfont, promptPath: p, glyphSize: glyphSize}
 	f.setIconPct(iconPctMax)
 	return f, nil
+}
+
+// openDialogFonts opens the settings dialog's fonts in the label font; on an
+// error none are kept
+func (f *fonts) openDialogFonts(unit int32) error {
+	path, _ := fontPaths()
+	var out [3]*Font
+	for i, pt := range dialogFontPts(unit) {
+		font, err := TTF3OpenFont(path, float32(pt))
+		if err != nil {
+			for _, o := range out[:i] {
+				TTF3CloseFont(o)
+			}
+			return err
+		}
+		out[i] = font
+	}
+	f.fontDlgTitle, f.fontDlgMsg, f.fontDlgBtn = out[0], out[1], out[2]
+	return nil
 }
 
 // Small text and badge names scale with the key size
@@ -1147,7 +1169,8 @@ func (r *Renderer) Destroy() {
 }
 
 func (f fonts) closeFonts() {
-	for _, font := range []*Font{f.font, f.fontSmall, f.fontGlyph, f.fontBadge, f.fontIcon, f.fontShoulder} {
+	for _, font := range []*Font{f.font, f.fontSmall, f.fontGlyph, f.fontBadge, f.fontIcon, f.fontShoulder,
+		f.fontDlgTitle, f.fontDlgMsg, f.fontDlgBtn} {
 		if font != nil {
 			TTF3CloseFont(font)
 		}
