@@ -47,9 +47,8 @@ func writeSetupFile(label, path, content string) bool {
 	return true
 }
 
-// Hardcoded canonical content - reviewed and versioned in source control.
-// Kept in sync with gamepad-osk.udev but intentionally not go:embed'd
-// to prevent accidental deployment of corrupted rule files.
+// Kept in code, not go:embed, so a rule file cannot be swapped out. Keep in
+// sync with gamepad-osk.udev.
 const udevRuleContent = "# gamepad-osk: gamepad reading + virtual keyboard injection\n" +
 	"KERNEL==\"event*\", SUBSYSTEM==\"input\", GROUP=\"input\", MODE=\"0660\", TAG+=\"uaccess\"\n" +
 	"KERNEL==\"uinput\", SUBSYSTEM==\"misc\", OPTIONS+=\"static_node=uinput\", GROUP=\"input\", MODE=\"0660\", TAG+=\"uaccess\"\n"
@@ -101,15 +100,15 @@ func runDiagnose(configPath string) int {
 	fmt.Println()
 
 	if os.Geteuid() == 0 {
-		fmt.Println(colorYellow("  Note: running as root - results reflect root access, not your user's."))
-		fmt.Println(colorDim("  Run without sudo for an accurate check of your user's permissions."))
+		fmt.Println(colorYellow("  Running as root: these results show root's access, not your user's."))
+		fmt.Println(colorDim("  Run without sudo for an accurate check."))
 		fmt.Println()
 	}
 
 	issues := 0
 	configIssues := 0
 
-	// Check device access first - udev rule status depends on this
+	// Check device access first: udev rule status depends on this
 	uinputOK := false
 	switch f, err := os.OpenFile("/dev/uinput", os.O_RDWR, 0); { //nolint:gosec // G304: constant path
 	case err == nil:
@@ -147,7 +146,7 @@ func runDiagnose(configPath string) int {
 		}
 	}
 
-	// udev rules - only flag as a problem if device access is also failing
+	// udev rules: only flag as a problem if device access is also failing
 	udevFound := false
 	for _, path := range []string{udevRuleEtc, udevRulePkg} {
 		if _, err := os.Stat(path); err == nil {
@@ -160,7 +159,7 @@ func runDiagnose(configPath string) int {
 	}
 	if !udevFound {
 		if uinputOK && inputOK {
-			fmt.Printf("  %-14s %s not installed (not needed - device access works)\n", "udev rules", colorDim("[~]"))
+			fmt.Printf("  %-14s %s not installed (not needed: device access works)\n", "udev rules", colorDim("[~]"))
 		} else {
 			fmt.Printf("  %-14s %s not found\n", "udev rules", colorRed("[✗]"))
 			issues++
@@ -211,7 +210,7 @@ func runDiagnose(configPath string) int {
 		fmt.Printf("  %-14s %s %s (will be created on first run)\n", "config", colorDim("[~]"), UserConfigPath())
 	}
 
-	// 6. systemd service - check both system-wide and user-local paths
+	// 6. systemd service: check both system-wide and user-local paths
 	if hasSystemd() {
 		if unit := firstExisting(systemdUserServicePath(), serviceUnitEtc, serviceUnitPkg); unit != "" {
 			fmt.Printf("  %-14s %s %s\n", "systemd", colorGreen("[✓]"), unit)

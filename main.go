@@ -56,7 +56,6 @@ func withRevision(v, rev string, modified bool) string {
 	return v
 }
 
-// Verbose controls debug logging throughout the app
 var Verbose bool
 
 type options struct {
@@ -238,7 +237,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Use --toggle to show/hide, or stop the other instance first")
 		os.Exit(1)
 	}
-	// Socket exists but we can't connect - may be owned by another user (sudo)
+	// Socket exists but we can't connect: may be owned by another user (sudo)
 	if socketOwnedByOther(sockPath) {
 		fmt.Fprintln(os.Stderr, "Error: another instance may be running (socket owned by different user)")
 		fmt.Fprintln(os.Stderr, "Stop it: sudo pkill -x gamepad-osk")
@@ -355,7 +354,7 @@ func printHelp(cfg Config) {
 			"  Buttons: a, b, x, y, lb, rb, lt, rt, l3, r3, start, select, guide, up, down, left, right"
 	}
 
-	fmt.Printf(`gamepad-osk v%s - Gamepad-controlled on-screen keyboard for Linux
+	fmt.Printf(`gamepad-osk v%s: on-screen keyboard for Linux, driven by a gamepad
 
 USAGE
   gamepad-osk [options] [/dev/input/device]
@@ -363,13 +362,14 @@ USAGE
 OPTIONS
   --device, -d PATH    Input device (overrides config, overrides auto-detect)
   --theme, -t NAME     Color theme (overrides config)
-  --config, -c PATH    Use only this config file: read, saved to, nothing else created
-  --toggle             Toggle visibility of running instance (for evsieve/hotkey)
-  --daemon             Start hidden, wait for toggle combo or --toggle to show
-                       Close button (B) hides instead of exiting in daemon mode
-  --setup              Check system configuration (udev, permissions, config)
-  --setup --install    Install config and user service; with sudo: udev rule and
-                       system-wide service (the app itself never needs sudo)
+  --config, -c PATH    Use only this config file (nothing else read or created)
+  --toggle             Toggle the running instance (starts one if none runs)
+  --daemon             Start hidden; show with the toggle combo or --toggle.
+                       The close button (B) hides instead of exiting
+  --settings           Open the settings window
+  --setup              Check device access, udev, input group, config, service
+  --setup --install    Install your config and user service. With sudo, also
+                       the udev rule and system service (the app needs no sudo)
   --verbose, -v        Verbose logging (gamepad events, key injection, config)
   --version, -V        Print version and exit
   --help, -h           Show this help
@@ -396,6 +396,7 @@ CONTROLS (from config)
   %-24s Toggle keyboard top/bottom
   %-24s Accent popup (on vowels: é, ñ, ü)
   Shift + up/down arrow     Adjust mouse sensitivity (saved to config)
+                            (mouse off: sends Shift+Up/Down)
 
 TOGGLE COMBO (config: toggle_combo)
 %s
@@ -406,7 +407,7 @@ THEMES
 
 CONFIG (first found)
   1. --config flag
-  2. ~/.config/gamepad-osk/config
+  2. ~/.config/gamepad-osk/config (or $XDG_CONFIG_HOME/gamepad-osk/config)
   3. /etc/gamepad-osk/config
   4. config next to binary
   %s
@@ -416,7 +417,7 @@ NOTES
   Wayland: panel_avoid controls panel spacing (true = respect panels, false = screen edge).
 
 REQUIREMENTS
-  Runtime: sdl3, sdl3_ttf, wayland, libx11, ttf-promptfont (AUR)
+  Runtime: sdl3, sdl3_ttf, wayland, libx11, promptfont (see README)
   User must be in 'input' group for gamepad and key injection
 `,
 		version,
@@ -430,7 +431,7 @@ REQUIREMENTS
 		mouseLbl(cfg.Mouse.Enabled, mouseC+" stick click"),
 		navC+" stick click",
 		posToggleLabel(b.PositionToggle),
-		"Shift + hold A",
+		"Shift + hold "+buttonLabel(b.Press),
 		comboHelp,
 		availableThemes(),
 		configInUse())
