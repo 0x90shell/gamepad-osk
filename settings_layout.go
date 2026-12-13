@@ -59,8 +59,8 @@ type settingsLayout struct {
 func layoutSettings(w, h, u int32, tabs int) settingsLayout {
 	pad := settingsPad(u)
 	l := settingsLayout{u: u, pad: pad}
-	// a column no wider than settingsMaxCols units, centred: a tiling
-	// compositor may give the window the whole screen
+	// a column no wider than settingsMaxCols units, centred: in case a
+	// compositor makes the fixed window bigger anyway
 	inner := min(w-4*pad, settingsMaxCols*u)
 	x := (w - inner) / 2
 	y := 2 * pad

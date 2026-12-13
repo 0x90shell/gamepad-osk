@@ -146,8 +146,7 @@ func (w *settingsWindow) run() error {
 		usable = mon
 	}
 	u, ww, wh := settingsSize(usable.W, usable.H)
-	// u is fixed for the run, so the window may not shrink below what it needs
-	window, err := SDL3CreateNormalWindow("gamepad-osk settings", ww, wh, ww, wh)
+	window, err := SDL3CreateNormalWindow("gamepad-osk settings", ww, wh)
 	if err != nil {
 		return err
 	}

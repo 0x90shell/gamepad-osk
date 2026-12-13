@@ -238,6 +238,14 @@ func TestSettingsLayout(t *testing.T) {
 	}
 }
 
+// The window opens at settingsSize and stays so: no title bar and nothing to
+// resize, as the keyboard (the layout is for that size only)
+func TestSettingsWindowFlags(t *testing.T) {
+	if borderless, resizable := settingsWindowFlags(); !borderless || resizable {
+		t.Errorf("borderless %v, resizable %v: want a fixed window with no title bar", borderless, resizable)
+	}
+}
+
 // apply: a control wins over a move; a move with no control navigates
 func TestSettingsStateApply(t *testing.T) {
 	s := newSettingsState(DefaultConfig())

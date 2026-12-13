@@ -1,13 +1,13 @@
 package main
 
-// SDL bindings for the settings window: a normal resizable window, waiting
+// SDL bindings for the settings window: a centred window of a fixed size, waiting
 // for events, a wake event other goroutines can push, the usable display area
 
 /*
 #include <SDL3/SDL.h>
 #include <stdlib.h>
 
-static SDL_Window* osk_create_normal_window(const char *title, int w, int h, int min_w, int min_h) {
+static SDL_Window* osk_create_normal_window(const char *title, int w, int h, bool borderless, bool resizable) {
     SDL_PropertiesID props = SDL_CreateProperties();
     if (!props) return NULL;
     SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, title);
@@ -15,10 +15,10 @@ static SDL_Window* osk_create_normal_window(const char *title, int w, int h, int
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, SDL_WINDOWPOS_CENTERED);
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, w);
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, h);
-    SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, true);
+    SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_BORDERLESS_BOOLEAN, borderless);
+    SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, resizable);
     SDL_Window *win = SDL_CreateWindowWithProperties(props);
     SDL_DestroyProperties(props);
-    if (win) SDL_SetWindowMinimumSize(win, min_w, min_h);
     return win;
 }
 
@@ -132,11 +132,16 @@ func SDL3PushWake() bool { return bool(C.osk_push_wake()) }
 // SDL3PushQuit asks the main loop to end, from any thread
 func SDL3PushQuit() bool { return bool(C.osk_push_quit()) }
 
-// SDL3CreateNormalWindow makes a decorated, resizable, centred window
-func SDL3CreateNormalWindow(title string, w, h, minW, minH int32) (*Window, error) {
+// settingsWindowFlags: like the keyboard, no title bar and not resizable, so the
+// compositor has nothing to maximise or tile; unlike it, not kept above other windows
+func settingsWindowFlags() (borderless, resizable bool) { return true, false }
+
+// SDL3CreateNormalWindow makes a centred window with settingsWindowFlags
+func SDL3CreateNormalWindow(title string, w, h int32) (*Window, error) {
 	ct := C.CString(title)
 	defer C.free(unsafe.Pointer(ct))
-	win := C.osk_create_normal_window(ct, C.int(w), C.int(h), C.int(minW), C.int(minH))
+	borderless, resizable := settingsWindowFlags()
+	win := C.osk_create_normal_window(ct, C.int(w), C.int(h), C.bool(borderless), C.bool(resizable))
 	if win == nil {
 		return nil, fmt.Errorf("SDL_CreateWindowWithProperties: %s", C.GoString(C.SDL_GetError()))
 	}
