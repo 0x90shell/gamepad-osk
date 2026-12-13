@@ -49,7 +49,6 @@ type App struct {
 	winY          int32
 	margin        int32
 
-	// Key repeat state
 	repeatAction  ActionType // action to repeat (ActionNone = inactive)
 	repeatStart   time.Time  // when key was first pressed
 	repeatLast    time.Time  // when last repeat fired
@@ -57,11 +56,7 @@ type App struct {
 
 	reconnectLast time.Time // cooldown for gamepad reconnection attempts
 
-	// Deferred grab: when the OSK becomes visible we wait for any held
-	// trigger buttons to release before calling EVIOCGRAB, so other readers
-	// of the device (evsieve hooks, gamepad mappers) see the release events
-	// and don't end up with stuck per-button state. Bounded by a 500 ms
-	// fallback so a user who never releases the combo still gets a grab.
+	// the grab waits for held buttons to be released (see AnyButtonHeld); gives up after 500 ms
 	grabPending      bool
 	grabPendingUntil time.Time
 
@@ -112,8 +107,7 @@ func NewApp(config Config) *App {
 }
 
 func (app *App) Run() error {
-	// SDL/OpenGL requires all calls from the same OS thread.
-	// go-sdl2 did this internally in sdl.Init(); we must do it explicitly.
+	// SDL needs all calls on one OS thread.
 	runtime.LockOSThread()
 
 	ValidateConfig(&app.config)
@@ -140,12 +134,8 @@ func (app *App) Run() error {
 		waylandLayerShell = layerShell == 1
 	}
 
-	// Allow the screensaver and sleep timers to fire. SDL_Init's video
-	// subsystem disables the screensaver by default; on X11 that schedules
-	// XResetScreenSaver every ~30s, which resets the idle counter and blocks
-	// screen blank, DPMS, and suspend. The OSK has no use for an always-on
-	// display, so opt out before init. On Wayland this avoids requesting
-	// idle-inhibit.
+	// SDL turns the screensaver off by default, which on X11 blocks blanking,
+	// DPMS and suspend. A keyboard has no use for that, so allow it before init.
 	SDL3SetHint("SDL_VIDEO_ALLOW_SCREENSAVER", "1")
 
 	if err := SDL3Init(SDL_INIT_VIDEO); err != nil {
@@ -155,7 +145,6 @@ func (app *App) Run() error {
 
 	initX11Detection()
 
-	// Get primary monitor
 	mon, monID := GetPrimaryMonitor()
 	unit, pad, width, height := keyboardSize(layout, mon.W, cfg)
 	// Fonts first, the legend height is measured in them
@@ -180,7 +169,6 @@ func (app *App) Run() error {
 	wx, wy, ww, wh, waOk := GetWorkarea()
 	posArea := placementArea(mon, MonitorRect{X: wx, Y: wy, W: ww, H: wh}, waOk, GetStrutInsets)
 
-	// Position: center horizontally, top or bottom based on config
 	x := posArea.X + (posArea.W-width)/2
 	margin := int32(cfg.Window.Margin) //nolint:gosec // G115: margin fits in int32
 
@@ -212,12 +200,9 @@ func (app *App) Run() error {
 			return err
 		}
 	default:
-		// X11: override-redirect handles z-ordering; SDL_WINDOW_ALWAYS_ON_TOP omitted.
-		// SDL3's X11 backend sends _NET_WM_STATE_ABOVE via XSendEvent to root when
-		// showing a window with that flag. xfwm4 processes it (even for override-redirect
-		// windows) and triggers fullscreen stack re-evaluation, causing xfce4-panel to
-		// re-appear. Override-redirect + XMapRaised (called by SDL ShowWindow) provides
-		// z-ordering without notifying the WM.
+		// X11: override-redirect sets the stacking. SDL_WINDOW_ALWAYS_ON_TOP
+		// sends _NET_WM_STATE_ABOVE to the root window, which makes xfwm4
+		// re-check fullscreen and bring xfce4-panel back.
 		window, err = SDL3CreateWindow("gamepad-osk",
 			width, height,
 			SDL_WINDOW_HIDDEN|SDL_WINDOW_BORDERLESS)
@@ -245,7 +230,7 @@ func (app *App) Run() error {
 		SDL3SetWindowPosition(window, x, app.winY)
 	}
 
-	// Attach layer-shell asynchronously -- configure arrives via SDL event pump.
+	// Attach layer-shell asynchronously; configure arrives via the SDL event pump.
 	// Skip in daemon mode (starts hidden, first toggle-show will attach).
 	if layerShellMode && app.visible {
 		attachLayerShellAsync(window, width, height, app.posTop, margin, cfg.Window.PanelAvoid)
@@ -304,7 +289,6 @@ func (app *App) Run() error {
 		app.grabPendingUntil = time.Now().Add(500 * time.Millisecond)
 	}
 
-	// Init IPC
 	ipc := NewIPCServer(func(cmd string, conn net.Conn) { app.ipcCommand(cmd, conn) })
 	if err := ipc.Start(); err != nil {
 		if errors.Is(err, errInstanceRunning) {
@@ -332,7 +316,6 @@ func (app *App) Run() error {
 	app.capsOn = capsSource(app.config)
 	app.win = &sdlWindow{app: app, window: window, rend: rend, width: width, height: height}
 
-	// Find current theme index for cycling
 	for i, name := range themeOrder {
 		if name == cfg.Theme.Name {
 			app.themeIdx = i
@@ -367,13 +350,11 @@ func (app *App) Run() error {
 }
 
 func (app *App) handleAction(a Action, kb *KeyboardState, inj *Injector, rend screen) {
-	// Toggle combo works even when hidden (it's the show/hide mechanism)
 	if a.Type == ActionToggle {
 		app.requestToggle()
 		return
 	}
 
-	// Block all input when keyboard is hidden
 	if !app.visible {
 		return
 	}
@@ -393,13 +374,13 @@ func (app *App) handleAction(a Action, kb *KeyboardState, inj *Injector, rend sc
 		// A button released
 		switch {
 		case kb.SkipPress:
-			// Accent popup was cancelled while held - type nothing
+			// Accent popup was cancelled while held: type nothing
 			kb.SkipPress = false
 		case app.repeatAction != ActionNone:
-			// Was repeating - just stop, don't fire again
+			// Was repeating: just stop, don't fire again
 			app.stopRepeat()
 		default:
-			// Accent popup select, vowel short-press, or modifier - fire on release
+			// Accent popup select, vowel short-press, or modifier: fire on release
 			kb.PressCurrent(inj)
 		}
 		kb.CancelLongPress()
@@ -412,7 +393,7 @@ func (app *App) handleAction(a Action, kb *KeyboardState, inj *Injector, rend sc
 			kb.StartLongPress()
 		case !key.IsModifier && key.Label != themeKeyLabel && key.Label != "Paste" &&
 			len(key.Combo) == 0 && key.ShiftCode == 0 && key.Label != "Esc":
-			// Repeatable key - fire immediately and start repeat
+			// Repeatable key: fire at once and start repeat
 			kb.PressCurrent(inj)
 			app.startRepeat(ActionPressRepeat)
 		}

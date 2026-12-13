@@ -8,9 +8,7 @@ import (
 	"strings"
 )
 
-// isTTY returns true if stdout is a terminal (not piped or redirected).
-// Both fmt.Printf (stdout) and log.Print (stderr) display on the same terminal
-// in normal use, so checking stdout covers both.
+// isTTY reports whether stdout is a terminal.
 func isTTY() bool {
 	fi, err := os.Stdout.Stat()
 	if err != nil {

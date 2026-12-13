@@ -109,8 +109,7 @@ func searchFontFile(roots []string, names ...string) string {
 	return best
 }
 
-// findFont returns the first available font for the given family names.
-// Order: fixed paths, recursive search of the font roots, then fontconfig.
+// findFont tries, in order: fixed paths, recursive search of the font roots, then fontconfig.
 func findFont(names ...string) string {
 	return findFontIn(fixedFontDirs, fontRoots(), names...)
 }

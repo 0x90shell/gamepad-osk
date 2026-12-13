@@ -102,7 +102,7 @@ func NewInjector() (*Injector, error) {
 }
 
 // uinputError returns a short single-line error for the injector failure.
-// The caller is responsible for logging fix steps via logPermissionFix().
+// Callers log the fix with logPermissionFix.
 func uinputError(code int) error {
 	if _, err := os.Stat(uinputPath); os.IsNotExist(err) {
 		return errors.New("/dev/uinput not found - load the module: sudo modprobe uinput")
@@ -117,12 +117,8 @@ func uinputError(code int) error {
 	return fmt.Errorf("uinput device setup failed (code %d)", code)
 }
 
-// keyHoldDuration is the press-to-release delay. Some native Linux games
-// (notably SDL apps) drop sub-millisecond key events for action keys like
-// Enter, Backspace, and Esc. Letter keys often slip through via the
-// IME/TextInput path, but action keys go through KeyDown/KeyUp only and
-// need a real hold to register. xdotool defaults to 12ms for the same
-// reason.
+// keyHoldDuration is the press-to-release delay. Some SDL games drop
+// sub-millisecond events for Enter, Backspace and Esc; xdotool also holds 12 ms.
 var keyHoldDuration = 12 * time.Millisecond // a var so tests can set 0
 
 func (inj *Injector) PressKey(code int, modifiers []int) {

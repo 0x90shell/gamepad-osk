@@ -348,10 +348,8 @@ func (r *Renderer) drawFrame(kb *KeyboardState) {
 	setColor(r.renderer, t.Bg)
 	SDL3RenderClear(r.renderer)
 
-	// Draw modifier status bar
 	pillsEnd := r.drawModifierBar(kb)
 
-	// Draw keyboard rows
 	y := r.pad + r.statusH
 	for ri, row := range kb.Layout {
 		for ci, key := range row {
@@ -405,7 +403,6 @@ func (r *Renderer) MarkDirty() {
 
 // drawModifierBar returns the x where the pills end
 func (r *Renderer) drawModifierBar(kb *KeyboardState) int32 {
-	// Modifier pills (left-aligned)
 	var labels []string
 	if kb.ShiftActive {
 		labels = append(labels, "SHIFT")
@@ -550,7 +547,6 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 	shadow := r.keyShadow && !isCursor && !flashed
 	r.fillBorderedShape(rect, keyRadius(h), bg, border, 1, shadow)
 
-	// Label
 	label := kb.DisplayLabel(key)
 	// Use Promptfont for labels containing its codepoints (e.g. mouse speed icons)
 	labelFont := r.font

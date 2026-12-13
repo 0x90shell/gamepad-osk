@@ -174,7 +174,6 @@ var Themes = map[string]Theme{
 		AccentPopupText: c(255, 255, 255), AccentHighlightBg: c(255, 0, 255), GlyphColor: c(0, 180, 90),
 		KeyShadow: c(0, 255, 128)},
 
-	// --- New batch ---
 	"rose_pine": {Name: "rose_pine", Bg: c(25, 23, 36), KeyBg: c(38, 35, 53), KeyBgPressed: c(57, 53, 82),
 		KeyBorder: c(46, 42, 66), KeyText: c(224, 222, 244), HighlightBg: c(196, 167, 231),
 		HighlightBorder: c(235, 188, 186), ModifierBg: c(30, 28, 44),
@@ -275,7 +274,6 @@ var Themes = map[string]Theme{
 		FnKeyBg: c(46, 40, 32), AccentPopupBg: c(62, 54, 42),
 		AccentPopupText: c(220, 205, 175), AccentHighlightBg: c(180, 140, 60), GlyphColor: c(110, 95, 72)},
 
-	// --- Missing color palettes ---
 	"paper": {Name: "paper", Bg: c(245, 240, 230), KeyBg: c(232, 226, 214), KeyBgPressed: c(215, 208, 195),
 		KeyBorder: c(200, 193, 180), KeyText: c(50, 45, 40), HighlightBg: c(100, 140, 190),
 		HighlightBorder: c(70, 110, 165), ModifierBg: c(238, 232, 220),

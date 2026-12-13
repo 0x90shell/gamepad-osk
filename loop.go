@@ -481,8 +481,7 @@ func (app *App) pollPad() {
 	}
 }
 
-// checkGrab waits for the trigger combo to release before EVIOCGRAB, so other readers
-// (evsieve, mappers) see the release. Grab anyway after grabPendingUntil.
+// checkGrab grabs once no button is held, or when grabPendingUntil passes.
 func (app *App) checkGrab() {
 	if app.grabPending {
 		if !app.pad.AnyButtonHeld() || app.clock().After(app.grabPendingUntil) {

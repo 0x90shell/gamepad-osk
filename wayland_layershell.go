@@ -187,10 +187,8 @@ static int attach_layer_shell_async(SDL_Window *sdl_win, int width, int height,
     }
     surface_closed = 0;
 
-    // Clear any pending EGL buffer state before attaching layer-shell role.
-    // SDL's eglSwapBuffers may have queued a buffer on the wl_surface from
-    // a previous frame. Attaching NULL ensures the commit below doesn't
-    // carry a stale buffer that would violate the layer-shell protocol.
+    // SDL's eglSwapBuffers may have queued a buffer on the surface. Attach
+    // NULL first so the commit carries no stale buffer.
     wl_surface_attach(wl_surf, NULL, 0, 0);
     wl_surface_commit(wl_surf);
 
@@ -221,7 +219,7 @@ static int attach_layer_shell_async(SDL_Window *sdl_win, int width, int height,
         ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
     zwlr_layer_surface_v1_set_exclusive_zone(layer_surface, panel_avoid ? 0 : -1);
 
-    // Commit to trigger configure -- DO NOT WAIT (no roundtrip)
+    // Commit to trigger configure; no roundtrip
     configured = 0;
     wl_surface_commit(wl_surf);
     wl_display_flush(display);
@@ -333,7 +331,7 @@ func probeLayerShell() int {
 	return int(C.probe_layer_shell())
 }
 
-// Set the SDL display the keyboard opens on (0: compositor chooses).
+// setTargetDisplay picks the display the keyboard opens on.
 func setTargetDisplay(id uint32) {
 	C.set_target_display(C.SDL_DisplayID(id))
 }

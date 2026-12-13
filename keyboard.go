@@ -178,7 +178,7 @@ func (kb *KeyboardState) PressCurrent(inj *Injector) {
 		return
 	}
 
-	// Paste/Copy button - Paste normally, Copy when shifted
+	// Paste, or Copy when shifted
 	if key.Label == "Paste" {
 		if kb.ShiftActive {
 			if inj != nil {
@@ -194,7 +194,7 @@ func (kb *KeyboardState) PressCurrent(inj *Injector) {
 		return
 	}
 
-	// Theme key - cycle theme (shift = reverse)
+	// Theme key: cycle theme (shift = reverse)
 	if key.Label == themeKeyLabel {
 		if kb.ShiftActive {
 			if kb.OnThemeCycleReverse != nil {
@@ -212,7 +212,7 @@ func (kb *KeyboardState) PressCurrent(inj *Injector) {
 
 	shiftOn := kb.Shifted(key)
 
-	// AltTab cycling: hold Alt across multiple Tab presses
+	// Alt stays held across Tab presses
 	if key.Label == "AltTab" && !shiftOn {
 		if !kb.AltTabHeld {
 			if inj != nil {

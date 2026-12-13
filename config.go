@@ -18,7 +18,6 @@ import (
 	"syscall"
 )
 
-// Debugf logs only when --verbose is set
 func Debugf(format string, args ...any) {
 	if Verbose {
 		log.Printf("[DEBUG] "+format, args...) //nolint:gosec // G706: format string is from our code, not user input
@@ -230,7 +229,7 @@ func parseINIKeys(r io.Reader, cfg *Config) ([]iniNote, error) {
 			continue
 		}
 
-		// Strip inline comments (but not inside values - no values contain #)
+		// Strip inline comments (but not inside values; no values contain #)
 		if idx := strings.Index(line, "#"); idx > 0 {
 			line = strings.TrimSpace(line[:idx])
 		}
@@ -376,7 +375,7 @@ func parseINIKeys(r io.Reader, cfg *Config) ([]iniNote, error) {
 }
 
 // writeINI writes a Config in INI format with inline comments.
-// Used for initial config creation - comments help users understand each setting.
+// Used for initial config creation; comments help users understand each setting.
 func writeINI(w io.Writer, cfg Config) error {
 	var b strings.Builder
 	kv := func(key, val string) string { return key + " = " + val }
@@ -456,7 +455,7 @@ func writeINI(w io.Writer, cfg Config) error {
 }
 
 // migrateFromTOML converts a TOML config file to INI format.
-// TOML key=value is a superset of INI - just strip quotes from string values.
+// TOML key=value is a superset of INI; just strip quotes from string values.
 // Returns the new config path, or error.
 func migrateFromTOML(tomlPath, newPath string) error {
 	in, err := os.Open(tomlPath) //nolint:gosec // G304: config path from known locations
@@ -483,7 +482,7 @@ func migrateFromTOML(tomlPath, newPath string) error {
 			continue
 		}
 
-		// key = value - strip quotes from value
+		// key = value: strip quotes from value
 		parts := strings.SplitN(trimmed, "=", 2)
 		if len(parts) == 2 {
 			key := strings.TrimSpace(parts[0])
@@ -1094,10 +1093,7 @@ func mkdirOwned(dir string) error {
 	return nil
 }
 
-// ValidateConfig checks config ranges and logs warnings.
-// checkConfig returns a list of human-readable config issues without mutating cfg.
-// Used by --setup to report problems before the user tries to start.
-// knownSections lists all valid INI section headers.
+// knownSections lists the valid INI section headers.
 var knownSections = map[string]bool{
 	"theme": true, "window": true, "keys": true,
 	"gamepad": true, "gamepad.buttons": true, "mouse": true,
@@ -1441,6 +1437,8 @@ func subset(a, b []string) bool {
 	return true
 }
 
+// checkConfig lists human-readable config issues without changing cfg.
+// --setup uses it to report problems before the first start.
 func checkConfig(cfg Config) []string {
 	var issues []string
 	for _, r := range configRules {

@@ -26,17 +26,17 @@ const (
 	eviocgbitKey96 = 0x80604521
 
 	// Standard evdev button codes
-	BTN_SOUTH      = 0x130 // 304 - Xbox A, PS Cross
-	BTN_EAST       = 0x131 // 305 - Xbox B, PS Circle
-	BTN_NORTH      = 0x133 // 307 - Xbox Y/X (varies!)
-	BTN_WEST       = 0x134 // 308 - Xbox X/Y (varies!)
-	BTN_TL         = 0x136 // 310 - LB/L1
-	BTN_TR         = 0x137 // 311 - RB/R1
-	BTN_TL2        = 0x138 // 312 - LT/L2 (digital, Switch Pro)
-	BTN_TR2        = 0x139 // 313 - RT/R2 (digital, Switch Pro)
-	BTN_THUMBL     = 0x13d // 317 - L3
-	BTN_THUMBR     = 0x13e // 318 - R3
-	BTN_DPAD_UP    = 0x220 // 544 - DS3 D-pad (button, not axis)
+	BTN_SOUTH      = 0x130 // 304: Xbox A, PS Cross
+	BTN_EAST       = 0x131 // 305: Xbox B, PS Circle
+	BTN_NORTH      = 0x133 // 307: Xbox Y/X (varies!)
+	BTN_WEST       = 0x134 // 308: Xbox X/Y (varies!)
+	BTN_TL         = 0x136 // 310: LB/L1
+	BTN_TR         = 0x137 // 311: RB/R1
+	BTN_TL2        = 0x138 // 312: LT/L2 (digital, Switch Pro)
+	BTN_TR2        = 0x139 // 313: RT/R2 (digital, Switch Pro)
+	BTN_THUMBL     = 0x13d // 317: L3
+	BTN_THUMBR     = 0x13e // 318: R3
+	BTN_DPAD_UP    = 0x220 // 544: DS3 D-pad (button, not axis)
 	BTN_DPAD_DOWN  = 0x221 // 545
 	BTN_DPAD_LEFT  = 0x222 // 546
 	BTN_DPAD_RIGHT = 0x223 // 547
@@ -383,13 +383,9 @@ func (gp *GamepadReader) Open(devicePath string) bool {
 	if st := gp.Sticks(); st != bothSticks {
 		log.Printf("Pad sticks: left %v, right %v: the legend leaves out the missing ones", st.left, st.right)
 	}
-	// Auto-detect swap_xy for Xbox controllers (xpad/xpadneo/xone drivers
-	// emit BTN_X (=0x133, kernel alias for BTN_NORTH) for the physical X
-	// button at the WEST position). SDL2's gamecontrollerdb compensates for
-	// this in userspace; raw evdev readers like us have to do our own swap.
-	//
-	// Resolve symlinks so udev-aliased paths like /dev/input/gamepad0 work:
-	// /sys/class/input/ and /proc/bus/input/devices both index by eventNN.
+	// xpad, xpadneo and xone report the physical X as BTN_X (= BTN_NORTH), at
+	// the west position. SDL corrects this in userspace; raw evdev readers
+	// must swap. Resolve symlinks first: sysfs and /proc index by eventNN.
 	resolvedPath := path
 	if rp, err := filepath.EvalSymlinks(path); err == nil {
 		resolvedPath = rp
@@ -795,7 +791,7 @@ func (gp *GamepadReader) readAxisInfo() {
 // Axes spanning only -1 to 1 are a d-pad (some retro pads use ABS_X/Y),
 // not a stick. A 0 to 255 range still counts as a stick.
 // previewPad is what auto picks on the open pad, for the settings preview;
-// with no pad, both sticks as the keyboard assumes
+// with no pad, both sticks.
 func (gp *GamepadReader) previewPad() previewPad {
 	p := previewPad{sticks: gp.Sticks()}
 	if gp.fd != nil {
@@ -983,10 +979,8 @@ func (gp *GamepadReader) handleEvent(evType, evCode uint16, value int32) Action 
 func (gp *GamepadReader) handleButton(code uint16, value int32) Action {
 	pressed := value == 1
 
-	// Track button state for combo detection
 	gp.btnHeld[code] = pressed
 
-	// Check combo on every button event
 	if toggle := gp.checkCombo(); toggle.Type != ActionNone {
 		return toggle
 	}
@@ -1059,7 +1053,6 @@ func (gp *GamepadReader) handleAxis(code uint16, value int32) Action {
 	dz := gp.config.Gamepad.Deadzone
 	norm := gp.normalizeAxis(code, value)
 
-	// Track axis state for combo detection (d-pad and triggers)
 	gp.axisState[code] = value
 
 	// Check combo on axis events that could be combo-relevant (d-pad, triggers)
@@ -1076,7 +1069,7 @@ func (gp *GamepadReader) handleAxis(code uint16, value int32) Action {
 	case gp.navAxisY: // Nav stick Y
 		gp.navY.Tilt = stickTilt(math.Abs(norm), dz)
 		return gp.updateNav(&gp.navY, applyDeadzone(norm, dz), false, "Stick Y")
-	case ABS_HAT0X: // D-pad - separate axis to avoid stick jitter interference
+	case ABS_HAT0X: // D-pad: separate axis to avoid stick jitter interference
 		return gp.updateNav(&gp.dpadX, int(value), true, "D-pad X")
 	case ABS_HAT0Y:
 		return gp.updateNav(&gp.dpadY, int(value), false, "D-pad Y")
@@ -1144,10 +1137,9 @@ func (gp *GamepadReader) updateNav(nav *NavAxis, direction int, isX bool, name s
 	return Action{Type: ActionNone}
 }
 
-// checkCombo checks if the toggle combo is fully satisfied and returns ActionToggle if so.
-// Implements edge-triggering (fires once per press) and timing window.
-// Timer starts on the first button press, not when all buttons are held.
-// Window expiry only takes effect on the next press cycle (requires button release to reset).
+// checkCombo returns ActionToggle once, when every combo button is held within
+// the window. The timer starts on the first press; after it expires, a release
+// is needed to retry.
 func (gp *GamepadReader) checkCombo() Action {
 	if len(gp.comboButtons) == 0 {
 		return Action{Type: ActionNone}
@@ -1164,14 +1156,14 @@ func (gp *GamepadReader) checkCombo() Action {
 	}
 
 	if !anyHeld {
-		// Full release - reset everything
+		// Full release: reset everything
 		gp.comboFired = false
 		gp.comboFirstPress = time.Time{}
 		return Action{Type: ActionNone}
 	}
 
 	if !allHeld {
-		// Partial hold - start timer on first press, reset edge trigger
+		// Partial hold: start timer on first press, reset edge trigger
 		gp.comboFired = false
 		if gp.comboFirstPress.IsZero() {
 			gp.comboFirstPress = time.Now()
@@ -1199,7 +1191,7 @@ func (gp *GamepadReader) checkCombo() Action {
 		Debugf("Toggle combo fired: %s", gp.config.Gamepad.ToggleCombo)
 		return Action{Type: ActionToggle}
 	}
-	// Window expired while buttons still held - wait for release before allowing retry
+	// Window expired while buttons still held: wait for release before allowing retry
 	return Action{Type: ActionNone}
 }
 
@@ -1207,7 +1199,6 @@ func (gp *GamepadReader) checkCombo() Action {
 // A button is satisfied if any of its BtnCodes are held OR its axis matches.
 // Analog triggers use the same 30% threshold as action detection to avoid noise.
 func (gp *GamepadReader) isComboButtonHeld(cb ComboButton) bool {
-	// Check digital button codes
 	for _, code := range cb.BtnCodes {
 		if gp.btnHeld[code] {
 			return true
@@ -1255,12 +1246,9 @@ func (gp *GamepadReader) NeedsPolling() bool {
 	return false
 }
 
-// AnyButtonHeld reports whether any digital button, d-pad direction, or
-// analog trigger (over the 30% action threshold) is currently held. Used by
-// the deferred-grab logic in app.go: gamepad-osk waits for trigger combos to
-// release before calling EVIOCGRAB, so other readers of the same evdev node
-// (evsieve hooks, gamepad mappers) observe the release events and don't end
-// up with stuck per-button state. Mirrors evsieve's own grab=auto idiom.
+// AnyButtonHeld reports whether any button, d-pad direction or trigger (past
+// 30%) is held. The deferred grab waits on it, so other readers of the device
+// (evsieve, mappers) see the release events and keep no stuck button state.
 func (gp *GamepadReader) AnyButtonHeld() bool {
 	if gp.fd == nil {
 		return false

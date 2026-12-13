@@ -41,13 +41,10 @@ static int x11_suppress_focus_errors(Display *dpy, XErrorEvent *ev) {
     return 0;
 }
 
-// SDL asks the X server about each input device that appears (XIQueryDevice).
-// A device gone by then (one that lived a fraction of a second: a glitching
-// touchpad, a short-lived virtual mouse) gets XInput's BadDevice error, and
-// Xlib's default handler ends the process. SDL handles the empty answer, so
-// that one error is let through (from any XInput request: the app sends none
-// itself); every other goes to the handler before. All X calls, SDL's and the
-// app's, are on the main thread, so the handler swaps below never interleave.
+// SDL asks about each new input device (XIQueryDevice). One that is already
+// gone gets BadDevice, and Xlib's default handler ends the process. Let that
+// one error through; everything else goes to the previous handler. X calls
+// all run on the main thread, so the handler swaps cannot interleave.
 static int xi_first_error = -1; // XInput's first error code, -1 without XInput
 static XErrorHandler gone_device_prev = NULL;
 static int gone_device_hits = 0; // errors let through, for tests
@@ -261,7 +258,7 @@ int is_saved_window_fullscreen(unsigned long *out_saved, unsigned long *out_top,
     // Method 2: the window that was active at show (the game's client
     // window). A window manager puts it in a frame, so the toplevel above has
     // no state; and after a stray click it is no longer the active window.
-    // (Not the active window now: that may be another program, 2026-11-22.)
+    // (Not the active window now: that may be another program.)
     *out_active = (unsigned long)prev_active;
     if (prev_active != 0 && check_window_fullscreen(dpy, prev_active)) {
         *out_method = 2;
@@ -405,7 +402,7 @@ int x11_warp_if_outside(unsigned long *out_wid, int *out_x, int *out_y,
         return 0; // inside, no warp needed
     }
 
-    // Pointer is outside -- warp to center
+    // Pointer is outside: warp to center
     int wx = attr.width / 2;
     int wy = attr.height / 2;
     XWarpPointer(dpy, None, top, 0, 0, 0, 0, wx, wy);
@@ -517,11 +514,8 @@ void set_no_focus_hints(unsigned long window_id) {
     Window win = (Window)window_id;
     Window root = DefaultRootWindow(dpy);
 
-    // Override-redirect bypasses the WM entirely: the window is never added to
-    // _NET_CLIENT_LIST, never triggers _NET_ACTIVE_WINDOW changes, and never
-    // causes xfce4-panel's intelligent autohide to re-appear over fullscreen
-    // apps. Must be set before first map (SDL_ShowWindow). Persists across
-    // hide/show cycles (XUnmapWindow/XMapRaised).
+    // Override-redirect keeps the WM out of it (see the X11 case in app.go).
+    // Set it before the first map; it lasts across hide/show.
     XSetWindowAttributes oa;
     oa.override_redirect = True;
     XChangeWindowAttributes(dpy, win, CWOverrideRedirect, &oa);
@@ -539,11 +533,8 @@ void set_no_focus_hints(unsigned long window_id) {
     Atom skip_tb = XInternAtom(dpy, "_NET_WM_STATE_SKIP_TASKBAR", False);
     Atom skip_pg = XInternAtom(dpy, "_NET_WM_STATE_SKIP_PAGER", False);
 
-    // Set _NET_WM_STATE directly on the window. Do NOT use XSendEvent to root
-    // with SubstructureRedirectMask: xfwm4 processes ALL such client messages
-    // (even for override-redirect windows), which triggers fullscreen stack
-    // re-evaluation and causes xfce4-panel to re-appear. The WM cannot honor
-    // EWMH state changes for override-redirect windows anyway.
+    // Set _NET_WM_STATE on the window itself, not by XSendEvent to root: xfwm4
+    // acts on that even for override-redirect windows (see app.go).
     Atom atoms[3] = {above, skip_tb, skip_pg};
     XChangeProperty(dpy, win, wm_state, XA_ATOM, 32, PropModeReplace,
                     (unsigned char*)atoms, 3);

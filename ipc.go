@@ -62,7 +62,7 @@ func (s *IPCServer) Start() error {
 				// Live instance owns this socket
 				return fmt.Errorf("%w on %s", errInstanceRunning, sockPath)
 			}
-			// Can't connect - could be stale (crash) or permission mismatch (sudo).
+			// Can't connect: could be stale (crash) or permission mismatch (sudo).
 			// Only remove if we own the file or are root.
 			if canRemoveSocket(sockPath) {
 				Debugf("Removed stale socket %s", sockPath)
@@ -182,7 +182,7 @@ func socketOwnedByOther(path string) bool {
 }
 
 // canRemoveSocket returns true if the current process can safely remove the socket.
-// Only remove if we own the file or are root - don't nuke another user's live socket
+// Only remove if we own the file or are root; don't nuke another user's live socket
 // just because we can't connect (permission mismatch from sudo).
 func canRemoveSocket(path string) bool {
 	info, err := os.Stat(path)
@@ -215,7 +215,7 @@ func (app *App) ipcCommand(cmd string, conn io.ReadWriter) {
 	case "toggle":
 		app.requestToggle()
 	case "ping":
-		// Instance check - connection success is the answer
+		// Instance check: connection success is the answer
 	case "state":
 		reply(conn, app.state())
 	case "hold":
@@ -239,11 +239,9 @@ func (app *App) ipcCommand(cmd string, conn io.ReadWriter) {
 	}
 }
 
-// info tells the settings window which files and pad the keyboard uses
-// (load, save, device), and for the preview its monitor width (monw) and
-// daemon mode (daemon), so
-// it reads, edits and grabs the same ones: load (the file read, "" for the
-// defaults), save (where saves go), device ("" with no pad). Values quoted.
+// info tells the settings window what the keyboard uses: load (the file
+// read, "" for the defaults), save (where saves go), device ("" with no pad),
+// and for the preview monw (monitor width) and daemon. Values are quoted.
 func (app *App) info() string {
 	app.lock.Lock()
 	dev := app.padPath
