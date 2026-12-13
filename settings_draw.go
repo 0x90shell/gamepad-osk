@@ -64,6 +64,13 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 			}
 		}
 		vr := irect{rc.X + l.valueX, rc.Y, rc.W - l.valueX - in, rc.H}
+		width := func(s string) int32 {
+			w, _ := TTF3GetStringSize(r.font, s) // as renderText draws it
+			return w
+		}
+		tagW, _ := TTF3GetStringSize(r.fontSmall, movedTag)
+		room := valueRoom(rc.W-2*in, width(rowLabels[row.key]), vr.W, tagW, in, s.moved[row.key])
+		value = fitText(value, room, width)
 		r.renderText(r.font, value, tc, vr.f(), AlignRight)
 		if s.moved[row.key] {
 			mc := t.ModifierText

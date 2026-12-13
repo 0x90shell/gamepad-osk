@@ -146,10 +146,7 @@ func wrapWords(text string, maxW int32, width func(string) int32) []string {
 	var out []string
 	line := ""
 	for w := range strings.FieldsSeq(text) {
-		for r := []rune(w); width(w) > maxW && len(r) > 1; {
-			r = r[:len(r)-1]
-			w = string(r) + "\u2026"
-		}
+		w = fitText(w, maxW, width)
 		try := w
 		if line != "" {
 			try = line + " " + w
@@ -164,4 +161,25 @@ func wrapWords(text string, maxW int32, width func(string) int32) []string {
 		out = append(out, line)
 	}
 	return out
+}
+
+// fitText is text cut to maxW with an ellipsis; one rune and the ellipsis
+// when nothing shorter fits
+func fitText(text string, maxW int32, width func(string) int32) string {
+	for r := []rune(text); width(text) > maxW && len(r) > 1; {
+		r = r[:len(r)-1]
+		text = string(r) + "\u2026"
+	}
+	return text
+}
+
+// valueRoom is how wide a row's value may draw, right-aligned: up to the
+// label and a gap, and with the Moved tag at the value area's left, up to
+// the tag and a gap too
+func valueRoom(inner, labelW, valueW, tagW, gap int32, moved bool) int32 {
+	room := inner - labelW - gap
+	if moved {
+		room = min(room, valueW-tagW-gap)
+	}
+	return room
 }

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestSettingsStatePages(t *testing.T) {
@@ -393,6 +394,36 @@ func TestWrapWords(t *testing.T) {
 		if got := wrapWords(c.text, 10, width); !slices.Equal(got, c.want) {
 			t.Errorf("%q: %q, want %q", c.text, got, c.want)
 		}
+	}
+}
+
+// A value wider than its room is cut with an ellipsis to the longest start
+// that fits (one rune at least, so a room under that still overflows). Its
+// room runs to the label and a gap, and with the Moved tag, to the tag too
+func TestValueRoom(t *testing.T) {
+	width := func(s string) int32 { return int32(utf8.RuneCountInString(s)) } //nolint:gosec // G115: short test strings
+	for _, c := range []struct {
+		text string
+		room int32
+		want string
+	}{
+		{"Dark", 10, "Dark"},
+		{"Solarized Dark High Contrast", 10, "Solarized\u2026"},
+		{"Solarized", 1, "S\u2026"}, // one rune at least
+	} {
+		if got := fitText(c.text, c.room, width); got != c.want {
+			t.Errorf("%q in %d: %q, want %q", c.text, c.room, got, c.want)
+		}
+	}
+	// a 100-wide row, label 20, value area 45, tag 10, gap 4
+	if got := valueRoom(100, 20, 45, 10, 4, false); got != 76 {
+		t.Errorf("room without the tag %d, want 76: to the label", got)
+	}
+	if got := valueRoom(100, 20, 45, 10, 4, true); got != 31 {
+		t.Errorf("room with the tag %d, want 31: to the tag", got)
+	}
+	if got := valueRoom(100, 70, 45, 10, 4, true); got != 26 {
+		t.Errorf("room with the tag and a long label %d, want 26: to the label", got)
 	}
 }
 
