@@ -397,10 +397,11 @@ func (gp *GamepadReader) Open(devicePath string) bool {
 	gp.applyDevice(readDeviceInfo(resolvedPath))
 
 	if gp.rawButtons {
-		gp.SyncQuiet() // a button held while the window opens counts as held
-		// a d-pad held at open does not move the focus until pressed again (a held
-		// stick sends events all the time, so it navigates at its next event)
-		gp.navX, gp.navY, gp.dpadX, gp.dpadY = NavAxis{}, NavAxis{}, NavAxis{}, NavAxis{}
+		keys, ok := gp.readKeyState()
+		if !ok {
+			keys = [96]byte{}
+		}
+		gp.openSyncFrom(keys[:], gp.readAxes())
 	}
 	log.Printf("Opened gamepad: %s", path)
 	return true
@@ -473,6 +474,15 @@ func (gp *GamepadReader) SyncQuiet() {
 		keys = [96]byte{}
 	}
 	gp.syncQuietFrom(keys[:], gp.readAxes())
+}
+
+// openSyncFrom is the settings window's read at open: a button held while
+// the window opens counts as held, but a d-pad held does not move the focus
+// until pressed again (a held stick sends events all the time, so it
+// navigates at its next event)
+func (gp *GamepadReader) openSyncFrom(keys []byte, abs map[uint16]int32) {
+	gp.syncQuietFrom(keys, abs)
+	gp.navX, gp.navY, gp.dpadX, gp.dpadY = NavAxis{}, NavAxis{}, NavAxis{}, NavAxis{}
 }
 
 func (gp *GamepadReader) syncQuietFrom(keys []byte, abs map[uint16]int32) {

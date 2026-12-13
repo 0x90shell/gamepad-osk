@@ -254,6 +254,27 @@ func TestSyncQuietAxes(t *testing.T) {
 	}
 }
 
+// The settings window's read at open: a d-pad held (hat or buttons) and a
+// stick held do not move the focus; buttons held stay held; a new d-pad press
+// moves
+func TestRawOpenHeldDpad(t *testing.T) {
+	gp := rawReader(t, DefaultConfig(), "")
+	gp.axisRanges = map[uint16]axisRange{ABS_X: {-32768, 32767}}
+	gp.openSyncFrom(keyBits(BTN_EAST, BTN_DPAD_LEFT), map[uint16]int32{ABS_HAT0Y: 1, ABS_X: 32767})
+	if gp.dpadX.Direction != 0 || gp.dpadY.Direction != 0 || gp.navX.Direction != 0 {
+		t.Errorf("held at open: d-pad x %d, y %d, stick x %d; want 0, 0, 0",
+			gp.dpadX.Direction, gp.dpadY.Direction, gp.navX.Direction)
+	}
+	if !gp.btnHeld[BTN_EAST] {
+		t.Error("east held at open is not held")
+	}
+	gp.handleAxis(ABS_HAT0Y, 0)
+	gp.handleAxis(ABS_HAT0Y, 1)
+	if gp.dpadY.Direction != 1 {
+		t.Errorf("a new press after open: d-pad y %d, want 1", gp.dpadY.Direction)
+	}
+}
+
 // Raw mode: the triggers do nothing
 func TestRawTriggersQuiet(t *testing.T) {
 	gp := rawReader(t, DefaultConfig(), "")
