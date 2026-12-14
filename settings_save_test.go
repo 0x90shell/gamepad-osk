@@ -422,6 +422,10 @@ func TestSettingsConflict(t *testing.T) {
 	if ch := configChanges(s.orig, s.cfg); len(ch) != 1 || ch[0].key != "key_style" {
 		t.Errorf("after Use File, Save would write %v", ch)
 	}
+	// the window wears the file's theme, not the unsaved key style
+	if l := windowLook(s.orig); l.theme != "gruvbox" || l.round {
+		t.Errorf("after Use File: window look %+v, want gruvbox and the file's key style", l)
+	}
 	if s.titleNote() != unsavedNote {
 		t.Errorf("after Use File with an edit left: title %q, want Unsaved Changes", s.titleNote())
 	}
@@ -680,5 +684,21 @@ func TestLogSettingsChange(t *testing.T) {
 	}
 	if got.String() != want {
 		t.Errorf("logged:\n%s\nwant:\n%s", got.String(), want)
+	}
+}
+
+// The window's look follows the saved config: an edit alone leaves it, a
+// Save of the theme, shadow or key style moves it
+func TestWindowLookFollowsSave(t *testing.T) {
+	s, _ := savingState(t)
+	before := windowLook(s.orig)
+	s.cfg.Theme.Name, s.cfg.Theme.KeyShadow, s.cfg.Theme.KeyStyle = "nord", !s.cfg.Theme.KeyShadow, "rounded"
+	if windowLook(s.orig) != before {
+		t.Fatal("an unsaved edit changed the window's look")
+	}
+	s.control(ctlSave, false)
+	want := settingsLook{theme: "nord", shadow: !before.shadow, round: true}
+	if got := windowLook(s.orig); got != want {
+		t.Errorf("after Save: look %+v, want %+v", got, want)
 	}
 }

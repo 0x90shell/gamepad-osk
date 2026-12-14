@@ -167,10 +167,10 @@ func (w *settingsWindow) run() error {
 		return err
 	}
 	pad := settingsPad(u)
-	rend := NewRenderer(renderer, GetTheme(w.cfg.Theme.Name), u, pad, fnt)
+	look := windowLook(w.cfg)
+	rend := NewRenderer(renderer, GetTheme(look.theme), u, pad, fnt)
 	defer rend.Destroy()
-	rend.keyShadow = w.cfg.Theme.KeyShadow
-	rend.roundKeys = w.cfg.Theme.KeyStyle == "rounded"
+	rend.keyShadow, rend.roundKeys = look.shadow, look.round
 	monW := w.src.monW
 	if monW <= 0 {
 		mon, _ := GetPrimaryMonitor()
@@ -241,6 +241,16 @@ func (w *settingsWindow) run() error {
 			}
 		}
 		lastNote, lastDialog = logSettingsChange(state, lastNote, lastDialog)
+		if l := windowLook(state.orig); l != look {
+			// a Save or Use File took a new look: the window wears it, as the keyboard will
+			look = l
+			rend.theme = GetTheme(l.theme)
+			rend.setTextColors()
+			rend.flushTexCache()
+			rend.keyShadow, rend.roundKeys = l.shadow, l.round
+			Debugf("Settings look: %s shadow=%v round=%v", l.theme, l.shadow, l.round)
+			rend.MarkDirty()
+		}
 		if rend.dirtyFrames > 0 {
 			ow, oh := SDL3GetRenderOutputSize(renderer)
 			l := layoutSettings(ow, oh, u, len(pageLabels))
@@ -433,4 +443,15 @@ func (w *settingsWindow) inputLoop() {
 		}
 		t.Stop()
 	}
+}
+
+// settingsLook is how the window is drawn: the saved config's theme and key
+// style, never the unsaved edits (the preview shows those)
+type settingsLook struct {
+	theme         string
+	shadow, round bool
+}
+
+func windowLook(cfg Config) settingsLook {
+	return settingsLook{theme: cfg.Theme.Name, shadow: cfg.Theme.KeyShadow, round: cfg.Theme.KeyStyle == "rounded"}
 }
