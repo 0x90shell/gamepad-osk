@@ -23,8 +23,8 @@ func TestSettingsStatePages(t *testing.T) {
 		t.Errorf("back on Look, focus %s, want the row left there (key_shadow)", s.focused().key)
 	}
 	s.control(ctlPrevPage, false)
-	if s.page != pageButtons {
-		t.Errorf("before the first page: %d, want it wraps to Buttons", s.page)
+	if s.page != pageTest {
+		t.Errorf("before the first page: %d, want it wraps to the pad test", s.page)
 	}
 	s.control(ctlNextPage, false)
 	if s.page != pageLook {

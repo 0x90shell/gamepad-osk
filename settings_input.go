@@ -11,6 +11,7 @@ const (
 	ctlPrevPage
 	ctlNextPage
 	ctlSave
+	ctlLeaveTest // the pad test's leave: back to Buttons
 )
 
 // padRouter turns raw buttons into window controls. The places are fixed;

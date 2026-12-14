@@ -362,7 +362,8 @@ func TestRuleRangeMissing(t *testing.T) {
 	ruleRange("theme")
 }
 
-// Rows per page: three pages, none over ten rows, the new rows where the plan puts them
+// Rows per page: three pages of rows and the pad test with none, none over
+// ten rows, the new rows where the plan puts them
 func TestSettingsPages(t *testing.T) {
 	pages := map[int][]string{}
 	for _, r := range settingsRows(DefaultConfig()) {
@@ -377,8 +378,8 @@ func TestSettingsPages(t *testing.T) {
 	if !reflect.DeepEqual(pages, want) {
 		t.Errorf("pages %v\nwant %v", pages, want)
 	}
-	if len(pageLabels) != len(want) {
-		t.Errorf("%d page labels for %d pages", len(pageLabels), len(want))
+	if len(pageLabels) != len(want)+1 || pageLabels[pageTest] != "Pad Test" {
+		t.Errorf("page labels %q for %d pages of rows and the pad test", pageLabels, len(want))
 	}
 }
 

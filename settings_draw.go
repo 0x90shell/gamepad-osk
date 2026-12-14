@@ -21,7 +21,7 @@ func printedName(p ControllerProfile, name string) string {
 
 // drawSettings draws the window but the preview; it returns where an open
 // dialog went
-func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnapshot) *dialogBoxes {
+func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnapshot, pv *padTestView) *dialogBoxes {
 	t := r.theme
 	setColor(r.renderer, t.Bg)
 	SDL3RenderClear(r.renderer)
@@ -39,7 +39,11 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 			bg, tc = t.ModifierActiveBg, t.ModifierActiveText
 		}
 		r.fillBorderedShape(rc.f(), keyRadius(rc.H), bg, t.KeyBorder, 1, false)
-		r.renderText(r.fontSmall, pageLabels[i], tc, rc.f(), AlignCenter)
+		label := fitText(pageLabels[i], rc.W-l.pad, func(s string) int32 {
+			w, _ := TTF3GetStringSize(r.fontSmall, s)
+			return w
+		})
+		r.renderText(r.fontSmall, label, tc, rc.f(), AlignCenter)
 	}
 
 	// Rows as key cells, the focused one in the cursor's colours
@@ -82,6 +86,10 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 	}
 
 	footer := settingsFooter(snap.confirm, snap.back, snap.open, snap.hasWest)
+	if s.page == pageTest {
+		drawPadTest(r, pv, padTestArea(l), l.u, snap, s.cfg.Gamepad.Deadzone)
+		footer = testFooter(snap.back, snap.open)
+	}
 	var boxes *dialogBoxes
 	if s.dialog != nil {
 		b := drawDialog(r, l, s.dialog)

@@ -128,7 +128,7 @@ func (s *settingsState) dialogInput(in settingsInput) {
 		s.pick(d.choices[len(d.choices)-1])
 	case ctlNone:
 		d.sel = min(max(d.sel+in.dx, 0), len(d.choices)-1)
-	case ctlPrevPage, ctlNextPage, ctlSave:
+	case ctlPrevPage, ctlNextPage, ctlSave, ctlLeaveTest:
 	}
 }
 

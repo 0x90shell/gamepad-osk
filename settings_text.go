@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 )
 
-var pageLabels = []string{pageLook: "Look", pagePad: "Pad and Typing", pageButtons: "Buttons"}
+var pageLabels = []string{pageLook: "Look", pagePad: "Pad and Typing", pageButtons: "Buttons", pageTest: "Pad Test"}
 
 var rowLabels = map[string]string{
 	"theme":            "Theme",

@@ -19,13 +19,15 @@ const settingsAppID = "gamepad-osk-settings"
 
 // padSnapshot is what the input side sends main: inputs and the pad's state
 type padSnapshot struct {
-	ins     []settingsInput
-	open    bool
-	profile ControllerProfile
-	hasWest bool
-	confirm string // the pad place that confirms (a, or b when Type is on b)
-	back    string
-	pad     previewPad // what auto picks on this pad, for the preview
+	ins      []settingsInput
+	open     bool
+	profile  ControllerProfile
+	hasWest  bool
+	confirm  string // the pad place that confirms (a, or b when Type is on b)
+	back     string
+	pad      previewPad // what auto picks on this pad, for the preview
+	live     padLive    // the pad now, for the pad test
+	testHint bool       // the pad test's back place is held: show the hint
 }
 
 type settingsWindow struct {
@@ -33,6 +35,7 @@ type settingsWindow struct {
 	file    saveFile // the file Save edits, as read
 	src     settingsSources
 	focused atomic.Bool
+	onTest  atomic.Bool   // the pad test is shown with no dialog: its hold leaves
 	focusCh chan struct{} // wakes the input side on a focus change
 	stop    chan struct{}
 	snaps   chan padSnapshot
@@ -178,6 +181,8 @@ func (w *settingsWindow) run() error {
 	}
 	prev := &preview{sdl: renderer, layout: LayoutQWERTY, dump: os.Getenv("GAMEPAD_OSK_TEST_DUMP")}
 	defer prev.release() // before the renderer goes (deferred above, so it runs after)
+	padView := &padTestView{}
+	defer padView.release()
 
 	if os.Getenv("GAMEPAD_OSK_TEST_ASSUME_FOCUS") == "1" {
 		// the bench's headless compositors have no keyboard, so no focus ever comes
@@ -210,6 +215,7 @@ func (w *settingsWindow) run() error {
 	}()
 
 	lastLayout, lastNote, lastDialog, lastBoxes := "", "", "none", ""
+	lastPage, lastTest := state.page, ""
 	for !state.closing {
 		var ev sdlEvent
 		var ok bool
@@ -241,6 +247,18 @@ func (w *settingsWindow) run() error {
 			}
 		}
 		lastNote, lastDialog = logSettingsChange(state, lastNote, lastDialog)
+		if t := state.page == pageTest && state.dialog == nil; t != w.onTest.Load() {
+			w.onTest.Store(t)
+			notify(w.focusCh) // the input side sends the pad as it is now
+		}
+		if state.page != lastPage {
+			Debugf("Settings page: %s", pageLabels[state.page])
+			lastPage = state.page
+		}
+		if s := fmt.Sprintf("held [%s] hint %v", heldNames(snap.live), snap.testHint); state.page == pageTest && s != lastTest {
+			Debugf("Settings pad test: %s", s) // what a test can see lit
+			lastTest = s
+		}
 		if l := windowLook(state.orig); l != look {
 			// a Save or Use File took a new look: the window wears it, as the keyboard will
 			look = l
@@ -254,15 +272,23 @@ func (w *settingsWindow) run() error {
 		if rend.dirtyFrames > 0 {
 			ow, oh := SDL3GetRenderOutputSize(renderer)
 			l := layoutSettings(ow, oh, u, len(pageLabels))
-			if s := fmt.Sprintf("%dx%d u=%d rows=%v footer=%v preview=%v", ow, oh, u, l.rows, l.footer, l.preview); s != lastLayout {
+			s := fmt.Sprintf("%dx%d u=%d rows=%v footer=%v preview=%v", ow, oh, u, l.rows, l.footer, l.preview)
+			if state.page == pageTest {
+				pl := layoutPadTest(padTestArea(l), u)
+				s += fmt.Sprintf(" padtest=%s picture={%d %d %d %d} scale=%.3f", outlineNames[outlineFor(snap.profile.ID)],
+					int32(pl.ox), int32(pl.oy), pl.picW, pl.picH, pl.scale)
+			}
+			if s != lastLayout {
 				Debugf("Settings layout: %s", s)
 				lastLayout = s
 			}
 			rend.dirtyFrames--
 			// the preview renders to its own target first, then the window's frame
-			prev.update(previewKey{cfg: pictureConfig(state.cfg), pad: snap.pad, monW: monW,
-				daemon: w.src.daemon, boxW: l.preview.W, boxH: l.preview.H})
-			if b := drawSettings(rend, l, state, snap); b != nil {
+			if state.page != pageTest {
+				prev.update(previewKey{cfg: pictureConfig(state.cfg), pad: snap.pad, monW: monW,
+					daemon: w.src.daemon, boxW: l.preview.W, boxH: l.preview.H})
+			}
+			if b := drawSettings(rend, l, state, snap, padView); b != nil {
 				if s := fmt.Sprintf("panel=%v title=%v lines=%v choices=%v", b.panel, b.title, b.lines, b.choices); s != lastBoxes {
 					Debugf("Settings dialog boxes: %s", s)
 					lastBoxes = s
@@ -270,7 +296,9 @@ func (w *settingsWindow) run() error {
 			} else {
 				lastBoxes = ""
 			}
-			prev.draw(l.preview, state.cfg.Window.Opacity, u, rend.theme.KeyBorder)
+			if state.page != pageTest {
+				prev.draw(l.preview, state.cfg.Window.Opacity, u, rend.theme.KeyBorder)
+			}
 			SDL3RenderPresent(renderer)
 		}
 	}
@@ -339,19 +367,29 @@ func (w *settingsWindow) inputLoop() {
 	var router *padRouter
 	wasFocused := false
 	var grab settingsGrab
+	var test *padTest // the leave hold; it leaves only while the test is shown
+	hint := false
 	snapshot := func() padSnapshot {
 		s := padSnapshot{open: gp.Fd() >= 0, profile: gp.Profile(), hasWest: gp.HasButton("x"),
-			confirm: "a", back: "b"}
+			confirm: "a", back: "b", live: gp.live(), testHint: hint}
 		s.pad = gp.previewPad()
 		if router != nil {
 			s.confirm, s.back = router.confirm, router.back
 		}
 		return s
 	}
+	// forget lets go of every held button: a release after a page change does nothing
+	forget := func() {
+		router.fine = false
+		clear(router.seen)
+	}
 	opened := func() {
 		router = newPadRouter(gp.config.Gamepad, w.cfg.Gamepad.Buttons.Press)
+		test, hint = newPadTest(gp.config.Gamepad, router.back), false
 		w.send(snapshot())
 	}
+	var lastLive padLive
+	lastHint, wasTest := false, false
 	// a device named on the command line is used or nothing; one the keyboard
 	// reported may be gone, then the usual search
 	if gp.Open(w.src.device) || w.src.device != "" && !w.src.deviceFlag && gp.Open("") {
@@ -379,13 +417,18 @@ func (w *settingsWindow) inputLoop() {
 			}
 		}
 		focused := w.focused.Load()
-		if wasFocused && !focused && router != nil {
-			// buttons let go while unfocused are not seen: forget the held ones
-			router.fine = false
-			clear(router.seen)
+		onTest := w.onTest.Load()
+		if router != nil && (wasFocused && !focused || onTest != wasTest) {
+			// buttons let go while unfocused are not seen, and on a page change
+			// a button held from before must not act: forget the held ones
+			forget()
+			test.reset()
+			hint = false
 		}
-		wasFocused = focused
+		fresh := onTest != wasTest // the test opened or closed: send the pad as it is
+		wasFocused, wasTest = focused, onTest
 		var ins []settingsInput
+		leave := false
 		if gp.Fd() >= 0 {
 			for _, a := range gp.ReadEvents() {
 				if !w.focused.Load() {
@@ -393,17 +436,32 @@ func (w *settingsWindow) inputLoop() {
 				}
 				switch a.Type { //nolint:exhaustive // raw mode: the reader sends only these two
 				case ActionNavigate:
-					ins = append(ins, settingsInput{dx: a.DX, dy: a.DY, fine: router != nil && router.fine})
+					ins = append(ins, settingsInput{dx: a.DX, dy: a.DY, fine: router != nil && router.fine, pad: true})
 				case ActionButton:
 					if router != nil {
+						leave = test.button(a.Code, a.Pressed, time.Now()) || leave
 						if c := router.button(a.Code, a.Pressed); c != ctlNone {
-							ins = append(ins, settingsInput{ctl: c, fine: router.fine})
+							ins = append(ins, settingsInput{ctl: c, fine: router.fine, pad: true})
 						}
 					}
 				}
 			}
 			if gp.Fd() < 0 {
+				test.reset() // a hold must not run out after the pad is gone
+				hint, leave = false, false
 				w.send(snapshot()) // the pad went away
+			}
+		}
+		var next time.Time // the pad test's next deadline
+		if onTest && test != nil {
+			var held bool
+			held, hint, next = test.tick(time.Now())
+			if leave || held {
+				// B's release and LB's or RB's must not act on the page left to
+				ins = append(ins, settingsInput{ctl: ctlLeaveTest, pad: true})
+				forget()
+				test.reset()
+				hint, next = false, time.Time{}
 			}
 		}
 		g, ug := grab.step(time.Now(), gp.Fd() >= 0, w.cfg.Gamepad.Grab, w.focused.Load(), gp.AnyButtonHeld())
@@ -413,10 +471,15 @@ func (w *settingsWindow) inputLoop() {
 		case ug:
 			gp.Ungrab()
 		}
-		if len(ins) > 0 {
+		var live padLive
+		if onTest && focused {
+			live = gp.live()
+		}
+		if len(ins) > 0 || fresh || onTest && focused && (live != lastLive || hint != lastHint) {
 			s := snapshot()
 			s.ins = ins
 			w.send(s)
+			lastLive, lastHint = live, hint
 		}
 		wait := 2 * time.Second
 		var ready <-chan struct{}
@@ -430,6 +493,9 @@ func (w *settingsWindow) inputLoop() {
 			}
 			if !grab.since.IsZero() {
 				wait = min(wait, 20*time.Millisecond)
+			}
+			if !next.IsZero() {
+				wait = min(wait, max(time.Until(next), time.Millisecond))
 			}
 		}
 		t := time.NewTimer(wait)

@@ -104,6 +104,9 @@ func (s *settingsState) changed() bool { return len(configChanges(s.orig, s.cfg)
 
 // change steps the focused row; fine steps sliders by one grid unit
 func (s *settingsState) change(dir int, fine bool) {
+	if len(s.pageRows()) == 0 {
+		return // the pad test: no rows
+	}
 	step := 0
 	if fine {
 		step = 1
@@ -121,8 +124,7 @@ func (s *settingsState) change(dir int, fine bool) {
 // navigate moves the focus up and down (stopping at the ends) and changes
 // the value left and right
 func (s *settingsState) navigate(dx, dy int, fine bool) {
-	if dy != 0 {
-		n := len(s.pageRows())
+	if n := len(s.pageRows()); dy != 0 && n > 0 {
 		s.focus[s.page] = min(max(s.focus[s.page]+dy, 0), n-1)
 	}
 	if dx != 0 {
@@ -137,7 +139,15 @@ func (s *settingsState) control(c settingsControl, fine bool) {
 	case ctlConfirm:
 		s.change(1, fine)
 	case ctlBack:
+		if s.page == pageTest {
+			s.page = pageButtons // Esc on the pad test goes back, as the pad's leave
+			return
+		}
 		s.requestClose()
+	case ctlLeaveTest:
+		if s.page == pageTest {
+			s.page = pageButtons
+		}
 	case ctlPrevPage:
 		s.page = (s.page + n - 1) % n
 	case ctlNextPage:
@@ -153,12 +163,16 @@ type settingsInput struct {
 	ctl    settingsControl
 	dx, dy int
 	fine   bool
+	pad    bool // from the pad: on the pad test only its leave acts
 }
 
 func (s *settingsState) apply(in settingsInput) {
 	if s.dialog != nil {
 		s.dialogInput(in)
 		return
+	}
+	if s.page == pageTest && in.pad && in.ctl != ctlLeaveTest {
+		return // the buttons and sticks are being tested
 	}
 	if in.ctl != ctlNone {
 		s.control(in.ctl, in.fine)

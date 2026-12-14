@@ -18,11 +18,13 @@ const (
 	rowSlider
 )
 
-// Settings pages: the look, the pad and typing, the button mapping
+// Settings pages: the look, the pad and typing, the button mapping, the pad
+// test (no rows)
 const (
 	pageLook = iota
 	pagePad
 	pageButtons
+	pageTest
 )
 
 type settingsRow struct {
