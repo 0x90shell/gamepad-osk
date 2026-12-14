@@ -268,7 +268,7 @@ func (app *App) Run() error {
 
 	inj, err := NewInjector()
 	if err != nil {
-		log.Print(colorRed("Warning: key injection disabled - " + err.Error()))
+		log.Print(colorRed("Warning: key injection disabled: " + err.Error()))
 		logPermissionFix()
 		log.Printf("The on-screen keyboard will display but cannot send keystrokes.")
 	}

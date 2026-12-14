@@ -1,6 +1,6 @@
 package main
 
-// Settings window texts: a label per row and a text per value. English only for now.
+// Settings window texts: a label per row and a text per value. English only.
 
 import (
 	"fmt"

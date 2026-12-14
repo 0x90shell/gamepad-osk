@@ -363,7 +363,7 @@ func (gp *GamepadReader) Open(devicePath string) bool {
 		if errStr != gp.lastOpenErr {
 			gp.lastOpenErr = errStr
 			if os.IsPermission(err) {
-				log.Print(colorRed("Error: cannot read " + path + " - permission denied"))
+				log.Print(colorRed("Error: cannot read " + path + ": permission denied"))
 				logPermissionFix()
 			} else {
 				log.Printf("Error opening %s: %v", path, err)

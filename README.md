@@ -277,6 +277,8 @@ Changes made on the keyboard (Theme key, Shift + up/down, Start) are saved by ed
 
 A bad value, an unknown key or section, or a key set twice prints a warning with its line number, at start and in `gamepad-osk --setup`. The app uses the default (or the nearest allowed value, for opacity, deadzone, long_press_ms and unit_size) and starts.
 
+Buttons also take their place (`south`, `east`, `west`, `north`) or PlayStation names (`cross`, `circle`, `square`, `triangle`, `l1`, `r1`, `l2`, `r2`, `share` or `create`, `options`). The file keeps the name you wrote.
+
 A button used for two actions puts every button back to its default, with a warning naming the clash. The file is not changed, so the warning returns at each start until you fix the line. A stick click already has Caps Lock or left click. With the mouse off, the click buttons and the mouse stick click are free.
 
 `gamepad-osk --help` shows which config file is in use. `config.example` lists every option.

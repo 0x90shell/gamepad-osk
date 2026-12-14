@@ -516,7 +516,7 @@ func migrateFromTOML(tomlPath, newPath string) error {
 		log.Printf("Warning: could not rename %s to %s: %v", tomlPath, bakPath, err)
 	}
 
-	log.Printf("Migrated %s → %s (old file renamed to %s)", tomlPath, newPath, bakPath)
+	log.Printf("Migrated %s to %s; the old file is now %s", tomlPath, newPath, bakPath)
 	return nil
 }
 
@@ -620,7 +620,7 @@ func loadConfig(overridePath string, create bool) Config {
 	}
 
 	if bottomMarginCompat(&cfg) {
-		log.Printf("Warning: both 'margin' and deprecated 'bottom_margin' are set; using 'margin = %d'. Remove 'bottom_margin' from your config.", cfg.Window.Margin)
+		log.Printf("Warning: margin and bottom_margin are both set; using margin = %d. Remove bottom_margin.", cfg.Window.Margin)
 	}
 
 	// Auto-create user config if it doesn't exist (not with --config).
@@ -1186,7 +1186,7 @@ func buttonRule(name string, emptyOK bool, get func(*Config) *string) configRule
 			return !ok
 		},
 		msg: func(c Config) string {
-			return fmt.Sprintf("%s = %q is not a button (use a, b, x, y, lb, rb, lt, rt, start, select, or a place: south, east, west, north, or a PlayStation name: cross, circle, square, triangle, l1, r1, l2, r2, share, options)", name, *get(&c))
+			return fmt.Sprintf("%s = %q is not a button (a, b, x, y, lb, rb, lt, rt, start or select; the README lists other names)", name, *get(&c))
 		},
 		fix: func(c *Config, def Config) string { *get(c) = *get(&def); return *get(c) },
 	}
