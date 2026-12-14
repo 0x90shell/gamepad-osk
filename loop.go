@@ -539,6 +539,10 @@ func (app *App) checkTimers() {
 			kb.FlashKey(KEY_LEFTMETA)
 			app.out().Flash("Super Pressed")
 		}
+		if kb.OpenSettings {
+			kb.OpenSettings = false
+			app.openSettings()
+		}
 		app.out().MarkDirty()
 	}
 	if kb.CheckAltTabTimeout(app.inj) {

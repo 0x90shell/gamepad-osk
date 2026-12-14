@@ -26,6 +26,7 @@ type KeyboardState struct {
 	AccentPopup     *AccentPopupState
 	SkipPress       bool // popup cancelled, the next release types nothing
 	LoneSuper       bool // Super hold fired, sent alone
+	OpenSettings    bool // Theme hold fired: open the settings window
 	targetX         float64
 	targetXSet      bool
 
@@ -364,14 +365,13 @@ func (kb *KeyboardState) clock() time.Time {
 }
 
 // HasHold says whether holding the press button on key does something else
-// than a tap: Super always, a vowel while Shift is on (the accent popup)
+// than a tap: Super and Theme always, a vowel while Shift is on (the accent popup)
 func (kb *KeyboardState) HasHold(key KeyDef) bool {
-	return key.ModifierType == "meta" || len(key.Accents) > 0 && kb.ShiftActive
+	return key.ModifierType == "meta" || key.Label == themeKeyLabel || len(key.Accents) > 0 && kb.ShiftActive
 }
 
 func (kb *KeyboardState) StartLongPress() {
-	key := kb.CurrentKey()
-	if len(key.Accents) > 0 || key.ModifierType == "meta" {
+	if kb.HasHold(kb.CurrentKey()) {
 		kb.LongPressStart = kb.clock()
 		kb.LongPressActive = true
 		kb.HoldStep = 0
@@ -453,6 +453,17 @@ func (kb *KeyboardState) CheckLongPress(thresholdMs int) bool {
 			kb.LoneSuper = true
 			return true
 		}
+		if key.Label == themeKeyLabel {
+			// The release must not change the theme; armed modifiers are used up as by a tap
+			kb.CancelLongPress()
+			kb.SkipPress = true
+			kb.OpenSettings = true
+			if !kb.ShiftHeld {
+				kb.ShiftActive = false
+			}
+			kb.clearArmed()
+			return true
+		}
 		if len(key.Accents) > 0 {
 			kb.AccentPopup = &AccentPopupState{Accents: key.Accents, Selected: 0}
 			kb.CancelLongPress()
@@ -487,7 +498,7 @@ func (kb *KeyboardState) KeyHint() []HintItem {
 	}
 	switch {
 	case key.Label == themeKeyLabel:
-		return shift("Previous Theme")
+		return append(shift("Previous Theme"), hold("Settings", "")...)
 	case kb.mouseSpeedKey(key) && key.Code == KEY_UP:
 		return shift("Mouse Speed Up")
 	case kb.mouseSpeedKey(key):

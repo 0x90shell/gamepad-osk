@@ -24,7 +24,7 @@ func holdKeyboard(t *testing.T) (*KeyboardState, *time.Time) {
 	return kb, &now
 }
 
-// Super always has a hold; a vowel only while Shift is on; Theme not yet
+// Super and Theme always have a hold; a vowel only while Shift is on
 func TestHasHold(t *testing.T) {
 	kb, _ := holdKeyboard(t)
 	for _, tc := range []struct {
@@ -34,7 +34,7 @@ func TestHasHold(t *testing.T) {
 	}{
 		{"Super", false, true}, {"Super", true, true},
 		{"e", true, true}, {"e", false, false}, {"a", true, true},
-		{"q", true, false}, {themeKeyLabel, false, false}, {"Shift", true, false},
+		{"q", true, false}, {themeKeyLabel, false, true}, {themeKeyLabel, true, true}, {"Shift", true, false},
 	} {
 		kb.ShiftActive = tc.shift
 		cursorOn(t, kb, tc.label)

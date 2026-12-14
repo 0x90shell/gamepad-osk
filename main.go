@@ -254,6 +254,11 @@ func main() {
 
 	app := NewApp(config)
 	app.restartErr = selfErr
+	if selfErr == nil {
+		setsid, _ := exec.LookPath("setsid")
+		l := newSettingsLaunch(self, configPath, opts.device, setsid, opts.verbose, startEnv)
+		app.settings = &l
+	}
 	if daemon {
 		app.daemon = true
 		app.visible = false

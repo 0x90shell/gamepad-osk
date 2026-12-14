@@ -66,6 +66,10 @@ type App struct {
 	restart    atomic.Bool     // Run returned for a restart: main runs the binary again
 	restartErr error           // why a restart cannot find the binary, set at start
 
+	// the Theme key's hold opens the settings window: nil when the binary is not found
+	settings      *settingsLaunch
+	startSettings func(settingsLaunch) error // tests replace it
+
 	layerClosedAt time.Time // last time the compositor closed the layer surface
 	followedAt    time.Time // last check for a program started while shown
 
