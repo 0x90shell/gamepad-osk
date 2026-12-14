@@ -1,11 +1,12 @@
 # gamepad-osk configuration
 
 [theme]
-name = matrix                # see --help for the list (saved when changed on the keyboard)
+name = matrix                # theme name (--help lists them); saved when changed on the keyboard
 key_style = square           # square or rounded
 key_shadow = true            # drop shadow under keys
-key_hints = pad              # button hint on Backspace, Space, Enter, Shift and Caps: pad (its own icons), pad_color, generic, text (its names) or off
-legend = false               # lines under the keys saying what the other buttons do, drawn like key_hints
+# key_hints: pad (the pad's own icons), pad_color, generic, text (names) or off
+key_hints = pad              # button hints on Backspace, Space, Enter, Shift and Caps
+legend = false               # lines under the keys for the other buttons, styled like key_hints
 
 [window]
 position = bottom            # bottom or top (saved when changed on the keyboard)
@@ -22,17 +23,19 @@ repeat_rate_ms = 80          # ms between repeats (20-500)
 follow_caps_lock = true      # follow a physical Caps Lock (false = send letters as shown)
 
 [gamepad]
-# driver fixes, decided for each pad that connects: auto suits almost every pad
-swap_xy = auto               # auto = trade x and y on Xbox pads (xpad, xpadneo, xone or an Xbox name), true = always, false = never
-swap_ab = auto               # auto = trade a and b on the Switch 2 Pro (hid-nintendo), true = always, false = never; not for confirm on the right
+# driver fixes per pad: auto (suits almost every pad), true (always) or false (never)
+swap_xy = auto               # auto trades x and y on Xbox pads (xpad, xpadneo, xone, Xbox names)
+swap_ab = auto               # auto trades a and b on the Switch 2 Pro (hid-nintendo) only
 # your choices
 device =                     # empty = auto-detect, or /dev/input/eventX
 grab = true                  # grab device when visible (prevents input bleed to game)
 deadzone = 0.25              # stick deadzone (0.05-0.65)
 nav_curve = 0                # 0-100, a small nav stick tilt repeats slower (0 = off)
 long_press_ms = 500          # ms to hold for the accent popup or a lone Super (200-2000)
-controller = auto            # button names: auto (first-party pads by ID, else generic), xbox, xbox360, playstation, ps4, ps3, nintendo, 8bitdo, generic
-mouse_stick = right          # left or right - nav uses the other stick
+# controller: auto (first-party pads by ID, else generic), xbox, xbox360, playstation,
+#   ps4, ps3, nintendo, 8bitdo or generic
+controller = auto            # button names on the keyboard
+mouse_stick = right          # left or right; nav uses the other stick
 toggle_combo =               # built-in show/hide combo (empty = disabled, use --toggle/evsieve)
                              # format: button+button (2-4 buttons, + separated)
                              # buttons: a, b, x, y, lb, rb, lt, rt, l3, r3, start, select, guide,
@@ -42,15 +45,15 @@ combo_period_ms = 200        # ms window for all combo buttons to be held (50-20
 
 [gamepad.buttons]
 # button names: a, b, x, y, lb, rb, lt, rt, start, select
-# a, b, x, y are places: bottom, right, left, top. Confirm on the right: press = b, close = a
+# a, b, x, y are places: bottom, right, left, top. Confirm right: press = b, close = a
 # one action per button: if two actions share a button, all buttons use the defaults
 press = a                    # press highlighted key
 close = b                    # close keyboard (daemon mode: hides instead)
 backspace = x                # backspace
 space = y                    # space
 shift = lt                   # shift (hold)
-# stick clicks: the mouse stick's click is left click, the other is Caps Lock (they follow mouse_stick); l3 and r3 are not used here
-# with [mouse] enabled = false, the click buttons and the mouse stick's click are free for other actions
+# stick clicks follow mouse_stick: its click is left click, the other is Caps Lock (not l3/r3 here)
+# with [mouse] enabled = false, the click buttons and the mouse stick's click are free
 enter = rt                   # enter
 left_click = rb              # left mouse button (hold to drag)
 right_click = lb             # right mouse button
@@ -59,4 +62,4 @@ position_toggle = start      # toggle keyboard top/bottom (empty = disabled)
 [mouse]
 enabled = true               # the mouse: cursor on mouse_stick, and the clicks
 sensitivity = 10             # 1-50, higher = faster cursor (Shift+up/down adjusts live and saves)
-curve = 0                    # 0-100, a small tilt moves the cursor slower, full tilt unchanged (0 = off)
+curve = 0                    # 0-100, a small tilt moves the cursor slower (0 = off)
