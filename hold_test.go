@@ -161,6 +161,36 @@ func TestShiftLabelOf(t *testing.T) {
 	}
 }
 
+// The corner shows what Shift types, but not on letters, modifiers, or a key
+// Shift already changed
+func TestCornerLabel(t *testing.T) {
+	kb := NewKeyboardState(LayoutQWERTY)
+	for _, tc := range []struct {
+		label              string
+		shift, caps, mouse bool
+		want               string
+	}{
+		{"1", false, false, true, "!"},
+		{"1", false, true, true, "!"},
+		{"1", true, false, true, ""},
+		{"[", false, false, true, "{"},
+		{"q", false, false, true, ""},
+		{"q", true, false, true, ""},
+		{"q", false, true, true, ""},
+		{"↑", false, false, true, "⟹"},
+		{"↓", false, false, true, "⟾"},
+		{"↑", false, false, false, ""},
+		{"←", false, false, true, ""},
+		{"Shift", false, false, true, ""},
+	} {
+		kb.ShiftActive, kb.CapsActive, kb.MouseOff = tc.shift, tc.caps, !tc.mouse
+		cursorOn(t, kb, tc.label)
+		if got := kb.CornerLabel(kb.CurrentKey()); got != tc.want {
+			t.Errorf("%s, Shift %v, Caps %v, mouse %v: %q, want %q", tc.label, tc.shift, tc.caps, tc.mouse, got, tc.want)
+		}
+	}
+}
+
 // With the mouse off, Shift+Up and Shift+Down go to the PC; with it on they
 // change the mouse speed and send nothing
 func TestShiftArrowsMouseOff(t *testing.T) {

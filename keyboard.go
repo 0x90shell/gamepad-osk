@@ -429,6 +429,15 @@ func (kb *KeyboardState) ShiftLabelOf(key KeyDef) string {
 	return key.ShiftLabel
 }
 
+// CornerLabel is the Shift mark in a key's top right corner. Letters get none
+// (Shift for capitals needs no hint), and neither does a key Shift already changed.
+func (kb *KeyboardState) CornerLabel(key KeyDef) string {
+	if key.IsModifier || isLetter(key) || kb.Shifted(key) {
+		return ""
+	}
+	return kb.ShiftLabelOf(key)
+}
+
 // mouseSpeedKey: Up and Down change the mouse speed with Shift, while the mouse is on
 func (kb *KeyboardState) mouseSpeedKey(key KeyDef) bool {
 	return !kb.MouseOff && (key.Code == KEY_UP || key.Code == KEY_DOWN)

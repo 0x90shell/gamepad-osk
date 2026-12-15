@@ -555,16 +555,17 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 	}
 	r.renderText(labelFont, r.drawable(labelFont, label), tc, rect, AlignCenter)
 
-	// Shift hint (top-right)
-	if shiftLabel := kb.ShiftLabelOf(key); shiftLabel != "" && !key.IsModifier && !isCursor {
-		if !kb.Shifted(key) {
-			hintFont := r.fontSmall
-			if r.fontGlyph != nil && hasPromptfontRune(shiftLabel) {
-				hintFont = r.fontGlyph
-			}
-			r.renderText(hintFont, r.drawable(hintFont, shiftLabel), t.ModifierText,
-				FRect{X: float32(x), Y: float32(y), W: float32(w - 4), H: float32(h)}, AlignTopRight)
+	// Shift mark (top-right). The cursor's key keeps it, in its label colour.
+	if mark := kb.CornerLabel(key); mark != "" {
+		hintFont, c := r.fontSmall, t.ModifierText
+		if r.fontGlyph != nil && hasPromptfontRune(mark) {
+			hintFont = r.fontGlyph
 		}
+		if isCursor || flashed {
+			c = tc
+		}
+		r.renderText(hintFont, r.drawable(hintFont, mark), c,
+			FRect{X: float32(x), Y: float32(y), W: float32(w - 4), H: float32(h)}, AlignTopRight)
 	}
 
 	// Pad badge: icon, or a name chip (top-left)
