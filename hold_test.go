@@ -446,6 +446,40 @@ func TestKeyClockPlace(t *testing.T) {
 	}
 }
 
+// On rounded keys every corner mark moves in by the clock's extra inset, rounded up to whole pixels;
+// square keys keep their places
+func TestCornerMarksInset(t *testing.T) {
+	const x, y, w = 100, 50, 70
+	for _, h := range []int32{24, 48, 59, 96} {
+		if got := shiftMarkRect(x, y, w, h, false); got != (FRect{X: x, Y: y, W: w - 4, H: float32(h)}) {
+			t.Errorf("key %d square: Shift mark box %+v", h, got)
+		}
+		if got := cornerRect(x, y, w, h, false); got != (FRect{X: x, Y: y, W: w - 3, H: float32(h - 3)}) {
+			t.Errorf("key %d square: corner box %+v", h, got)
+		}
+		if got := chipInset(h, false); got != max32(3, h/14) {
+			t.Errorf("key %d square: chip inset %d", h, got)
+		}
+		// text and icons move whole pixels (a fraction blurs them), rounded up to stay off the arc
+		in := float32(math.Ceil(float64(markInset(h, true) - markInset(h, false))))
+		if in < keyRadius(h)*0.293 {
+			t.Errorf("key %d: inset %v is on the arc", h, in)
+		}
+		near := func(a float32) bool { return a > in-0.001 && a < in+0.001 }
+		sq, rd := shiftMarkRect(x, y, w, h, false), shiftMarkRect(x, y, w, h, true)
+		if !near(rd.Y-sq.Y) || !near((sq.X+sq.W)-(rd.X+rd.W)) {
+			t.Errorf("key %d rounded: Shift mark moved %v down, %v left, want %v", h, rd.Y-sq.Y, (sq.X+sq.W)-(rd.X+rd.W), in)
+		}
+		sq, rd = cornerRect(x, y, w, h, false), cornerRect(x, y, w, h, true)
+		if !near(sq.W-rd.W) || !near(sq.H-rd.H) {
+			t.Errorf("key %d rounded: corner icon moved %v left, %v up, want %v", h, sq.W-rd.W, sq.H-rd.H, in)
+		}
+		if got := chipInset(h, true) - chipInset(h, false); float32(got) != in {
+			t.Errorf("key %d rounded: chip moved %d, want %v", h, got, in)
+		}
+	}
+}
+
 // The clock is drawn in the cursor's label colour: readable on the cursor in every theme
 func TestClockReadable(t *testing.T) {
 	for name, th := range Themes {

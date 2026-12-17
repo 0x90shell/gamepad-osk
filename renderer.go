@@ -564,15 +564,13 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 		if isCursor || flashed {
 			c = tc
 		}
-		r.renderText(hintFont, r.drawable(hintFont, mark), c,
-			FRect{X: float32(x), Y: float32(y), W: float32(w - 4), H: float32(h)}, AlignTopRight)
+		r.renderText(hintFont, r.drawable(hintFont, mark), c, shiftMarkRect(x, y, w, h, r.roundKeys), AlignTopRight)
 	}
 
 	// Pad badge: icon, or a name chip (top-left)
 	if b, ok := kb.Badges[key.Code]; ok {
 		if b.Icon != "" && r.hasPromptfont {
-			r.renderIconMax(b.Icon, iconColor(b, bg, t),
-				FRect{X: float32(x), Y: float32(y), W: float32(w - 3), H: float32(h - 3)}, AlignBottomRight, markMax(h))
+			r.renderIconMax(b.Icon, iconColor(b, bg, t), cornerRect(x, y, w, h, r.roundKeys), AlignBottomRight, markMax(h))
 		} else {
 			r.drawKeyBadge(b, x, y, w, bg)
 		}
@@ -588,7 +586,7 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 	// Controller glyph (bottom-right)
 	if g, ok := kb.Glyphs[key.Code]; ok && r.fontGlyph != nil {
 		// No Promptfont: show the button name
-		corner := FRect{X: float32(x), Y: float32(y), W: float32(w - 3), H: float32(h - 3)}
+		corner := cornerRect(x, y, w, h, r.roundKeys)
 		if r.hasPromptfont {
 			r.renderIconMax(g.Glyph, t.GlyphColor, corner, AlignBottomRight, markMax(h))
 		} else {
@@ -597,14 +595,41 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 	}
 }
 
-// markInset keeps a corner mark off the border and, on rounded keys, inside
-// the corner's arc (its 45 degree point is 0.293 of the radius in)
-func markInset(h int32, round bool) float32 {
-	inset := float32(max32(2, h/24))
-	if round {
-		inset += keyRadius(h) * 0.3
+// roundInset moves every corner mark of a rounded key inside the corner's arc
+// (its 45 degree point is 0.293 of the radius in). Square keys get none.
+func roundInset(h int32, round bool) float32 {
+	if !round {
+		return 0
 	}
-	return inset
+	return keyRadius(h) * 0.3
+}
+
+// markInset keeps the hold clock off the border and inside a rounded corner
+func markInset(h int32, round bool) float32 {
+	return float32(max32(2, h/24)) + roundInset(h, round)
+}
+
+// wholeInset is roundInset rounded up to whole pixels: text and icons at a fraction of a pixel
+// blur, and rounding down could put them back on the arc
+func wholeInset(h int32, round bool) float32 {
+	return float32(math.Ceil(float64(roundInset(h, round))))
+}
+
+// shiftMarkRect is the box the Shift mark is right-aligned in, top right
+func shiftMarkRect(x, y, w, h int32, round bool) FRect {
+	in := wholeInset(h, round)
+	return FRect{X: float32(x), Y: float32(y) + in, W: float32(w-4) - in, H: float32(h) - in}
+}
+
+// cornerRect is the box a bottom-right icon (pad badge, controller glyph) is aligned in
+func cornerRect(x, y, w, h int32, round bool) FRect {
+	in := wholeInset(h, round)
+	return FRect{X: float32(x), Y: float32(y), W: float32(w-3) - in, H: float32(h-3) - in}
+}
+
+// chipInset places a name chip in from the key's top-left corner
+func chipInset(h int32, round bool) int32 {
+	return max32(3, h/14) + int32(wholeInset(h, round))
 }
 
 // faceButtonGlyph is Promptfont's A. Every face button is the same circle,
@@ -649,7 +674,7 @@ func hintMarkH(buttonInk, chipH, statusH int32) int32 {
 }
 
 func (r *Renderer) drawKeyBadge(b KeyBadge, x, y, w int32, keyBg Color) {
-	inset := max32(3, r.unit/14)
+	inset := chipInset(r.unit, r.roundKeys)
 	r.drawChip(b, x+inset, y+inset, w-2*inset, keyBg)
 }
 
