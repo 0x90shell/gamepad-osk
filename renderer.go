@@ -40,6 +40,7 @@ type Renderer struct {
 	cursorText    Color                  // label on HighlightBg
 	accentSelText Color                  // selected accent text
 	popupBorder   Color
+	glyphInk      Color // pad glyphs on plain keys
 
 	// See-through drawing when the compositor has no alpha modifier:
 	// frames go to layer, drawn onto the window at layerOpacity (1 = direct)
@@ -94,6 +95,7 @@ func (r *Renderer) setTextColors() {
 	white := c(255, 255, 255)
 	r.cursorText = readableText(white, t.HighlightBg)
 	r.accentSelText = readableText(white, t.AccentHighlightBg)
+	r.glyphInk = steadyGlyph(t)
 	r.popupBorder = t.HighlightBg
 	if contrastRatio(t.HighlightBorder, t.Bg) > contrastRatio(t.HighlightBg, t.Bg) {
 		r.popupBorder = t.HighlightBorder
@@ -567,10 +569,13 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 		r.renderText(hintFont, r.drawable(hintFont, mark), c, shiftMarkRect(x, y, w, h, r.roundKeys), AlignTopRight)
 	}
 
+	// Pad icons: one glyph color on plain keys, the label color on the cursor, blink and armed keys
+	ink := keyGlyphInk(r.glyphInk, tc, litKey(key, kb, isCursor, flashed))
+
 	// Pad badge: icon, or a name chip (top-left)
 	if b, ok := kb.Badges[key.Code]; ok {
 		if b.Icon != "" && r.hasPromptfont {
-			r.renderIconMax(b.Icon, iconColor(b, bg, t), cornerRect(x, y, w, h, r.roundKeys), AlignBottomRight, markMax(h))
+			r.renderPadIcon(b.Icon, b, ink, tc, cornerRect(x, y, w, h, r.roundKeys), AlignBottomRight, markMax(h))
 		} else {
 			r.drawKeyBadge(b, x, y, w, bg)
 		}
@@ -588,9 +593,9 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 		// No Promptfont: show the button name
 		corner := cornerRect(x, y, w, h, r.roundKeys)
 		if r.hasPromptfont {
-			r.renderIconMax(g.Glyph, t.GlyphColor, corner, AlignBottomRight, markMax(h))
+			r.renderIconMax(g.Glyph, ink, corner, AlignBottomRight, markMax(h))
 		} else {
-			r.renderText(r.fontGlyph, r.drawable(r.fontGlyph, g.Text), t.GlyphColor, corner, AlignBottomRight)
+			r.renderText(r.fontGlyph, r.drawable(r.fontGlyph, g.Text), ink, corner, AlignBottomRight)
 		}
 	}
 }
@@ -707,16 +712,6 @@ func fitBadge(tw, h, maxW int32) (int32, bool) {
 	return cw, cw <= maxW
 }
 
-// Min contrast of a pad icon's brand color against its key
-const iconMinContrast = 2.0
-
-func iconColor(b KeyBadge, keyBg Color, t Theme) Color {
-	if b.Color.A > 0 && contrastRatio(b.Color, keyBg) >= iconMinContrast {
-		return b.Color
-	}
-	return t.GlyphColor
-}
-
 // Min contrast of a chip against its key, else a brand chip gets an outline
 const badgeMinContrast = 1.3
 
@@ -831,6 +826,7 @@ func (r *Renderer) drawHint(items []HintItem, minX, maxX int32, optional bool) {
 		chipW int32
 		icon  string // a Promptfont button, drawn by its ink as the legend draws it
 		iconC Color
+		badge KeyBadge
 		iconW float32
 		clock int // steps filled, for a clock part
 		isClk bool
@@ -879,11 +875,12 @@ func (r *Renderer) drawHint(items []HintItem, minX, maxX int32, optional bool) {
 			var p part
 			switch {
 			case it.Badge.Label == "" && r.hasPromptfont:
-				p = icon(it.Glyph, t.KeyText)
+				p = icon(it.Glyph, r.glyphInk)
 			case it.Badge.Label == "":
 				p.e = r.cachedText(r.fontSmall, r.drawable(r.fontSmall, it.Text), t.KeyText)
 			case r.hasPromptfont && it.Badge.Icon != "":
-				p = icon(it.Badge.Icon, iconColor(it.Badge, t.Bg, t))
+				p = icon(it.Badge.Icon, r.glyphInk)
+				p.badge = it.Badge
 			default:
 				p.chip = &it.Badge
 				tw, _ := TTF3GetStringSize(r.fontBadge, r.drawable(r.fontBadge, it.Badge.Label))
@@ -923,7 +920,7 @@ func (r *Renderer) drawHint(items []HintItem, minX, maxX int32, optional bool) {
 		case p.chip != nil:
 			r.drawChip(*p.chip, int32(x), int32(mid)-chipH/2, p.chipW, t.Bg)
 		case p.icon != "":
-			r.renderIconMax(p.icon, p.iconC, FRect{X: x, Y: mid - float32(clockH)/2, W: p.iconW, H: float32(clockH)},
+			r.renderPadIcon(p.icon, p.badge, p.iconC, t.KeyText, FRect{X: x, Y: mid - float32(clockH)/2, W: p.iconW, H: float32(clockH)},
 				AlignCenter, iconMax)
 		case p.isClk:
 			r.drawClock(int32(x), int32(mid)-clockH/2, clockH, t.KeyText, p.clock)
@@ -1008,8 +1005,8 @@ func (r *Renderer) drawLegend(kb *KeyboardState, y int32) {
 				}
 				w := m.chip(c)
 				if r.hasPromptfont && c.Icon != "" {
-					r.renderIcon(c.Icon, iconColor(c, t.Bg, t),
-						FRect{X: float32(x), Y: float32(mid - lineH/2), W: float32(w), H: float32(lineH)}, AlignCenter)
+					r.renderPadIcon(c.Icon, c, r.glyphInk, t.KeyText,
+						FRect{X: float32(x), Y: float32(mid - lineH/2), W: float32(w), H: float32(lineH)}, AlignCenter, 0)
 				} else {
 					r.drawChip(c, x, mid-chipH/2, w, t.Bg)
 				}
@@ -1071,11 +1068,6 @@ func (r *Renderer) renderText(font *Font, text string, color Color, rect FRect, 
 	SDL3RenderTexture(r.renderer, entry.tex, nil, &dst)
 }
 
-// Places an icon by its ink, not its line box, so all heights sit alike
-func (r *Renderer) renderIcon(icon string, color Color, rect FRect, align TextAlign) {
-	r.renderIconMax(icon, color, rect, align, 0)
-}
-
 // markMax is the tallest a Promptfont mark on a key may be: a third of the
 // key, so on small keys marks do not cover the label
 func markMax(h int32) float32 { return float32(h) / 3 }
@@ -1088,7 +1080,8 @@ func inkScale(inkH, maxH float32) float32 {
 	return maxH / inkH
 }
 
-// renderIconMax is renderIcon with the ink no taller than maxH (0: no limit)
+// renderIconMax places an icon by its ink, not its line box, so all heights sit
+// alike, with the ink no taller than maxH (0: no limit)
 func (r *Renderer) renderIconMax(icon string, color Color, rect FRect, align TextAlign, maxH float32) {
 	font := r.iconFont(icon)
 	rs := []rune(icon)
@@ -1339,4 +1332,85 @@ func max32(a, b int32) int32 {
 		return a
 	}
 	return b
+}
+
+// glyphFills are where pad glyphs sit unlit: the plain key fills, and the background under the
+// status bar hint and the legend
+func glyphFills(t Theme) []Color { return []Color{t.KeyBg, t.ModifierBg, t.FnKeyBg, t.Bg} }
+
+// glyphStep is GlyphColor moved i percent of the way to KeyText
+func glyphStep(t Theme, i int) Color {
+	g, k, f := t.GlyphColor, t.KeyText, float64(i)/100
+	mix := func(a, b uint8) uint8 { return uint8(float64(a) + (float64(b)-float64(a))*f + 0.5) }
+	return Color{R: mix(g.R, k.R), G: mix(g.G, k.G), B: mix(g.B, k.B), A: 255}
+}
+
+// readsOn reports whether c reads 3:1 on every one of fills
+func readsOn(c Color, fills []Color) bool {
+	for _, f := range fills {
+		if contrastRatio(c, f) < 3 {
+			return false
+		}
+	}
+	return true
+}
+
+// steadyGlyph is the theme's one pad glyph color: GlyphColor, moved toward KeyText in 1% steps
+// only until it reads 3:1 on every glyph fill
+func steadyGlyph(t Theme) Color {
+	fills := glyphFills(t)
+	for i := range 101 {
+		if c := glyphStep(t, i); readsOn(c, fills) {
+			return c
+		}
+	}
+	return t.KeyText
+}
+
+// litKey reports whether a key is drawn in a state color (cursor, blink, armed modifier), as
+// keyColors picks its fill; its pad glyph then takes the label color
+func litKey(key KeyDef, kb *KeyboardState, isCursor, flashed bool) bool {
+	return isCursor || flashed || (key.IsModifier && isModActive(key, kb))
+}
+
+// keyGlyphInk is a key's pad glyph color: the theme's steady glyph color on plain keys, the
+// label color on the cursor, blink and armed keys, whose fills the glyph color was not picked for
+func keyGlyphInk(steady, label Color, lit bool) Color {
+	if lit {
+		return label
+	}
+	return steady
+}
+
+// padIconColors is a pad icon's fill and ring: a brand color keeps its color with a ring in the
+// key's label color, so every icon in pad_color reads; others take ink and no ring
+func padIconColors(b KeyBadge, ink, label Color) (fill, ring Color) {
+	if b.Color.A == 0 {
+		return ink, Color{}
+	}
+	return b.Color, label
+}
+
+// ringOffsets draw a 1 px ring: the mark at each of the eight neighbours, then the mark on top
+var ringOffsets = [8][2]float32{{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}}
+
+// renderPadIcon draws a pad icon in its fill, ringed when it has a ring
+func (r *Renderer) renderPadIcon(icon string, b KeyBadge, ink, label Color, rect FRect, align TextAlign, maxH float32) {
+	fill, ring := padIconColors(b, ink, label)
+	if ring.A > 0 {
+		for _, d := range ringOffsets {
+			r.renderIconMax(icon, ring, FRect{X: rect.X + d[0], Y: rect.Y + d[1], W: rect.W, H: rect.H}, align, maxH)
+		}
+	}
+	r.renderIconMax(icon, fill, rect, align, maxH)
+}
+
+// renderRingedText is renderText with a 1 px ring (none when ring is zero)
+func (r *Renderer) renderRingedText(font *Font, text string, fill, ring Color, rect FRect, align TextAlign) {
+	if ring.A > 0 {
+		for _, d := range ringOffsets {
+			r.renderText(font, text, ring, FRect{X: rect.X + d[0], Y: rect.Y + d[1], W: rect.W, H: rect.H}, align)
+		}
+	}
+	r.renderText(font, text, fill, rect, align)
 }

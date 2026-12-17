@@ -327,7 +327,7 @@ func (r *Renderer) fillRound(rect FRect, bg, border Color) {
 }
 
 // drawPadTest draws the page in area
-func drawPadTest(r *Renderer, v *padTestView, area irect, u int32, snap padSnapshot, deadzone float64) {
+func drawPadTest(r *Renderer, v *padTestView, area irect, u int32, snap padSnapshot, deadzone float64, hints string) {
 	t := r.theme
 	l := layoutPadTest(area, u)
 	p := snap.profile
@@ -399,11 +399,11 @@ func drawPadTest(r *Renderer, v *padTestView, area irect, u int32, snap padSnaps
 		default:
 			r.fillRound(rc, bg, t.KeyBorder)
 			if c.place == "a" || c.place == "b" || c.place == "x" || c.place == "y" {
-				tc := iconColor(KeyBadge{Color: p.Colors[c.place]}, bg, t)
+				fill, ring := padIconColors(KeyBadge{Color: testFaceColor(p, c.place, hints)}, r.glyphInk, t.KeyText)
 				if on {
-					tc = readableText(r.cursorText, bg)
+					fill, ring = readableText(r.cursorText, bg), Color{}
 				}
-				r.renderText(r.fontBadge, r.drawable(r.fontBadge, printedName(p, c.place)), tc, rc, AlignCenter)
+				r.renderRingedText(r.fontBadge, r.drawable(r.fontBadge, printedName(p, c.place)), fill, ring, rc, AlignCenter)
 			}
 		}
 	}
@@ -413,4 +413,13 @@ func drawPadTest(r *Renderer, v *padTestView, area irect, u int32, snap padSnaps
 	if snap.testHint {
 		r.renderText(r.fontSmall, r.drawable(r.fontSmall, testHintText(p, snap.back)), t.KeyText, l.hint.f(), AlignCenter)
 	}
+}
+
+// testFaceColor is a face button letter's brand color on the Pad Test page: as on the keys, only
+// with key_hints = pad_color (zero otherwise: the letter takes the glyph color)
+func testFaceColor(p ControllerProfile, place, hints string) Color {
+	if hints != "pad_color" {
+		return Color{}
+	}
+	return p.Colors[place]
 }

@@ -313,8 +313,8 @@ legend = false       # true: lines under the keys saying what the other buttons 
 
 `key_hints` picks what those keys show for their buttons:
 
-- `pad`: the pad's own icons (✕ and □ on PlayStation, LB and RT on Xbox), in the theme's colours.
-- `pad_color`: the same icons in the pad's colours, where it has them.
+- `pad`: the pad's own icons (✕ and □ on PlayStation, LB and RT on Xbox), in one color per theme that reads on every key.
+- `pad_color`: the same icons, with A, B, X and Y in the pad's colors and a thin ring in the key's text color.
 - `generic`: plain icons that show only the button's place, the same on every pad.
 - `text`: the names the pad prints, written on the key.
 - `off`: nothing.

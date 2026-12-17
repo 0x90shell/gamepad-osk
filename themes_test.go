@@ -13,11 +13,11 @@ var newThemes = []string{
 	"selenized_dark", "tokyo_night_day", "zenburn",
 }
 
-// Each new theme meets the contrast floors as the renderer draws it: labels 7:1 on every key fill
-// and on the background (status bar), Shift marks 4.5:1 and glyphs 3:1 on every key fill; the cursor
-// 3:1 from the keys with a 4.5:1 label, also on the popup's selected accent; armed pills 4.5:1; the
-// blink 2:1 from the keys with its label 4.5:1; the key shadow 1.3:1 from the background. The older
-// themes are not held to these. (Glyphs on the cursor's key are faint in every theme: not checked.)
+// Each new theme meets the contrast floors with its own colors: labels 7:1 on every key fill and on
+// the background (status bar), Shift marks 4.5:1 and glyphs 3:1 on every key fill (so the renderer's
+// glyph nudge leaves them as set); the cursor 3:1 from the keys with a 4.5:1 label, also on the
+// popup's selected accent; armed pills 4.5:1; the blink 2:1 from the keys with its label 4.5:1; the
+// key shadow 1.3:1 from the background. The older themes are not held to these.
 func TestNewThemesReadable(t *testing.T) {
 	for _, name := range newThemes {
 		th, ok := Themes[name]

@@ -203,25 +203,6 @@ func TestHintsMatchLegend(t *testing.T) {
 	}
 }
 
-// A pad icon keeps its brand color where it stands out, else takes the glyph color
-func TestIconColor(t *testing.T) {
-	for name, th := range Themes {
-		for _, keyBg := range []Color{th.KeyBg, th.ModifierBg, th.ModifierActiveBg, th.HighlightBg, flashColor(th), th.Bg} {
-			if got := iconColor(KeyBadge{Icon: "x"}, keyBg, th); got != th.GlyphColor {
-				t.Errorf("%s: icon without a brand colour is %v, want the glyph colour", name, got)
-			}
-			for _, p := range ControllerProfiles {
-				for _, col := range p.Colors {
-					got := iconColor(KeyBadge{Icon: "x", Color: col}, keyBg, th)
-					if stands := contrastRatio(col, keyBg) >= iconMinContrast; stands && got != col || !stands && got != th.GlyphColor {
-						t.Errorf("%s: brand %v on key %v drawn %v", name, col, keyBg, got)
-					}
-				}
-			}
-		}
-	}
-}
-
 // Every theme and key fill: the chip stands out or has an outline that does, and its text is readable
 func TestBadgeColorsReadable(t *testing.T) {
 	var chips []KeyBadge
