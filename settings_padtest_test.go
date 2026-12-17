@@ -335,13 +335,13 @@ func TestLayoutPadTest(t *testing.T) {
 	}
 }
 
-// A stick a hair below centre reads 0.00, not -0.00; an axis not read yet is at rest
+// A stick a hair below center reads 0.00, not -0.00; an axis not read yet is at rest
 func TestLiveRest(t *testing.T) {
 	gp := liveReader(t, nil)
 	gp.axisState[ABS_X] = -100 // -0.003
 	p := gp.live()
 	if l := testLines(GetControllerProfile(ProfileXbox), p); l[0][1] != "0.00" {
-		t.Errorf("a hair left of centre reads %q", l[0][1])
+		t.Errorf("a hair left of center reads %q", l[0][1])
 	}
 	gp = liveReader(t, nil)
 	gp.axisRanges[ABS_RX], gp.axisRanges[ABS_RY] = axisRange{0, 255}, axisRange{0, 255}

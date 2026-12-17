@@ -222,7 +222,7 @@ func TestSettingsLayout(t *testing.T) {
 		}
 		wide := layoutSettings(4*w, h, u, len(pageLabels)) // tiled across a whole screen
 		if wide.rows[0].W > settingsMaxCols*u || wide.rows[0].X+wide.rows[0].W/2 != 2*w {
-			t.Errorf("%v: rows %+v in a %d px wide window, want a centred column", sz, wide.rows[0], 4*w)
+			t.Errorf("%v: rows %+v in a %d px wide window, want a centered column", sz, wide.rows[0], 4*w)
 		}
 		for i := 1; i < len(l.rows); i++ {
 			if gap := l.rows[i].Y - (l.rows[i-1].Y + l.rows[i-1].H); gap != l.pad {
@@ -322,7 +322,7 @@ func TestSettingsRestartNote(t *testing.T) {
 }
 
 // The dialog panel fits over the rows, its parts inside it, the choices in
-// a centred row; up to 8 lines, set closer than the rows
+// a centered row; up to 8 lines, set closer than the rows
 func TestLayoutDialog(t *testing.T) {
 	for u := int32(22); u <= 72; u++ {
 		_, w, h := settingsSize(u*30, u*30)
@@ -354,7 +354,7 @@ func TestLayoutDialog(t *testing.T) {
 			}
 			left, right := b.choices[0].X-b.panel.X, b.panel.X+b.panel.W-(b.choices[2].X+b.choices[2].W)
 			if left-right > 1 || right-left > 1 {
-				t.Errorf("u %d: choices not centred (%d left, %d right)", u, left, right)
+				t.Errorf("u %d: choices not centered (%d left, %d right)", u, left, right)
 			}
 		}
 	}

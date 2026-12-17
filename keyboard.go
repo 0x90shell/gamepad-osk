@@ -24,7 +24,7 @@ type KeyboardState struct {
 	MouseOff        bool             // the mouse is off: Shift+Up/Down go to the PC
 	now             func() time.Time // the app's clock; nil is time.Now
 	AccentPopup     *AccentPopupState
-	SkipPress       bool // popup cancelled, the next release types nothing
+	SkipPress       bool // popup canceled, the next release types nothing
 	LoneSuper       bool // Super hold fired, sent alone
 	OpenSettings    bool // Theme hold fired: open the settings window
 	targetX         float64

@@ -446,7 +446,7 @@ func (r *Renderer) drawModifierBar(kb *KeyboardState) int32 {
 	return x
 }
 
-// drawPill draws one modifier pill in pill, its label centred
+// drawPill draws one modifier pill in pill, its label centered
 func (r *Renderer) drawPill(label string, pill FRect, bg Color, fg Color) {
 	entry := r.cachedText(r.fontSmall, label, fg)
 	if entry.tex == nil {
@@ -477,7 +477,7 @@ func pillRow(pad, statusH int32, sizes [][2]int32) ([]FRect, int32) {
 	return boxes, x
 }
 
-// pillBox is a pill's box for text tw x th, centred in the bar like the hint,
+// pillBox is a pill's box for text tw x th, centered in the bar like the hint,
 // with padding and the gap to the next pill in step with the text
 func pillBox(x, pad, statusH, tw, th int32) (FRect, int32) {
 	padX, padY, gap := max32(4, th*3/10), max32(2, th/8), max32(4, th*4/10)
@@ -485,7 +485,7 @@ func pillBox(x, pad, statusH, tw, th int32) (FRect, int32) {
 	return FRect{X: float32(x), Y: float32(barTop(pad, statusH, ph)), W: float32(pw), H: float32(ph)}, gap
 }
 
-// barTop is the top of an item h high on the bar's centre line, as the hint places its chips and clock
+// barTop is the top of an item h high on the bar's center line, as the hint places its chips and clock
 func barTop(pad, statusH, h int32) int32 { return int32(float32(pad)+float32(statusH)/2) - h/2 }
 
 // cachedText returns a cached texture entry, rasterizing on first use.
@@ -557,7 +557,7 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 	}
 	r.renderText(labelFont, r.drawable(labelFont, label), tc, rect, AlignCenter)
 
-	// Shift mark (top-right). The cursor's key keeps it, in its label colour.
+	// Shift mark (top-right). The cursor's key keeps it, in its label color.
 	if mark := kb.CornerLabel(key); mark != "" {
 		hintFont, c := r.fontSmall, t.ModifierText
 		if r.fontGlyph != nil && hasPromptfontRune(mark) {
@@ -582,7 +582,7 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 	}
 
 	// A clock in the cursor's key, top left: holding it does something else.
-	// In the label's colour, readable on every key state.
+	// In the label's color, readable on every key state.
 	if isCursor && kb.HasHold(key) {
 		inset := int32(markInset(h, r.roundKeys))
 		r.drawClock(x+inset, y+inset, keyClockSize(h, r.buttonInk()), tc, kb.HoldFill())
@@ -793,7 +793,7 @@ func (r *Renderer) drawAccentPopup(kb *KeyboardState, minX int32) {
 	}
 }
 
-// placeHint centres a hint w wide on a screen sw wide, inside left..right,
+// placeHint centers a hint w wide on a screen sw wide, inside left..right,
 // and takes the short labels (wShort) when the full ones do not fit. ok is
 // false when even the width it took does not fit.
 func placeHint(sw, w, wShort, left, right float32) (x float32, short, ok bool) {
@@ -815,7 +815,7 @@ func (r *Renderer) noticeLeft() int32 {
 	return right
 }
 
-// Control hints, centred in the status bar between minX and maxX. A key hint
+// Control hints, centered in the status bar between minX and maxX. A key hint
 // may start with "Shift+" and have a clock after its button; a label too wide
 // for the space takes its short form. An optional hint with no room is not
 // drawn; the popup's controls are drawn anyway.
@@ -1030,8 +1030,8 @@ const (
 	AlignCenter TextAlign = iota
 	AlignTopRight
 	AlignBottomRight
-	AlignLeft  // left edge, centred up and down
-	AlignRight // right edge, centred up and down
+	AlignLeft  // left edge, centered up and down
+	AlignRight // right edge, centered up and down
 )
 
 func (r *Renderer) renderText(font *Font, text string, color Color, rect FRect, align TextAlign) {
@@ -1391,7 +1391,7 @@ func padIconColors(b KeyBadge, ink, label Color) (fill, ring Color) {
 	return b.Color, label
 }
 
-// ringOffsets draw a 1 px ring: the mark at each of the eight neighbours, then the mark on top
+// ringOffsets draw a 1 px ring: the mark at each of the eight neighbors, then the mark on top
 var ringOffsets = [8][2]float32{{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}}
 
 // renderPadIcon draws a pad icon in its fill, ringed when it has a ring

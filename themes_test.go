@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The light themes, their dark counterparts and the colour-blind pair (2026-12)
+// The light themes, their dark counterparts and the color-blind pair (2026-12)
 var newThemes = []string{
 	"alucard", "ayu_light", "catppuccin_latte", "colorblind_dark", "colorblind_light", "dayfox",
 	"everforest_light", "flexoki_dark", "flexoki_light", "github_dark", "github_light", "gruvbox_light",
@@ -56,7 +56,7 @@ var machado = map[string][3][3]float64{
 	"tritanopia":   {{1.255528, -0.076749, -0.178779}, {-0.078411, 0.930809, 0.147602}, {0.004733, 0.691367, 0.303900}},
 }
 
-// simLab is a colour as a dichromat sees it, in CIE Lab
+// simLab is a color as a dichromat sees it, in CIE Lab
 func simLab(col Color, m [3][3]float64) [3]float64 {
 	lin := func(v uint8) float64 {
 		s := float64(v) / 255
@@ -82,7 +82,7 @@ func simLab(col Color, m [3][3]float64) [3]float64 {
 	return [3]float64{116*f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))}
 }
 
-// The colour-blind themes keep the cursor, an armed modifier and the blink apart for all three
+// The color-blind themes keep the cursor, an armed modifier and the blink apart for all three
 // dichromacies (Lab distance 30 or more; gruvbox's cursor and armed pill are 4 apart for deuteranopia)
 func TestColorblindThemesDistinct(t *testing.T) {
 	for _, name := range []string{"colorblind_dark", "colorblind_light"} {

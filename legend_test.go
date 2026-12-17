@@ -110,14 +110,14 @@ func TestLegendStyles(t *testing.T) {
 	for _, it := range text {
 		for _, ch := range it.Chips {
 			if ch.Icon != "" || ch.Color != (Color{}) {
-				t.Errorf("text: %q has %+v, want a name in theme colours", it.Text, ch)
+				t.Errorf("text: %q has %+v, want a name in theme colors", it.Text, ch)
 			}
 		}
 	}
 	for _, it := range BuildLegend(cfg, "pad", ps, false, bothSticks) {
 		for _, ch := range it.Chips {
 			if ch.Icon == "" || ch.Label == "" || ch.Color != (Color{}) {
-				t.Errorf("pad: %q has %+v, want an icon in theme colours and a name without Promptfont", it.Text, ch)
+				t.Errorf("pad: %q has %+v, want an icon in theme colors and a name without Promptfont", it.Text, ch)
 			}
 		}
 	}

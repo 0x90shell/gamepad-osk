@@ -66,7 +66,7 @@ func TestRoundRectRadiusClamped(t *testing.T) {
 		t.Error("corner pixel painted on a fully round end")
 	}
 	if alpha[[2]int{30, 10}] != 1 {
-		t.Error("centre pixel not solid")
+		t.Error("center pixel not solid")
 	}
 }
 
@@ -154,13 +154,13 @@ func TestCircleMask(t *testing.T) {
 		if len(mask) != size*size {
 			t.Fatalf("rad %d: mask length %d, want %d", rad, len(mask), size*size)
 		}
-		// Tiny circles cover their corner and centre pixels only in part
+		// Tiny circles cover their corner and center pixels only in part
 		c := int(rad)
 		if rad >= 5 && mask[0] != 0 {
 			t.Errorf("rad %d: outer corner alpha %d, want 0", rad, mask[0])
 		}
 		if rad >= 5 && mask[c*size+c] != 255 {
-			t.Errorf("rad %d: centre alpha %d, want 255", rad, mask[c*size+c])
+			t.Errorf("rad %d: center alpha %d, want 255", rad, mask[c*size+c])
 		}
 		var sum float64
 		for y := range size {
@@ -216,7 +216,7 @@ func TestRasterShape(t *testing.T) {
 		want Color
 	}{
 		{"outer corner transparent", 0, 0, Color{}},
-		{"centre is bg", 40, 40, bg},
+		{"center is bg", 40, 40, bg},
 		{"top edge is border", 40, 0, border},
 		{"left edge is border", 0, 40, border},
 		{"inside the border is bg", 40, 1, bg},
@@ -235,7 +235,7 @@ func TestRasterShape(t *testing.T) {
 		t.Fatalf("plain raster size %d, want %d", len(plain), 30*20*4)
 	}
 	if got := pixelAt(plain, 30, 15, 10); got != bg {
-		t.Errorf("plain centre = %v, want %v", got, bg)
+		t.Errorf("plain center = %v, want %v", got, bg)
 	}
 }
 

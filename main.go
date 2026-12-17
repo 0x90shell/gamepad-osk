@@ -370,11 +370,11 @@ OPTIONS
   --config, -c PATH    Use only this config file (nothing else read or created)
   --toggle             Toggle the running instance (starts one if none runs)
   --daemon             Start hidden; show with the toggle combo or --toggle.
-                       The close button (B) hides instead of exiting
+                       The close button hides instead of exiting
   --settings           Open the settings window
   --setup              Check device access, udev, input group, config, service
-  --setup --install    Install your config and user service. With sudo, also
-                       the udev rule and system service (the app needs no sudo)
+  --setup --install    As a user: create your config and a user service.
+                       With sudo: the udev rule and a user service for all users
   --verbose, -v        Verbose logging (gamepad events, key injection, config)
   --version, -V        Print version and exit
   --help, -h           Show this help
@@ -408,7 +408,7 @@ TOGGLE COMBO (config: toggle_combo)
 
 THEMES
   %s
-  Cycle live with the Theme key on the keyboard (Shift = reverse)
+  Cycle live with the Theme key (Shift = reverse); hold it for settings
 
 CONFIG (first found)
   1. --config flag
@@ -418,12 +418,11 @@ CONFIG (first found)
   %s
 
 NOTES
-  Controller auto-reconnects if disconnected (timeout, power-off, unplug).
-  Wayland: panel_avoid controls panel spacing (true = respect panels, false = screen edge).
+  The pad reconnects on its own when it drops (timeout, power-off, unplug).
 
 REQUIREMENTS
-  Runtime: sdl3, sdl3_ttf, wayland, libx11, promptfont (see README)
-  User must be in 'input' group for gamepad and key injection
+  Runtime: sdl3, sdl3_ttf, wayland, libx11; promptfont is optional (see README)
+  Access to /dev/input and /dev/uinput: the udev rule, or the 'input' group
 `,
 		version,
 		navC+" stick / D-pad",

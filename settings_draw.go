@@ -46,7 +46,7 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 		r.renderText(r.fontSmall, label, tc, rc.f(), AlignCenter)
 	}
 
-	// Rows as key cells, the focused one in the cursor's colours
+	// Rows as key cells, the focused one in the cursor's colors
 	in := 2 * l.pad
 	for i, row := range s.pageRows() {
 		if i >= len(l.rows) {
@@ -79,7 +79,7 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 		if s.moved[row.key] {
 			mc := t.ModifierText
 			if focused {
-				mc = tc // readable on the cursor colour
+				mc = tc // readable on the cursor color
 			}
 			r.renderText(r.fontSmall, movedTag, mc, vr.f(), AlignLeft)
 		}
@@ -136,7 +136,7 @@ func drawDialog(r *Renderer, l settingsLayout, d *settingsDialog) dialogBoxes {
 	return b
 }
 
-// drawSettingsFooter centres the control hints, dropping the last ones
+// drawSettingsFooter centers the control hints, dropping the last ones
 // that do not fit, as the legend does
 func drawSettingsFooter(r *Renderer, rc irect, items []footerItem, p ControllerProfile) {
 	t := r.theme

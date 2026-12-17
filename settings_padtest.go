@@ -183,7 +183,7 @@ func testLines(p ControllerProfile, live padLive) [3][]string {
 	}
 }
 
-// drawWords draws words centred in rc, a space apart, "" as a wider gap.
+// drawWords draws words centered in rc, a space apart, "" as a wider gap.
 // Words that do not fit are left off the end and counted ("+3").
 func (r *Renderer) drawWords(font *Font, words []string, col Color, rc irect) {
 	space := float32(r.unit) / 5
@@ -305,7 +305,7 @@ func (v *padTestView) release() {
 }
 
 // body returns the outline's texture at the layout's size, made again when
-// the outline, size or colour changes
+// the outline, size or color changes
 func (v *padTestView) body(r *Renderer, o padOutline, l padTestLayout, col Color) *Texture {
 	key := fmt.Sprint(o, l.picW, l.picH, col)
 	if key == v.key && v.tex != nil {
@@ -350,7 +350,7 @@ func drawPadTest(r *Renderer, v *padTestView, area irect, u int32, snap padSnaps
 		if on {
 			bg = t.HighlightBg
 			if bc, ok := p.Colors[c.place]; ok {
-				bg = bc // a lit face button in its print's colour
+				bg = bc // a lit face button in its print's color
 			}
 		}
 		switch {
@@ -373,7 +373,7 @@ func drawPadTest(r *Renderer, v *padTestView, area irect, u int32, snap padSnaps
 			if c.place == "r3" {
 				x, y = live.rx, live.ry
 			}
-			ctr := c.centre()
+			ctr := c.center()
 			dot, travel := 2.5, s.stickR-5 // small: the dead zone shows around it at rest
 			dc := t.ModifierText
 			if on || pastDeadzoneBox(x, y, deadzone) {

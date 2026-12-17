@@ -364,7 +364,7 @@ func TestClockMask(t *testing.T) {
 		t.Error("no ring at 12 o'clock")
 	}
 	if at(empty, size/2, size/2-4) < 128 {
-		t.Error("no hand up from the centre")
+		t.Error("no hand up from the center")
 	}
 	if at(empty, 7, 16) != 0 {
 		t.Error("an empty clock has a pie")
@@ -480,7 +480,7 @@ func TestCornerMarksInset(t *testing.T) {
 	}
 }
 
-// The clock is drawn in the cursor's label colour: readable on the cursor in every theme
+// The clock is drawn in the cursor's label color: readable on the cursor in every theme
 func TestClockReadable(t *testing.T) {
 	for name, th := range Themes {
 		kb := NewKeyboardState(LayoutQWERTY)
@@ -496,7 +496,7 @@ func TestClockReadable(t *testing.T) {
 	}
 }
 
-// The hint sits centred, moves left of a notice, and takes its short labels
+// The hint sits centered, moves left of a notice, and takes its short labels
 // only when the full ones do not fit
 func TestPlaceHint(t *testing.T) {
 	for _, tc := range []struct {
@@ -504,7 +504,7 @@ func TestPlaceHint(t *testing.T) {
 		w, wShort, left, right, x float32
 		short, ok                 bool
 	}{
-		{"fits centred", 200, 100, 0, 1000, 400, false, true},
+		{"fits centered", 200, 100, 0, 1000, 400, false, true},
 		{"pushed left of the notice", 200, 100, 0, 550, 350, false, true},
 		{"right of the pills", 200, 100, 450, 1000, 450, false, true},
 		{"too wide: short", 600, 100, 300, 800, 450, true, true},

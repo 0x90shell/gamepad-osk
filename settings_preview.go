@@ -59,7 +59,7 @@ func previewGamepad(c Config, p previewPad) (Config, ControllerProfile) {
 }
 
 // fitPreview places a w x h picture in box: aspect kept, never larger than
-// its real size, centred
+// its real size, centered
 func fitPreview(w, h int32, box irect) irect {
 	if w <= 0 || h <= 0 || box.W <= 0 || box.H <= 0 {
 		return irect{box.X, box.Y, 0, 0}

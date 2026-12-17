@@ -484,7 +484,7 @@ func (w *settingsWindow) inputLoop() {
 		wait := 2 * time.Second
 		var ready <-chan struct{}
 		if gp.Fd() >= 0 {
-			// unfocused, a game's stick off centre must not make this poll every 4 ms
+			// unfocused, a game's stick off center must not make this poll every 4 ms
 			if ch, ok := gp.Ready(); ok && (!gp.NeedsPolling() || !focused) {
 				ready = ch
 				wait = time.Minute

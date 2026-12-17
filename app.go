@@ -378,7 +378,7 @@ func (app *App) handleAction(a Action, kb *KeyboardState, inj *Injector, rend sc
 		// A button released
 		switch {
 		case kb.SkipPress:
-			// Accent popup was cancelled while held: type nothing
+			// Accent popup was canceled while held: type nothing
 			kb.SkipPress = false
 		case app.repeatAction != ActionNone:
 			// Was repeating: just stop, don't fire again

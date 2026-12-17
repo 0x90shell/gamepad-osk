@@ -1,6 +1,6 @@
 package main
 
-// SDL bindings for the settings window: a centred window of a fixed size, waiting
+// SDL bindings for the settings window: a centered window of a fixed size, waiting
 // for events, a wake event other goroutines can push, the usable display area
 
 /*
@@ -136,7 +136,7 @@ func SDL3PushQuit() bool { return bool(C.osk_push_quit()) }
 // compositor has nothing to maximise or tile; unlike it, not kept above other windows
 func settingsWindowFlags() (borderless, resizable bool) { return true, false }
 
-// SDL3CreateNormalWindow makes a centred window with settingsWindowFlags
+// SDL3CreateNormalWindow makes a centered window with settingsWindowFlags
 func SDL3CreateNormalWindow(title string, w, h int32) (*Window, error) {
 	ct := C.CString(title)
 	defer C.free(unsafe.Pointer(ct))

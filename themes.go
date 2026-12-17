@@ -450,10 +450,10 @@ var Themes = map[string]Theme{
 		FnKeyBg: c(66, 66, 72), AccentPopupBg: c(102, 102, 108),
 		AccentPopupText: c(250, 250, 252), AccentHighlightBg: c(10, 132, 255), GlyphColor: c(160, 160, 168),
 		KeyShadow: c(20, 20, 22), Borderless: true},
-	// --- Light themes, their dark counterparts, and two colour-blind safe themes ---
+	// --- Light themes, their dark counterparts, and two color-blind safe themes ---
 	// Upstream palettes where named for one; text darkened or lightened in hue only where it
 	// fell under the contrast floors TestNewThemesReadable checks. morning_* and colorblind_* are
-	// original; colorblind_* use the Okabe-Ito colours.
+	// original; colorblind_* use the Okabe-Ito colors.
 	"alucard": {Name: "alucard", Bg: c(255, 251, 235), KeyBg: c(245, 240, 220), KeyBgPressed: c(232, 226, 202),
 		KeyBorder: c(207, 207, 222), KeyText: c(31, 31, 31), HighlightBg: c(100, 74, 201),
 		HighlightBorder: c(67, 45, 153), ModifierBg: c(250, 245, 226), ModifierActiveBg: c(163, 20, 77),

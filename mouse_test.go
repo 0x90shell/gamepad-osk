@@ -646,7 +646,7 @@ func TestMouseSlantSameSpeed(t *testing.T) {
 	}
 }
 
-// A stick resting off centre on a diagonal leaves the pad idle: no move
+// A stick resting off center on a diagonal leaves the pad idle: no move
 // pending, so the loop does not poll fast for it
 func TestMouseRestDriftIdle(t *testing.T) {
 	gp := padWithEvents(t, 10, [3]int32{evdevEV_ABS, ABS_RX, 6950}, [3]int32{evdevEV_ABS, ABS_RY, -6950}) // 0.21 each

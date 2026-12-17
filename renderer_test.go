@@ -100,7 +100,7 @@ func TestReadableText(t *testing.T) {
 		t.Errorf("white on yellow = %v, want black", got)
 	}
 	if got := readableText(c(60, 60, 60), c(20, 20, 20)); got != white {
-		t.Errorf("dark grey on near-black = %v, want white", got)
+		t.Errorf("dark gray on near-black = %v, want white", got)
 	}
 }
 
@@ -397,7 +397,7 @@ func TestIconPct(t *testing.T) {
 	}
 }
 
-// An icon's ink, not its line box, sits bottom-right on keys and centred in the legend
+// An icon's ink, not its line box, sits bottom-right on keys and centered in the legend
 func TestInkRect(t *testing.T) {
 	rect := FRect{X: 10, Y: 20, W: 50, H: 40}
 	// a texture 20x30, baseline 24 down; ink 1 to 17 across, 6 to 26 down
@@ -406,9 +406,9 @@ func TestInkRect(t *testing.T) {
 		t.Errorf("bottom right: %+v, want %+v (ink corner on the rect's)", got, want)
 	}
 	if got, want := inkRect(rect, 20, 30, 24, ink, AlignCenter), (FRect{X: 26, Y: 24, W: 20, H: 30}); got != want {
-		t.Errorf("centre: %+v, want %+v (ink middle on the rect's)", got, want)
+		t.Errorf("center: %+v, want %+v (ink middle on the rect's)", got, want)
 	}
-	// left and right: the ink on that edge, centred up and down as AlignCenter is
+	// left and right: the ink on that edge, centered up and down as AlignCenter is
 	if got, want := inkRect(rect, 20, 30, 24, ink, AlignLeft), (FRect{X: 9, Y: 24, W: 20, H: 30}); got != want {
 		t.Errorf("left: %+v, want %+v", got, want)
 	}
@@ -425,7 +425,7 @@ func TestIconRect(t *testing.T) {
 		t.Errorf("bottom right, capped: %+v, want %+v (ink corner on the rect's)", got, want)
 	}
 	if got, want := iconRect(rect, 20, 30, 24, ink, AlignCenter, 10), (FRect{X: 30.5, Y: 32, W: 10, H: 15}); got != want {
-		t.Errorf("centre, capped: %+v, want %+v", got, want)
+		t.Errorf("center, capped: %+v, want %+v", got, want)
 	}
 	for _, maxH := range []float32{0, 20, 30} {
 		if got, want := iconRect(rect, 20, 30, 24, ink, AlignBottomRight, maxH), inkRect(rect, 20, 30, 24, ink, AlignBottomRight); got != want {
@@ -711,7 +711,7 @@ func TestHintMarkH(t *testing.T) {
 	}
 }
 
-// TestPillBox: a pill sits on the bar's centre line, its padding and gap grow with the text,
+// TestPillBox: a pill sits on the bar's center line, its padding and gap grow with the text,
 // and it never outgrows the bar.
 func TestPillBox(t *testing.T) {
 	for _, c := range []struct {
@@ -762,7 +762,7 @@ func TestPillsFitBar(t *testing.T) {
 		clockH := hintMarkH(f.buttonInk(), 0, statusH)
 		mid := float32(4) + float32(statusH)/2 // drawHint's line: its clock's top is int32(mid)-clockH/2
 		if got, want := box.Y+box.H/2, float32(int32(mid)-clockH/2)+float32(clockH)/2; got-want > 1 || want-got > 1 {
-			t.Errorf("key %d: pill centre %.1f, hint clock centre %.1f", unit, got, want)
+			t.Errorf("key %d: pill center %.1f, hint clock center %.1f", unit, got, want)
 		}
 	}
 }

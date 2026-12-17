@@ -31,12 +31,12 @@ type fpoint struct{ X, Y float64 }
 
 type outlineSpec struct {
 	body               string // M, L, Q and Z with absolute points
-	ls, dpad, rs       fpoint // centres
-	face               fpoint // the centre of the four face buttons
+	ls, dpad, rs       fpoint // centers
+	face               fpoint // the center of the four face buttons
 	guide              fpoint
 	hasGuide           bool
 	faceR, stickR      float64
-	dpadCell, dpadStep float64 // a d-pad cell's size, and its distance from the centre
+	dpadCell, dpadStep float64 // a d-pad cell's size, and its distance from the center
 }
 
 var outlineSpecs = map[padOutline]outlineSpec{
@@ -107,7 +107,7 @@ type padControl struct {
 	W, H  float64
 }
 
-func (c padControl) centre() fpoint { return fpoint{c.X + c.W/2, c.Y + c.H/2} }
+func (c padControl) center() fpoint { return fpoint{c.X + c.W/2, c.Y + c.H/2} }
 
 // Shoulders and triggers: bars at fixed places above the body
 const (

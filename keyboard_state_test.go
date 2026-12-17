@@ -105,7 +105,7 @@ func TestCheckLongPressEdges(t *testing.T) {
 	if kb2.LongPressActive {
 		t.Error("StartLongPress on q (no accents) started the timer")
 	}
-	// A cancelled press never opens.
+	// A canceled press never opens.
 	kb.CloseAccentPopup()
 	cursorOn(t, kb, "a")
 	kb.StartLongPress()

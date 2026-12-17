@@ -59,7 +59,7 @@ type settingsLayout struct {
 func layoutSettings(w, h, u int32, tabs int) settingsLayout {
 	pad := settingsPad(u)
 	l := settingsLayout{u: u, pad: pad}
-	// a column no wider than settingsMaxCols units, centred: in case a
+	// a column no wider than settingsMaxCols units, centered: in case a
 	// compositor makes the fixed window bigger anyway
 	inner := min(w-4*pad, settingsMaxCols*u)
 	x := (w - inner) / 2
@@ -108,8 +108,8 @@ type dialogBoxes struct {
 	choices      []irect
 }
 
-// layoutDialog centres a dialog panel over the rows: the title, the lines,
-// then the choices as a centred row of cells
+// layoutDialog centers a dialog panel over the rows: the title, the lines,
+// then the choices as a centered row of cells
 func layoutDialog(l settingsLayout, lines, choices int) dialogBoxes {
 	u, pad := l.u, l.pad
 	n := int32(min(lines, dialogMaxLines)) //nolint:gosec // G115: a few lines

@@ -26,6 +26,6 @@ Run `gofmt -l .` and `go vet ./...` before sending a pull request.
 ## Pull requests
 
 - Keep each pull request to one change.
-- Add a test for new behaviour or a fixed bug.
+- Add a test for new behavior or a fixed bug.
 - If you change `config.example` or the Promptfont path, say so in the description: packagers depend on both.
 - Commit messages: a short subject, then a sentence or two on why.

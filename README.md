@@ -1,6 +1,6 @@
 # gamepad-osk
 
-An on-screen keyboard for Linux that you drive with a gamepad. Made for the couch and for Sunshine/Moonlight streaming. No Steam needed. Works on Wayland and X11; keys go in through uinput.
+An on-screen keyboard for Linux that you drive with a gamepad. Made for the couch and for Sunshine/Moonlight streaming. No Steam needed.
 
 ![gamepad-osk](assets/matrix-hero.png)
 
@@ -8,18 +8,18 @@ An on-screen keyboard for Linux that you drive with a gamepad. Made for the couc
 
 - Full QWERTY keyboard with a shortcuts row, Ctrl/Alt/Super chords and media keys.
 - Wayland overlay (wlr-layer-shell) and X11. It types into the focused app and never takes focus.
-- Works with any evdev pad. It fixes the swapped face buttons of Xbox and Switch 2 pads and DInput pads (8BitDo over Bluetooth) by itself.
-- Mouse cursor on either stick, with clicks and drag. `[mouse] enabled = false` turns it off and frees its buttons.
+- Works with any evdev pad. It fixes the swapped face buttons of Xbox and Switch 2 pads by itself, and reads the sticks and triggers of DInput pads (8BitDo over Bluetooth).
+- Mouse cursor on either stick, with clicks and drag. It can be turned off.
 - 83 themes, square or rounded keys, Promptfont button glyphs.
 - Reconnects when the pad drops.
 - Show and hide with a button combo, `--toggle` or daemon mode.
-- A settings window (`--settings`) to change the config with the pad.
+- A settings window (`--settings`, or hold the Theme key) to change the config with the pad.
 
 ## Install
 
 **Runtime dependencies:** SDL3, SDL3_ttf, wayland, libX11, and optionally [promptfont](https://codeberg.org/shinmera/promptfont)
 
-**Build dependencies:** Go, SDL3 (dev), SDL3_ttf (dev), libX11 (dev), wayland (dev), wayland-protocols (dev)
+**Build dependencies:** Go, SDL3 (dev), SDL3_ttf (dev), libX11 (dev), wayland (dev)
 
 Package names vary by distro. Manjaro, EndeavourOS, CachyOS, Garuda and ChimeraOS: use the Arch steps. Nobara: Fedora. Pop!_OS and Linux Mint: Debian/Ubuntu. Bazzite and Bluefin: see [Bazzite / Immutable Fedora](#bazzite--immutable-fedora).
 
@@ -59,20 +59,20 @@ Install build dependencies for your distro before building:
 **Arch:**
 
 ```bash
-sudo pacman -S go sdl3 sdl3_ttf libx11 wayland wlr-protocols
+sudo pacman -S go sdl3 sdl3_ttf libx11 wayland
 yay -S ttf-promptfont
 ```
 
 **Fedora / Nobara:**
 
 ```bash
-sudo dnf install golang SDL3-devel SDL3_ttf-devel libX11-devel wayland-devel wayland-protocols-devel
+sudo dnf install golang SDL3-devel SDL3_ttf-devel libX11-devel wayland-devel
 ```
 
 **Debian 13+ / Ubuntu 25.04+:**
 
 ```bash
-sudo apt install golang-go libsdl3-dev libsdl3-ttf-dev libx11-dev libwayland-dev wayland-protocols
+sudo apt install golang-go libsdl3-dev libsdl3-ttf-dev libx11-dev libwayland-dev
 ```
 
 SDL3 is not available on Ubuntu 24.04 or Debian 12. Use a newer release or build SDL3 from source.
@@ -106,7 +106,7 @@ cp gamepad-osk ~/.local/bin/
 ```bash
 distrobox create --name build --image fedora:$(rpm -E %fedora)   # same Fedora release as the host
 distrobox enter build
-sudo dnf install golang SDL3-devel SDL3_ttf-devel libX11-devel wayland-devel wayland-protocols-devel
+sudo dnf install golang SDL3-devel SDL3_ttf-devel libX11-devel wayland-devel
 git clone https://github.com/0x90shell/gamepad-osk.git
 cd gamepad-osk
 go build -o gamepad-osk .
@@ -143,11 +143,11 @@ fc-cache
 rm promptfont.zip
 ```
 
-gamepad-osk looks for `promptfont.ttf` (or `.otf`) in `/usr/share/fonts`, `/usr/local/share/fonts`, `~/.local/share/fonts` and `~/.fonts`, subfolders included, then asks fontconfig. The label font (DejaVu Sans, Liberation Sans or FreeSans) is found the same way, so Fedora's `/usr/share/fonts/<package>/` works. With none of them, fontconfig's default sans-serif is used. `-v` shows which files loaded.
+gamepad-osk looks for `promptfont.ttf` (or `.otf`) in `/usr/share/fonts`, `/usr/local/share/fonts`, `~/.local/share/fonts` and `~/.fonts`, subfolders included, then asks fontconfig. It finds the label font (DejaVu Sans, Liberation Sans or FreeSans) the same way. With none of them, fontconfig's default sans-serif is used. `-v` shows which files loaded.
 
 ## Permissions
 
-gamepad-osk reads directly from `/dev/input` for gamepad input and `/dev/uinput` for key injection. Your user must be in the `input` group:
+gamepad-osk reads the pad from `/dev/input` and types through `/dev/uinput`. The udev rule gives your user access on most systems. If it does not, join the `input` group:
 
 ```bash
 sudo usermod -aG input $USER
@@ -155,7 +155,7 @@ sudo usermod -aG input $USER
 
 Log out and back in for the group change to take effect. Verify with `groups`.
 
-gamepad-osk does not need sudo to run. The one system file is the udev rule. AUR packages and the manual install above put it in place. Otherwise run `sudo gamepad-osk --setup --install`. As root that installs only the rule and the system-wide service, never your config. `gamepad-osk --setup` checks device access, the udev rule, the input group, the config and the service, and exits 1 if something is wrong.
+gamepad-osk does not need sudo to run. The one system file is the udev rule. AUR packages and the manual install above put it in place. Otherwise run `sudo gamepad-osk --setup --install`. `gamepad-osk --setup` checks device access, the udev rule, the input group, the config and the service, and exits 1 if something is wrong.
 
 If you still run the app with sudo, it reads your own config, and any file it creates in your home stays owned by you.
 
@@ -191,7 +191,7 @@ Run `gamepad-osk`. The keyboard shows. Press A to type and B to close it. The ne
 | Shift (LT) + hold A (on vowel) | Accent popup (é, ñ, ü, etc.; with Caps on: É, Ñ, Ü): left/right to choose, release A to type |
 | Shift (LT) + up/down arrow | Adjust mouse sensitivity (saved to config). With the mouse off: Shift+Up/Down |
 | Shift (LT) + left/right arrow | Select text (with Ctrl pressed first: by word) |
-| Theme key | Cycle themes (Shift+Theme = reverse) |
+| Theme key | Cycle themes (Shift+Theme = reverse). Hold: open the settings window |
 | Toggle combo (configurable) | Show/hide keyboard |
 
 Ctrl, Alt and Super: press one or more, then the key (Ctrl+Alt+T, Ctrl+Shift+Left, Alt+F4). The next key press uses them up. Undo, Copy and the other fixed shortcuts ignore them. Hold the press button on Super to send Super alone (the app launcher). A small clock on the cursor's key shows when holding it does something else, and the status bar says what.
@@ -202,7 +202,7 @@ A few Ctrl+Alt combos are blocked, because from the couch you'd have no way back
 - Ctrl+Alt+Esc: on KDE, the next click kills whatever window it lands on.
 - Ctrl+Alt+Backspace: ends the whole X session on systems that have it turned on.
 
-A physical keyboard's Caps Lock is handled too. While the keyboard is shown, gamepad-osk reads the Caps Lock light of your keyboards four times a second (the light only, never keys; it needs the same `/dev/input` access as the pad) and sends letters as shown. The status bar shows "Keyboard Caps Lock On" or "Off" for 10 s when it changes. A keyboard it cannot read is named in the log. Turn Caps Lock off before you disable a keyboard.
+A physical keyboard's Caps Lock is handled too. While the keyboard is shown, gamepad-osk reads the Caps Lock light of your keyboards four times a second (the light only, never keys) and sends letters as shown. The status bar shows "Keyboard Caps Lock On" or "Off" for 10 s when it changes. Turn Caps Lock off before you disable a keyboard.
 
 On Sway, a keyboard with its own `input` block or `keyboard_grouping none` has its own Caps Lock. Set `follow_caps_lock = false` under `[keys]` there.
 
@@ -220,7 +220,7 @@ combo_period_ms = 200        # timing window (ms)
 
 Available buttons: `a`, `b`, `x`, `y`, `lb`, `rb`, `lt`, `rt`, `l3`, `r3`, `start`, `select`, `guide`, `dpad_up`, `dpad_down`, `dpad_left`, `dpad_right`. A combo needs 2-4 buttons. `a`, `b`, `x` and `y` name places (bottom, right, left, top), as on an Xbox pad, so combos do not change when a driver swaps buttons. To confirm on the right (Nintendo style), set `press = b` and `close = a` in `[gamepad.buttons]`.
 
-The combo works in normal and daemon mode. Prefer it to evsieve when you can: it needs nothing else. `--toggle` works whether or not a combo is set.
+The combo works in normal and daemon mode. `--toggle` works whether or not a combo is set.
 
 Avoid L3 or R3 in the combo if they are mapped to a mouse click or another action. A combo like `guide+a` or `select+start` avoids conflicts. If a combo button has an action, the first button pressed fires it before the combo is detected.
 
@@ -238,7 +238,7 @@ evsieve \
   --hook btn:select btn:start period=200 exec-shell="gamepad-osk --toggle"
 ```
 
-Run `gamepad-osk --daemon` in the background so `--toggle` has something to signal. When the OSK is hidden, both evsieve and the daemon read the device nonexclusively, so games still see input. When shown, gamepad-osk takes an exclusive grab so typing doesn't leak into the game. Press B to hide it and release the grab.
+Run `gamepad-osk --daemon` in the background so `--toggle` has something to signal. When the keyboard is hidden, both evsieve and the daemon read the device nonexclusively, so games still see input. When shown, gamepad-osk takes an exclusive grab so typing doesn't leak into the game. Press B to hide it and release the grab.
 
 ### Coexistence with other gamepad readers
 
@@ -275,7 +275,7 @@ With `--config`, that file is the only one read and written. Nothing else is sea
 
 Changes made on the keyboard (Theme key, Shift + up/down, Start) are saved by editing only that one line, so your comments and other lines stay as you wrote them.
 
-A bad value, an unknown key or section, or a key set twice prints a warning with its line number, at start and in `gamepad-osk --setup`. The app uses the default (or the nearest allowed value, for opacity, deadzone, long_press_ms and unit_size) and starts.
+A bad value, an unknown key or section, or a key set twice prints a warning with its line number, at start and in `gamepad-osk --setup`. The app uses the default (or the nearest allowed value) and starts.
 
 Buttons also take their place (`south`, `east`, `west`, `north`) or PlayStation names (`cross`, `circle`, `square`, `triangle`, `l1`, `r1`, `l2`, `r2`, `share` or `create`, `options`). The file keeps the name you wrote.
 
@@ -285,19 +285,19 @@ A button used for two actions puts every button back to its default, with a warn
 
 ### Settings window
 
-`gamepad-osk --settings` opens a settings window with three pages: Look, Pad and Typing, Buttons. Use the pad, keys or mouse. The keyboard stays hidden while it is open. The window uses `--config` and `--device` if you give them. It is borderless and fixed-size, with no title bar, and takes the pad only while it has focus.
+`gamepad-osk --settings` opens a settings window with four pages: Look, Pad and Typing, Buttons and Pad Test. Use the pad, keys or mouse. The keyboard stays hidden while it is open. The window uses `--config` and `--device` if you give them. It has no title bar and a fixed size, and takes the pad only while it has focus.
 
 - Start or Ctrl+S saves. Only the keys you changed are written; comments and other lines stay. The running keyboard restarts on the new file. With no keyboard running, the changes apply at its next start.
 - If the file changed while the window was open, choose Keep Mine or Use File.
-- B or Esc closes the window. With unsaved changes it asks Save, Discard or Back first.
-- Pad: stick or d-pad moves; Type (A) confirms; Close (B) goes back; LB/RB or Select change page; Start saves; hold X for fine slider steps.
+- B or Esc closes the window (on the Pad Test page it goes back to Buttons). With unsaved changes it asks Save, Discard or Back first.
+- Pad: stick or D-pad moves; Type (A) confirms; Close (B) goes back; LB/RB or Select change page; Start saves; hold X for fine slider steps.
 - Keys: arrows, Enter/Space, Esc, Tab / Shift+Tab or PageUp/PageDown, Shift+arrow for fine steps.
 
 `--settings` ignores `--toggle`, `--setup`, `--install`, `--daemon` and `--theme`. The window does not show margin, panel_avoid, unit_size, padding, device, grab, swap_xy, swap_ab or combo_period_ms; edit the file for those. For toggle_combo it offers five presets (off, select+start, guide+start, guide+select, l3+r3); a hand-set value is kept.
 
 ## Themes
 
-Built-in themes (`--help` lists them). Cycle live with the Theme key on the keyboard (Shift+Theme = reverse).
+Built-in themes (`--help` lists them):
 
 `alucard` `ayu_dark` `ayu_light` `candy` `catppuccin` `catppuccin_frappe` `catppuccin_latte` `cga` `chalk` `cobalt` `colorblind_dark` `colorblind_light` `copper` `coral` `cyberpunk` `dark` `dayfox` `dracula` `ember` `everforest` `everforest_light` `fjord` `flexoki_dark` `flexoki_light` `forest` `gameboy` `github_dark` `github_light` `gold` `gotham` `gruvbox` `gruvbox_light` `high_contrast` `horizon` `ice` `kanagawa` `kanagawa_lotus` `lavender` `light` `material` `matrix` `mellow` `midnight` `modus_operandi` `modus_vivendi` `monokai` `morning_mist` `morning_sun` `moss` `navy` `neon` `night` `nightfox` `nord` `ocean` `olive` `onedark` `oxocarbon` `palenight` `paper` `plum` `retro` `rose_pine` `rose_pine_dawn` `sakura` `sand` `selenized_dark` `slate` `solarized` `solarized_light` `steam_green` `sunset` `synthwave` `teal` `terminal` `tokyo_night` `tokyo_night_day` `tokyo_storm` `vapor` `virtualboy` `wine` `zenburn` `zx_spectrum`
 
@@ -319,9 +319,9 @@ legend = false       # true: lines under the keys saying what the other buttons 
 - `text`: the names the pad prints, written on the key.
 - `off`: nothing.
 
-Older Xbox and PlayStation pads show the Select and Start they print: Back and Start on a 360, Share on a PS4, Select and Start on a PS3. A pad that is not recognised gets the generic icons; `controller` in `[gamepad]` sets the pad by hand. Without Promptfont, `pad` and `pad_color` write the names instead.
+Older Xbox and PlayStation pads show the Select and Start names they print. A pad that is not recognized gets the generic icons; `controller` in `[gamepad]` sets the pad by hand. Without Promptfont, `pad` and `pad_color` write the names instead.
 
-`legend = true` adds lines under the keys for the buttons no key shows: type, choose a key, close, the mouse and its clicks, top/bottom and the toggle combo. They look like the key hints; with `key_hints = off` they use `pad` and also list Backspace, Space, Enter, Shift and Caps. The window keeps room for the pad that needs the most lines, so plugging in another pad never resizes it.
+`legend = true` adds lines under the keys for the buttons no key shows: type, choose a key, close, the mouse and its clicks, top/bottom and the toggle combo. They look like the key hints; with `key_hints = off` they use `pad` and also list Backspace, Space, Enter, Shift and Caps.
 
 Themes where a dark shadow would not show use a colored glow instead.
 
@@ -363,24 +363,24 @@ Each image shows the theme with its default look: square keys with a shadow, Shi
 
 Works on any EWMH-compliant window manager. The keyboard renders always-on-top without stealing focus from the active window.
 
-**Fullscreen games (Bottles/Wine):** Toggling the OSK will not cause fullscreen games to minimize. The keyboard detects fullscreen windows and positions at the screen edge, ignoring panel and taskbar offsets. On hide, the pointer is returned to the game window center to restore input focus.
+**Fullscreen games (Bottles/Wine):** Toggling the keyboard will not cause fullscreen games to minimize. The keyboard detects fullscreen windows and positions at the screen edge, ignoring panel and taskbar offsets. On hide, the pointer is returned to the game window center to restore input focus.
 
 ## Wayland
 
-Uses wlr-layer-shell for a native overlay, with no compositor rules. The keyboard renders as a non-focusable overlay that stays above all windows. Position toggle (Start) works natively.
+Uses wlr-layer-shell for a native overlay, with no compositor rules.
 
 **Supported compositors:**
 - **wlroots-based** (Sway, wayfire, river, labwc, dwl): native
 - **Hyprland**: native
 - **KDE Plasma 6**: native (via Layer Shell Qt)
 - **COSMIC (Pop!_OS)**: native (via Smithay)
-- **GNOME (Mutter)**: through XWayland. Mutter has no layer-shell, so the keyboard runs as an X11 overlay window under XWayland: bottom or top centre, on top, never takes focus, opacity works. Without XWayland it falls back to a normal window that GNOME places itself. Tested on Fedora 45 (GNOME 51).
+- **GNOME (Mutter)**: through XWayland. Mutter has no layer-shell, so the keyboard runs as an X11 overlay window under XWayland: bottom or top center, on top, never takes focus, opacity works. Without XWayland it falls back to a normal window that GNOME places itself. Tested on Fedora 45 (GNOME 51).
 
 **Limits:**
 - Pointer warp on hide is not available (Wayland does not allow clients to move the cursor). If you move the mouse to another monitor with the right stick, move it back before hiding.
 - Set `panel_avoid = false` to position at the screen edge regardless of panels.
 
-**Opacity:** `opacity` works on layer-shell compositors. When the compositor supports `wp_alpha_modifier_v1` (tested: Sway 1.12, KWin 6.8), the compositor blends the keyboard. On others (tested: Sway 1.9) the keyboard draws itself see-through. The default is 0.95, so the keyboard is slightly see-through unless you set `opacity = 1.0`. Values under 0.2 are raised to 0.2.
+**Opacity:** `opacity` works on layer-shell compositors. When the compositor supports `wp_alpha_modifier_v1`, it blends the keyboard. On others the keyboard draws itself see-through. The default is 0.95, so the keyboard is slightly see-through unless you set `opacity = 1.0`. Values under 0.2 are raised to 0.2.
 
 ## License
 

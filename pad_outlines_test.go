@@ -45,7 +45,7 @@ func controlPoints(c padControl) []fpoint {
 	const border = 1.25
 	var out []fpoint
 	if c.shape == shapeCircle {
-		ctr, r := c.centre(), c.W/2+border
+		ctr, r := c.center(), c.W/2+border
 		for k := range 64 {
 			a := 2 * math.Pi * float64(k) / 64
 			out = append(out, fpoint{ctr.X + r*math.Cos(a), ctr.Y + r*math.Sin(a)})
@@ -68,7 +68,7 @@ func TestOutlineControlsApart(t *testing.T) {
 			for j := i + 1; j < len(cs); j++ {
 				a, b := cs[i], cs[j]
 				if a.shape == shapeCircle && b.shape == shapeCircle {
-					if math.Hypot(a.centre().X-b.centre().X, a.centre().Y-b.centre().Y) < (a.W+b.W)/2 {
+					if math.Hypot(a.center().X-b.center().X, a.center().Y-b.center().Y) < (a.W+b.W)/2 {
 						t.Errorf("outline %d: %s and %s overlap", o, a.place, b.place)
 					}
 					continue
@@ -165,7 +165,7 @@ func TestStrokeRGBA(t *testing.T) {
 	if a := at(95, 20); a[3] != 0 {
 		t.Errorf("past the end: %v", a)
 	}
-	// the edge is soft: a pixel centre 4 px from the middle (half width) is half covered
+	// the edge is soft: a pixel center 4 px from the middle (half width) is half covered
 	if a := at(40, 16); a[3] != 128 {
 		t.Errorf("edge pixel alpha %d, want 128", a[3])
 	}

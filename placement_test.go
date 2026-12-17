@@ -197,7 +197,7 @@ func fakeMoves(t *testing.T, layer bool) *fakeMove {
 	}
 	moveWindow = func(_ *Window, x, y int32) {
 		if x != 2562 {
-			t.Errorf("window moved to x %d, want it centred at 2562", x)
+			t.Errorf("window moved to x %d, want it centered at 2562", x)
 		}
 		m.ys = append(m.ys, y)
 	}

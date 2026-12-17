@@ -949,7 +949,7 @@ func pastDeadzone(v, dz float64) float64 {
 const mouseAxisSnap = 0.1
 
 // setMouse moves the pointer while one axis is past the deadzone, so a
-// stick resting off centre on a diagonal stays still. The other axis then
+// stick resting off center on a diagonal stays still. The other axis then
 // gives the direction too, so a slant moves the way the stick points.
 func (gp *GamepadReader) setMouse(dz float64) {
 	if max(math.Abs(gp.mouseRawX), math.Abs(gp.mouseRawY)) < dz {

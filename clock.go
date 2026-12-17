@@ -68,7 +68,7 @@ type clockSpec struct {
 	col   Color
 }
 
-// maxClockTex bounds the clock cache: two sizes and two colours of 8 steps fit
+// maxClockTex bounds the clock cache: two sizes and two colors of 8 steps fit
 const maxClockTex = 40
 
 // drawClock draws a clock at x, y, size px wide, with steps eighths filled

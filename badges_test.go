@@ -22,7 +22,7 @@ func TestKeyTextPerProfile(t *testing.T) {
 		got := BuildKeyBadges(g, "text", ControllerProfiles[id])
 		for i, code := range []int{KEY_BACKSPACE, KEY_SPACE, KEY_ENTER, KEY_LEFTSHIFT, KEY_RIGHTSHIFT, KEY_CAPSLOCK} {
 			if got[code] != (KeyBadge{Label: w[i]}) {
-				t.Errorf("%s key %d: %+v, want the name %q in theme colours", id, code, got[code], w[i])
+				t.Errorf("%s key %d: %+v, want the name %q in theme colors", id, code, got[code], w[i])
 			}
 		}
 	}
@@ -54,10 +54,10 @@ func TestKeyPadIcons(t *testing.T) {
 		plain := BuildKeyBadges(g, "pad", ControllerProfiles[id])
 		for i, code := range []int{KEY_BACKSPACE, KEY_SPACE, KEY_ENTER, KEY_LEFTSHIFT, KEY_RIGHTSHIFT, KEY_CAPSLOCK} {
 			if got[code].Icon != w[i].icon || got[code].Color != w[i].color {
-				t.Errorf("%s key %d: icon %q colour %v, want %q %v", id, code, got[code].Icon, got[code].Color, w[i].icon, w[i].color)
+				t.Errorf("%s key %d: icon %q color %v, want %q %v", id, code, got[code].Icon, got[code].Color, w[i].icon, w[i].color)
 			}
 			if plain[code] != (KeyBadge{Label: got[code].Label, Icon: got[code].Icon}) {
-				t.Errorf("%s key %d: pad %+v, want pad_color's icon with no colour", id, code, plain[code])
+				t.Errorf("%s key %d: pad %+v, want pad_color's icon with no color", id, code, plain[code])
 			}
 			if got[code].Label == "" {
 				t.Errorf("%s key %d: no name for the chip drawn without Promptfont", id, code)
@@ -276,7 +276,7 @@ func TestGenerationSelectStart(t *testing.T) {
 		// everything else is the family's
 		family := ControllerProfiles[c.family]
 		if !reflect.DeepEqual(p.Colors, family.Colors) {
-			t.Errorf("%s: colours differ from %s", c.id, c.family)
+			t.Errorf("%s: colors differ from %s", c.id, c.family)
 		}
 		for button, label := range family.Labels {
 			if button != "select" && button != "start" && p.Labels[button] != label {
