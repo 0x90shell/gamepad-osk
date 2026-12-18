@@ -404,8 +404,8 @@ func TestGetTheme(t *testing.T) {
 }
 
 func TestThemeCount(t *testing.T) {
-	if len(Themes) != 83 {
-		t.Errorf("theme count = %d, want 83", len(Themes))
+	if len(Themes) != 90 {
+		t.Errorf("theme count = %d, want 90", len(Themes))
 	}
 	// Spot-check mid-range and phone-style themes
 	for _, name := range []string{"chalk", "fjord", "sand", "plum", "moss", "light", "night"} {

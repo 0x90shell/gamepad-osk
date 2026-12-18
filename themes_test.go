@@ -5,19 +5,28 @@ import (
 	"testing"
 )
 
-// The light themes, their dark counterparts and the color-blind pair (2026-12)
+// The light themes, their dark counterparts and the color-blind pair (2026-12), the light themes
+// added after them, and terminal, rebuilt on the Linux console colors
 var newThemes = []string{
-	"alucard", "ayu_light", "catppuccin_latte", "colorblind_dark", "colorblind_light", "dayfox",
-	"everforest_light", "flexoki_dark", "flexoki_light", "github_dark", "github_light", "gruvbox_light",
-	"kanagawa_lotus", "modus_operandi", "modus_vivendi", "morning_mist", "morning_sun", "rose_pine_dawn",
-	"selenized_dark", "tokyo_night_day", "zenburn",
+	"acme", "alucard", "autumn", "ayu_light", "catppuccin_latte", "colorblind_dark", "colorblind_light",
+	"dayfox", "eink", "eink_warm", "everforest_light", "flexoki_dark", "flexoki_light", "github_dark",
+	"github_light", "gruvbox_light", "kanagawa_lotus", "lagoon", "lilac", "mint", "modus_operandi",
+	"modus_vivendi", "morning_mist", "morning_sun", "rose_pine_dawn", "selenized_dark", "terminal",
+	"tokyo_night_day", "zenburn",
+}
+
+// Older themes given a new cursor, armed pill, blink or text, and the parts that changed
+var retuned = map[string][]string{
+	"mellow": {"cursor"}, "nightfox": {"armed"}, "palenight": {"cursor", "armed", "text"},
+	"solarized_light": {"armed", "blink"},
 }
 
 // Each new theme meets the contrast floors with its own colors: labels 7:1 on every key fill and on
 // the background (status bar), Shift marks 4.5:1 and glyphs 3:1 on every key fill (so the renderer's
 // glyph nudge leaves them as set); the cursor 3:1 from the keys with a 4.5:1 label, also on the
 // popup's selected accent; armed pills 4.5:1; the blink 2:1 from the keys with its label 4.5:1; the
-// key shadow 1.3:1 from the background. The older themes are not held to these.
+// key shadow 1.3:1 from the background. The older themes are not held to these;
+// TestRetunedThemesReadable checks the parts retuned in some of them.
 func TestNewThemesReadable(t *testing.T) {
 	for _, name := range newThemes {
 		th, ok := Themes[name]
@@ -46,6 +55,47 @@ func TestNewThemesReadable(t *testing.T) {
 		floor("blink on the keys", blink, th.KeyBg, 2)
 		floor("blink label", readableText(cursorText, blink), blink, 4.5)
 		floor("popup text", th.AccentPopupText, th.AccentPopupBg, 7)
+	}
+}
+
+// The retuned parts of the older themes meet the new themes' floors: the cursor 3:1 from the keys
+// with a 4.5:1 label, also on the popup's selected accent; the armed pill 4.5:1; the blink 2:1 from
+// the keys with a 4.5:1 label. Retuned text reads 6:1 on every key fill and in the popup, under the
+// new themes' 7:1 to keep palenight pale.
+func TestRetunedThemesReadable(t *testing.T) {
+	for name, parts := range retuned {
+		th, ok := Themes[name]
+		if !ok {
+			t.Errorf("%s: missing", name)
+			continue
+		}
+		floor := func(what string, a, b Color, want float64) {
+			if got := contrastRatio(a, b); got < want {
+				t.Errorf("%s: %s %.2f:1, want %.1f", name, what, got, want)
+			}
+		}
+		cursorText := readableText(c(255, 255, 255), th.HighlightBg)
+		for _, part := range parts {
+			switch part {
+			case "cursor":
+				floor("cursor on the keys", th.HighlightBg, th.KeyBg, 3)
+				floor("cursor label", cursorText, th.HighlightBg, 4.5)
+				floor("popup selected accent", readableText(c(255, 255, 255), th.AccentHighlightBg), th.AccentHighlightBg, 4.5)
+			case "armed":
+				floor("armed pill", th.ModifierActiveText, th.ModifierActiveBg, 4.5)
+			case "blink":
+				blink := flashColor(th)
+				floor("blink on the keys", blink, th.KeyBg, 2)
+				floor("blink label", readableText(cursorText, blink), blink, 4.5)
+			case "text":
+				for _, fill := range []Color{th.KeyBg, th.FnKeyBg, th.ModifierBg} {
+					floor("key text", th.KeyText, fill, 6)
+				}
+				floor("popup text", th.AccentPopupText, th.AccentPopupBg, 6)
+			default:
+				t.Errorf("%s: unknown part %q", name, part)
+			}
+		}
 	}
 }
 
@@ -95,6 +145,33 @@ func TestColorblindThemesDistinct(t *testing.T) {
 				if d := math.Sqrt((a[0]-b[0])*(a[0]-b[0]) + (a[1]-b[1])*(a[1]-b[1]) + (a[2]-b[2])*(a[2]-b[2])); d < 30 {
 					t.Errorf("%s, %s: %s and %s %.0f apart, want 30", name, kind, p[0], p[1], d)
 				}
+			}
+		}
+	}
+}
+
+// lookAlike holds the theme pairs kept close on purpose: siblings, and ayu_dark with colorblind_dark
+var lookAlike = map[[2]string]bool{
+	{"catppuccin", "catppuccin_frappe"}: true,
+	{"tokyo_night", "tokyo_storm"}:      true,
+	{"ayu_dark", "colorblind_dark"}:     true,
+}
+
+// No two themes look alike: their background and keys are 12 apart (Lab), or their cursor and armed
+// pill are 20 apart, unless the pair is kept close on purpose
+func TestThemesNotAlike(t *testing.T) {
+	ident := [3][3]float64{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
+	dist := func(a, b Color) float64 {
+		p, q := simLab(a, ident), simLab(b, ident)
+		return math.Sqrt((p[0]-q[0])*(p[0]-q[0]) + (p[1]-q[1])*(p[1]-q[1]) + (p[2]-q[2])*(p[2]-q[2]))
+	}
+	for i, a := range themeOrder {
+		for _, b := range themeOrder[i+1:] {
+			ta, tb := Themes[a], Themes[b]
+			base := math.Max(dist(ta.Bg, tb.Bg), dist(ta.KeyBg, tb.KeyBg))
+			acc := math.Max(dist(ta.HighlightBg, tb.HighlightBg), dist(ta.ModifierActiveBg, tb.ModifierActiveBg))
+			if base < 12 && acc < 20 && !lookAlike[[2]string{a, b}] {
+				t.Errorf("%s and %s look alike: base %.0f apart, accents %.0f", a, b, base, acc)
 			}
 		}
 	}

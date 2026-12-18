@@ -10,7 +10,7 @@ An on-screen keyboard for Linux that you drive with a gamepad. Made for the couc
 - Wayland overlay (wlr-layer-shell) and X11. It types into the focused app and never takes focus.
 - Works with any evdev pad. It fixes the swapped face buttons of Xbox and Switch 2 pads by itself, and reads the sticks and triggers of DInput pads (8BitDo over Bluetooth).
 - Mouse cursor on either stick, with clicks and drag. It can be turned off.
-- 83 themes, square or rounded keys, Promptfont button glyphs.
+- 90 themes, square or rounded keys, Promptfont button glyphs.
 - Reconnects when the pad drops.
 - Show and hide with a button combo, `--toggle` or daemon mode.
 - A settings window (`--settings`, or hold the Theme key) to change the config with the pad.
@@ -299,7 +299,7 @@ A button used for two actions puts every button back to its default, with a warn
 
 Built-in themes (`--help` lists them):
 
-`alucard` `ayu_dark` `ayu_light` `candy` `catppuccin` `catppuccin_frappe` `catppuccin_latte` `cga` `chalk` `cobalt` `colorblind_dark` `colorblind_light` `copper` `coral` `cyberpunk` `dark` `dayfox` `dracula` `ember` `everforest` `everforest_light` `fjord` `flexoki_dark` `flexoki_light` `forest` `gameboy` `github_dark` `github_light` `gold` `gotham` `gruvbox` `gruvbox_light` `high_contrast` `horizon` `ice` `kanagawa` `kanagawa_lotus` `lavender` `light` `material` `matrix` `mellow` `midnight` `modus_operandi` `modus_vivendi` `monokai` `morning_mist` `morning_sun` `moss` `navy` `neon` `night` `nightfox` `nord` `ocean` `olive` `onedark` `oxocarbon` `palenight` `paper` `plum` `retro` `rose_pine` `rose_pine_dawn` `sakura` `sand` `selenized_dark` `slate` `solarized` `solarized_light` `steam_green` `sunset` `synthwave` `teal` `terminal` `tokyo_night` `tokyo_night_day` `tokyo_storm` `vapor` `virtualboy` `wine` `zenburn` `zx_spectrum`
+`acme` `alucard` `autumn` `ayu_dark` `ayu_light` `candy` `catppuccin` `catppuccin_frappe` `catppuccin_latte` `cga` `chalk` `cobalt` `colorblind_dark` `colorblind_light` `copper` `coral` `cyberpunk` `dark` `dayfox` `dracula` `eink` `eink_warm` `ember` `everforest` `everforest_light` `fjord` `flexoki_dark` `flexoki_light` `forest` `gameboy` `github_dark` `github_light` `gold` `gotham` `gruvbox` `gruvbox_light` `high_contrast` `horizon` `ice` `kanagawa` `kanagawa_lotus` `lagoon` `lavender` `light` `lilac` `material` `matrix` `mellow` `midnight` `mint` `modus_operandi` `modus_vivendi` `monokai` `morning_mist` `morning_sun` `moss` `navy` `neon` `night` `nightfox` `nord` `ocean` `olive` `onedark` `oxocarbon` `palenight` `paper` `plum` `retro` `rose_pine` `rose_pine_dawn` `sakura` `sand` `selenized_dark` `slate` `solarized` `solarized_light` `steam_green` `sunset` `synthwave` `teal` `terminal` `tokyo_night` `tokyo_night_day` `tokyo_storm` `vapor` `virtualboy` `wine` `zenburn` `zx_spectrum`
 
 ### Key style
 
