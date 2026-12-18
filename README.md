@@ -218,7 +218,7 @@ toggle_combo = guide+a       # or l3+r3, select+start, etc.
 combo_period_ms = 200        # timing window (ms)
 ```
 
-Available buttons: `a`, `b`, `x`, `y`, `lb`, `rb`, `lt`, `rt`, `l3`, `r3`, `start`, `select`, `guide`, `dpad_up`, `dpad_down`, `dpad_left`, `dpad_right`. A combo needs 2-4 buttons. `a`, `b`, `x` and `y` name places (bottom, right, left, top), as on an Xbox pad, so combos do not change when a driver swaps buttons. To confirm on the right (Nintendo style), set `press = b` and `close = a` in `[gamepad.buttons]`.
+Available buttons: `a`, `b`, `x`, `y`, `lb`, `rb`, `lt`, `rt`, `l3`, `r3`, `start`, `select`, `guide`, `dpad_up`, `dpad_down`, `dpad_left`, `dpad_right` (or `up`, `down`, `left`, `right`). A combo needs 2-4 buttons. `a`, `b`, `x` and `y` name places (bottom, right, left, top), as on an Xbox pad, so combos do not change when a driver swaps buttons. To confirm on the right (Nintendo style), set `press = b` and `close = a` in `[gamepad.buttons]`.
 
 The combo works in normal and daemon mode. `--toggle` works whether or not a combo is set.
 
