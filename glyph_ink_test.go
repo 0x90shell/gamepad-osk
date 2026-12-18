@@ -77,42 +77,75 @@ func TestKeyGlyphInk(t *testing.T) {
 	}
 }
 
-// Every brand icon keeps its color and gets a ring in the label color, in every theme and on every
-// key state: none falls back to the glyph color. Icons without a brand color take ink, no ring.
+// Every brand icon keeps its color over the theme's ring color, in every theme and on every key
+// state: none falls back to the glyph color. Icons without a brand color take ink, no ring.
 func TestPadIconColors(t *testing.T) {
 	for name, th := range Themes {
-		cur := readableText(c(255, 255, 255), th.HighlightBg)
-		blink := flashColor(th)
-		labels := []Color{th.KeyText, th.ModifierActiveText, cur, readableText(cur, blink)}
-		ink := steadyGlyph(th)
-		for _, label := range labels {
-			if fill, ring := padIconColors(KeyBadge{Icon: "x"}, ink, label); fill != ink || ring.A != 0 {
-				t.Errorf("%s: plain icon %v ring %v, want %v and no ring", name, fill, ring, ink)
-			}
-			for _, p := range ControllerProfiles {
-				for _, col := range p.Colors {
-					fill, ring := padIconColors(KeyBadge{Icon: "x", Color: col}, ink, label)
-					if fill != col || ring != label {
-						t.Errorf("%s: brand %v drawn %v ring %v, want ring %v", name, col, fill, ring, label)
-					}
+		ink, ring := steadyGlyph(th), padRing(th)
+		if fill, under := padIconColors(KeyBadge{Icon: "x"}, ink, ring); fill != ink || under.A != 0 {
+			t.Errorf("%s: plain icon %v ring %v, want %v and no ring", name, fill, under, ink)
+		}
+		for _, p := range ControllerProfiles {
+			for _, col := range p.Colors {
+				fill, under := padIconColors(KeyBadge{Icon: "x", Color: col}, ink, ring)
+				if fill != col || under != ring {
+					t.Errorf("%s: brand %v drawn %v ring %v, want ring %v", name, col, fill, under, ring)
 				}
 			}
 		}
 	}
 }
 
-// The ring a brand icon gets reads against its key: the label colors are held to 3:1 on their fills
-func TestPadIconRingReadable(t *testing.T) {
+// Each theme rings its brand icons in black or white, whichever reads better on its keys: one
+// color for all of them, and at least 4.5:1 there
+func TestPadRing(t *testing.T) {
+	black, white := c(0, 0, 0), c(255, 255, 255)
+	counts := map[Color]int{}
 	for name, th := range Themes {
-		cur := readableText(c(255, 255, 255), th.HighlightBg)
-		blink := flashColor(th)
-		pairs := [][2]Color{{th.KeyText, th.KeyBg}, {th.KeyText, th.ModifierBg}, {th.KeyText, th.FnKeyBg},
-			{cur, th.HighlightBg}, {readableText(cur, blink), blink}, {th.ModifierActiveText, th.ModifierActiveBg},
-			{th.KeyText, th.Bg}}
-		for _, p := range pairs {
-			if got := contrastRatio(p[0], p[1]); got < 3 {
-				t.Errorf("%s: ring %v on %v is %.2f:1, want 3", name, p[0], p[1], got)
+		got := padRing(th)
+		want := white
+		if contrastRatio(black, th.KeyBg) > contrastRatio(white, th.KeyBg) {
+			want = black
+		}
+		if got != want {
+			t.Errorf("%s: ring %v, want %v on keys %v", name, got, want, th.KeyBg)
+		}
+		if r := contrastRatio(got, th.KeyBg); r < 4.5 {
+			t.Errorf("%s: ring %v is %.2f:1 on the keys, want 4.5", name, got, r)
+		}
+		// the letter shows the ring color on the brand color: white on Xbox yellow is the
+		// weakest, 2.06:1, kept as is
+		for _, p := range ControllerProfiles {
+			for button, col := range p.Colors {
+				if r := contrastRatio(got, col); r < 2 {
+					t.Errorf("%s: %s %s letter %v is %.2f:1 on %v, want 2", name, p.ID, button, got, r, col)
+				}
 			}
+		}
+		counts[got]++
+	}
+	if counts[black] == 0 || counts[white] == 0 {
+		t.Errorf("rings %v: want both black and white in use", counts)
+	}
+}
+
+// The disc under a brand icon is a circle centered on the icon's ink, 1 px wider on each side and
+// an even number of pixels across
+func TestPadDisc(t *testing.T) {
+	dst := FRect{X: 10, Y: 20, W: 40, H: 40}
+	for _, tc := range []struct {
+		ink  GlyphInk
+		s    float32
+		asc  float32
+		want FRect
+	}{
+		{GlyphInk{MinX: 2, MaxX: 32, MinY: -4, MaxY: 26}, 1, 30, FRect{X: 11, Y: 23, W: 32, H: 32}},
+		{GlyphInk{MinX: 0, MaxX: 21, MinY: 0, MaxY: 21}, 1, 21, FRect{X: 8.5, Y: 18.5, W: 24, H: 24}},
+		{GlyphInk{MinX: 2, MaxX: 32, MinY: -4, MaxY: 26}, 0.5, 30, FRect{X: 9.5, Y: 20.5, W: 18, H: 18}},
+	} {
+		got := padDisc(dst, tc.asc, tc.ink, tc.s)
+		if got != tc.want {
+			t.Errorf("ink %+v scale %v: disc %+v, want %+v", tc.ink, tc.s, got, tc.want)
 		}
 	}
 }
@@ -179,7 +212,46 @@ func TestTestFaceColor(t *testing.T) {
 	}
 }
 
-// The renderer's glyph color is the theme's steady one after every theme change
+// The disc sits under the icon's scaled ink: an icon shrunk to maxH gets a disc its new size
+func TestIconRects(t *testing.T) {
+	ink := GlyphInk{MinX: 2, MaxX: 32, MinY: -4, MaxY: 26}
+	rect := FRect{X: 100, Y: 50, W: 60, H: 60}
+	for _, maxH := range []float32{0, 15} {
+		for _, align := range []TextAlign{AlignCenter, AlignBottomRight} {
+			dst, disc := iconRects(rect, 40, 40, 30, ink, align, maxH)
+			s := inkScale(ink.MaxY-ink.MinY, maxH)
+			if want := padDisc(dst, 30, ink, s); disc != want {
+				t.Errorf("maxH %v align %v: disc %+v, want %+v", maxH, align, disc, want)
+			}
+			if lo, hi := (ink.MaxY-ink.MinY)*s+1, (ink.MaxY-ink.MinY)*s+3; disc.W < lo || disc.W > hi {
+				t.Errorf("maxH %v align %v: disc %v across, want %v to %v", maxH, align, disc.W, lo, hi)
+			}
+		}
+	}
+}
+
+// A Pad Test face letter is drawn as a key's icon is: its brand color ringed in the theme's black
+// or white, or no brand color and no ring; held, in the cursor's label color with no ring
+func TestTestFaceInk(t *testing.T) {
+	r := &Renderer{}
+	for name, th := range Themes {
+		r.theme = th
+		r.setTextColors()
+		brand := c(232, 170, 0)
+		if fill, ring := r.testFaceInk(brand, false, th.KeyBg); fill != brand || ring != padRing(th) {
+			t.Errorf("%s: letter %v ring %v, want %v ring %v", name, fill, ring, brand, padRing(th))
+		}
+		if fill, ring := r.testFaceInk(Color{}, false, th.KeyBg); fill != r.glyphInk || ring.A != 0 {
+			t.Errorf("%s: plain letter %v ring %v, want %v and no ring", name, fill, ring, r.glyphInk)
+		}
+		want := readableText(r.cursorText, th.HighlightBg)
+		if fill, ring := r.testFaceInk(brand, true, th.HighlightBg); fill != want || ring.A != 0 {
+			t.Errorf("%s: held letter %v ring %v, want %v and no ring", name, fill, ring, want)
+		}
+	}
+}
+
+// The renderer's glyph color and pad ring color are the theme's after every theme change
 func TestGlyphInkFollowsTheme(t *testing.T) {
 	r := &Renderer{}
 	for name, th := range Themes {
@@ -187,6 +259,9 @@ func TestGlyphInkFollowsTheme(t *testing.T) {
 		r.setTextColors()
 		if want := steadyGlyph(th); r.glyphInk != want {
 			t.Errorf("%s: glyph ink %v, want %v", name, r.glyphInk, want)
+		}
+		if want := padRing(th); r.padRing != want {
+			t.Errorf("%s: pad ring %v, want %v", name, r.padRing, want)
 		}
 	}
 }

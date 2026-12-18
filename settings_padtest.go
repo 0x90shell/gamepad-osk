@@ -399,10 +399,7 @@ func drawPadTest(r *Renderer, v *padTestView, area irect, u int32, snap padSnaps
 		default:
 			r.fillRound(rc, bg, t.KeyBorder)
 			if c.place == "a" || c.place == "b" || c.place == "x" || c.place == "y" {
-				fill, ring := padIconColors(KeyBadge{Color: testFaceColor(p, c.place, hints)}, r.glyphInk, t.KeyText)
-				if on {
-					fill, ring = readableText(r.cursorText, bg), Color{}
-				}
+				fill, ring := r.testFaceInk(testFaceColor(p, c.place, hints), on, bg)
 				r.renderRingedText(r.fontBadge, r.drawable(r.fontBadge, printedName(p, c.place)), fill, ring, rc, AlignCenter)
 			}
 		}
@@ -413,6 +410,15 @@ func drawPadTest(r *Renderer, v *padTestView, area irect, u int32, snap padSnaps
 	if snap.testHint {
 		r.renderText(r.fontSmall, r.drawable(r.fontSmall, testHintText(p, snap.back)), t.KeyText, l.hint.f(), AlignCenter)
 	}
+}
+
+// testFaceInk is a face button letter's fill and ring on the Pad Test page: as a key's icon (a brand
+// color ringed in the theme's black or white), or the cursor's label color with no ring while held
+func (r *Renderer) testFaceInk(face Color, on bool, bg Color) (fill, ring Color) {
+	if on {
+		return readableText(r.cursorText, bg), Color{}
+	}
+	return padIconColors(KeyBadge{Color: face}, r.glyphInk, r.padRing)
 }
 
 // testFaceColor is a face button letter's brand color on the Pad Test page: as on the keys, only

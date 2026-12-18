@@ -41,6 +41,7 @@ type Renderer struct {
 	accentSelText Color                  // selected accent text
 	popupBorder   Color
 	glyphInk      Color // pad glyphs on plain keys
+	padRing       Color // behind brand-colored pad icons: black or white
 
 	// See-through drawing when the compositor has no alpha modifier:
 	// frames go to layer, drawn onto the window at layerOpacity (1 = direct)
@@ -96,6 +97,7 @@ func (r *Renderer) setTextColors() {
 	r.cursorText = readableText(white, t.HighlightBg)
 	r.accentSelText = readableText(white, t.AccentHighlightBg)
 	r.glyphInk = steadyGlyph(t)
+	r.padRing = padRing(t)
 	r.popupBorder = t.HighlightBg
 	if contrastRatio(t.HighlightBorder, t.Bg) > contrastRatio(t.HighlightBg, t.Bg) {
 		r.popupBorder = t.HighlightBorder
@@ -575,7 +577,7 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 	// Pad badge: icon, or a name chip (top-left)
 	if b, ok := kb.Badges[key.Code]; ok {
 		if b.Icon != "" && r.hasPromptfont {
-			r.renderPadIcon(b.Icon, b, ink, tc, cornerRect(x, y, w, h, r.roundKeys), AlignBottomRight, markMax(h))
+			r.renderPadIcon(b.Icon, b, ink, cornerRect(x, y, w, h, r.roundKeys), AlignBottomRight, markMax(h))
 		} else {
 			r.drawKeyBadge(b, x, y, w, bg)
 		}
@@ -920,7 +922,7 @@ func (r *Renderer) drawHint(items []HintItem, minX, maxX int32, optional bool) {
 		case p.chip != nil:
 			r.drawChip(*p.chip, int32(x), int32(mid)-chipH/2, p.chipW, t.Bg)
 		case p.icon != "":
-			r.renderPadIcon(p.icon, p.badge, p.iconC, t.KeyText, FRect{X: x, Y: mid - float32(clockH)/2, W: p.iconW, H: float32(clockH)},
+			r.renderPadIcon(p.icon, p.badge, p.iconC, FRect{X: x, Y: mid - float32(clockH)/2, W: p.iconW, H: float32(clockH)},
 				AlignCenter, iconMax)
 		case p.isClk:
 			r.drawClock(int32(x), int32(mid)-clockH/2, clockH, t.KeyText, p.clock)
@@ -1005,7 +1007,7 @@ func (r *Renderer) drawLegend(kb *KeyboardState, y int32) {
 				}
 				w := m.chip(c)
 				if r.hasPromptfont && c.Icon != "" {
-					r.renderPadIcon(c.Icon, c, r.glyphInk, t.KeyText,
+					r.renderPadIcon(c.Icon, c, r.glyphInk,
 						FRect{X: float32(x), Y: float32(mid - lineH/2), W: float32(w), H: float32(lineH)}, AlignCenter, 0)
 				} else {
 					r.drawChip(c, x, mid-chipH/2, w, t.Bg)
@@ -1083,6 +1085,11 @@ func inkScale(inkH, maxH float32) float32 {
 // renderIconMax places an icon by its ink, not its line box, so all heights sit
 // alike, with the ink no taller than maxH (0: no limit)
 func (r *Renderer) renderIconMax(icon string, color Color, rect FRect, align TextAlign, maxH float32) {
+	r.renderIconOn(icon, color, Color{}, rect, align, maxH)
+}
+
+// renderIconOn is renderIconMax over a disc in under (none when under is zero)
+func (r *Renderer) renderIconOn(icon string, color, under Color, rect FRect, align TextAlign, maxH float32) {
 	font := r.iconFont(icon)
 	rs := []rune(icon)
 	ink, ok := GlyphInk{}, len(rs) == 1
@@ -1097,8 +1104,31 @@ func (r *Renderer) renderIconMax(icon string, color Color, rect FRect, align Tex
 	if entry.tex == nil {
 		return
 	}
-	dst := iconRect(rect, entry.w, entry.h, float32(TTF3FontAscent(font)), ink, align, maxH)
+	dst, disc := iconRects(rect, entry.w, entry.h, float32(TTF3FontAscent(font)), ink, align, maxH)
+	if under.A > 0 {
+		r.fillDisc(disc, under)
+	}
 	SDL3RenderTexture(r.renderer, entry.tex, nil, &dst)
+}
+
+// iconRects is where an icon's texture goes and the disc under it, at the same scale
+func iconRects(rect FRect, w, h, asc float32, ink GlyphInk, align TextAlign, maxH float32) (dst, disc FRect) {
+	dst = iconRect(rect, w, h, asc, ink, align, maxH)
+	return dst, padDisc(dst, asc, ink, inkScale(ink.MaxY-ink.MinY, maxH))
+}
+
+// padDisc is the disc under an icon drawn at dst: its ink box and 1 px more on each side, an even
+// number of pixels across so it rasters as a circle
+func padDisc(dst FRect, asc float32, ink GlyphInk, s float32) FRect {
+	w, h := (ink.MaxX-ink.MinX)*s, (ink.MaxY-ink.MinY)*s
+	d := 2 * float32(math.Round(float64(max(w, h)+2)/2))
+	cx, cy := dst.X+ink.MinX*s+w/2, dst.Y+(asc-ink.MaxY)*s+h/2
+	return FRect{X: cx - d/2, Y: cy - d/2, W: d, H: d}
+}
+
+// fillDisc fills a circle in rect, round whatever the key style
+func (r *Renderer) fillDisc(rect FRect, col Color) {
+	r.drawShape(rect.X, rect.Y, shapeSpec{W: int32(rect.W), H: int32(rect.H), Radius: rect.W / 2, Bg: col})
 }
 
 // iconRect is inkRect with the glyph scaled so its ink is no taller than
@@ -1382,27 +1412,34 @@ func keyGlyphInk(steady, label Color, lit bool) Color {
 	return steady
 }
 
-// padIconColors is a pad icon's fill and ring: a brand color keeps its color with a ring in the
-// key's label color, so every icon in pad_color reads; others take ink and no ring
-func padIconColors(b KeyBadge, ink, label Color) (fill, ring Color) {
+// padRing is the theme's one color behind brand-colored pad icons: black or white, whichever
+// reads better on the keys
+func padRing(t Theme) Color {
+	black, white := c(0, 0, 0), c(255, 255, 255)
+	if contrastRatio(black, t.KeyBg) > contrastRatio(white, t.KeyBg) {
+		return black
+	}
+	return white
+}
+
+// padIconColors is a pad icon's fill and ring: a brand color keeps its color with ring, the
+// theme's black or white, behind it; others take ink and no ring
+func padIconColors(b KeyBadge, ink, ring Color) (fill, under Color) {
 	if b.Color.A == 0 {
 		return ink, Color{}
 	}
-	return b.Color, label
+	return b.Color, ring
 }
 
 // ringOffsets draw a 1 px ring: the mark at each of the eight neighbors, then the mark on top
 var ringOffsets = [8][2]float32{{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}}
 
-// renderPadIcon draws a pad icon in its fill, ringed when it has a ring
-func (r *Renderer) renderPadIcon(icon string, b KeyBadge, ink, label Color, rect FRect, align TextAlign, maxH float32) {
-	fill, ring := padIconColors(b, ink, label)
-	if ring.A > 0 {
-		for _, d := range ringOffsets {
-			r.renderIconMax(icon, ring, FRect{X: rect.X + d[0], Y: rect.Y + d[1], W: rect.W, H: rect.H}, align, maxH)
-		}
-	}
-	r.renderIconMax(icon, fill, rect, align, maxH)
+// renderPadIcon draws a pad icon in its fill. A brand-colored one sits on a disc in the theme's
+// ring color: Promptfont's face buttons are discs with the letter cut out, so the letter and a
+// 1 px rim show in that color.
+func (r *Renderer) renderPadIcon(icon string, b KeyBadge, ink Color, rect FRect, align TextAlign, maxH float32) {
+	fill, under := padIconColors(b, ink, r.padRing)
+	r.renderIconOn(icon, fill, under, rect, align, maxH)
 }
 
 // renderRingedText is renderText with a 1 px ring (none when ring is zero)
