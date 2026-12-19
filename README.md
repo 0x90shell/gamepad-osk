@@ -118,7 +118,7 @@ Make sure `~/.local/bin` is in your `$PATH`, then run `gamepad-osk --setup --ins
 
 ### Other packages
 
-- NixOS: [gamepad-osk-flake](https://github.com/Furrociuos/gamepad-osk-flake), an unofficial flake with a NixOS module. Community maintained; this project does not review or test it.
+- NixOS: [gamepad-osk-flake](https://github.com/Furrociuos/gamepad-osk-flake), a flake with a NixOS module. Community maintained; this project does not review or test it.
 
 Packagers: set the Promptfont path at build time with `go build -ldflags "-X main.promptFontPath=/path/to/promptfont.ttf"`. If that file is missing, the usual [font search](#promptfont) runs. Release notes mention any change to the default path.
 
@@ -156,8 +156,6 @@ sudo usermod -aG input $USER
 Log out and back in for the group change to take effect. Verify with `groups`.
 
 gamepad-osk does not need sudo to run. The one system file is the udev rule. AUR packages and the manual install above put it in place. Otherwise run `sudo gamepad-osk --setup --install`. `gamepad-osk --setup` checks device access, the udev rule, the input group, the config and the service, and exits 1 if something is wrong.
-
-If you still run the app with sudo, it reads your own config, and any file it creates in your home stays owned by you.
 
 ## Systemd user service
 
@@ -238,7 +236,7 @@ evsieve \
   --hook btn:select btn:start period=200 exec-shell="gamepad-osk --toggle"
 ```
 
-Run `gamepad-osk --daemon` in the background so `--toggle` has something to signal. When the keyboard is hidden, both evsieve and the daemon read the device nonexclusively, so games still see input. When shown, gamepad-osk takes an exclusive grab so typing doesn't leak into the game. Press B to hide it and release the grab.
+Run `gamepad-osk --daemon` in the background so `--toggle` has something to signal. While the keyboard is hidden, evsieve and the daemon both read the device without a grab, so games still see input (see Device grab).
 
 ### Coexistence with other gamepad readers
 
@@ -257,7 +255,7 @@ gamepad-osk --theme synthwave        # start with theme
 gamepad-osk --config /path/to/config # use specific config file
 gamepad-osk --settings               # open the settings window
 gamepad-osk --toggle                 # toggle running instance (starts one if none runs)
-gamepad-osk --daemon                 # start hidden, close (B by default) hides instead of exiting
+gamepad-osk --daemon                 # start hidden
 gamepad-osk --help                   # show all options
 ```
 
@@ -279,7 +277,7 @@ A bad value, an unknown key or section, or a key set twice prints a warning with
 
 Buttons also take their place (`south`, `east`, `west`, `north`) or PlayStation names (`cross`, `circle`, `square`, `triangle`, `l1`, `r1`, `l2`, `r2`, `share` or `create`, `options`). The file keeps the name you wrote.
 
-A button used for two actions puts every button back to its default, with a warning naming the clash. The file is not changed, so the warning returns at each start until you fix the line. A stick click already has Caps Lock or left click. With the mouse off, the click buttons and the mouse stick click are free.
+A button used for two actions puts every button back to its default, with a warning naming the clash. The file is not changed, so the warning returns at each start until you fix the line.
 
 `gamepad-osk --help` shows which config file is in use. `config.example` lists every option.
 
@@ -314,18 +312,18 @@ legend = false       # true: lines under the keys saying what the other buttons 
 `key_hints` picks what those keys show for their buttons:
 
 - `pad`: the pad's own icons (✕ and □ on PlayStation, LB and RT on Xbox), in one color per theme that reads on every key.
-- `pad_color`: the same icons, with A, B, X and Y in the pad's colors. Their letters are black or white, whichever stands out more on the theme's keys.
+- `pad_color`: the same icons, with A, B, X and Y (✕ ○ □ △ on PlayStation) in the pad's colors, each on a black or white disc, whichever stands out more on the theme's keys.
 - `generic`: plain icons that show only the button's place, the same on every pad.
 - `text`: the names the pad prints, written on the key.
 - `off`: nothing.
 
 ![Each key_hints mode on an Xbox pad and a PlayStation pad](assets/pad-looks.png)
 
-Older Xbox and PlayStation pads show the Select and Start names they print. A pad that is not recognized gets the generic icons; `controller` in `[gamepad]` sets the pad by hand. Without Promptfont, `pad` and `pad_color` write the names instead.
+Older Xbox and PlayStation pads show the Select and Start names they print. A pad that is not recognized gets the generic icons; `controller` in `[gamepad]` sets the pad by hand. Without Promptfont, every icon mode (`pad`, `pad_color`, `generic`) writes the names instead.
 
 `legend = true` adds lines under the keys for the buttons no key shows: type, choose a key, close, the mouse and its clicks, top/bottom and the toggle combo. They look like the key hints; with `key_hints = off` they use `pad` and also list Backspace, Space, Enter, Shift and Caps.
 
-Themes where a dark shadow would not show use a colored glow instead.
+Some themes use a colored shadow where a dark one would not show.
 
 ### Gallery
 
@@ -374,7 +372,7 @@ Each image shows the theme with its default look: square keys with a shadow, Shi
 
 Works on any EWMH-compliant window manager. The keyboard renders always-on-top without stealing focus from the active window.
 
-**Fullscreen games (Bottles/Wine):** Toggling the keyboard will not cause fullscreen games to minimize. The keyboard detects fullscreen windows and positions at the screen edge, ignoring panel and taskbar offsets. On hide, the pointer is returned to the game window center to restore input focus.
+**Fullscreen games (Bottles/Wine):** The keyboard does not minimize fullscreen games. The keyboard detects fullscreen windows and positions at the screen edge, ignoring panel and taskbar offsets. On hide, the pointer is returned to the game window center to restore input focus.
 
 ## Wayland
 
