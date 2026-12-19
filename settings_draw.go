@@ -87,7 +87,7 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 
 	footer := settingsFooter(snap.confirm, snap.back, snap.open, snap.hasWest)
 	if s.page == pageTest {
-		drawPadTest(r, pv, padTestArea(l), l.u, snap, s.cfg.Gamepad.Deadzone, s.cfg.Theme.KeyHints)
+		drawPadTest(r, pv, padTestArea(l), l.u, snap, s.cfg.Gamepad.Deadzone, s.cfg.Gamepad.MouseStick, s.cfg.Theme.KeyHints)
 		footer = testFooter(snap.back, snap.open)
 	}
 	var boxes *dialogBoxes

@@ -352,17 +352,42 @@ func TestLiveRest(t *testing.T) {
 	}
 }
 
-// The dead zone is read on each axis alone, as applyDeadzone does
-func TestPastDeadzoneBox(t *testing.T) {
+// The page lights the nav stick past the circle navDirs reads and the mouse
+// stick past the square setMouse reads
+func TestPastDeadzone(t *testing.T) {
 	for _, c := range []struct {
-		x, y float64
-		want bool
-	}{{0, 0, false}, {0.2, 0.2, false}, {0.25, 0, false}, {0.26, 0, true}, {0, -0.3, true}} {
-		if got := pastDeadzoneBox(c.x, c.y, 0.25); got != c.want {
-			t.Errorf("(%v, %v): %v, want %v", c.x, c.y, got, c.want)
+		x, y     float64
+		nav, box bool
+	}{{0, 0, false, false}, {0.2, 0.2, true, false}, {0.24, 0, false, false}, {0.26, 0, true, true},
+		{0, -0.3, true, true}, {0.1, 0.1, false, false}, {0.3, 0.3, true, true}} {
+		if got := pastDeadzoneCircle(c.x, c.y, 0.25); got != c.nav {
+			t.Errorf("nav (%v, %v): %v, want %v", c.x, c.y, got, c.nav)
 		}
-		if got := applyDeadzone(c.x, 0.25) != 0 || applyDeadzone(c.y, 0.25) != 0; got != c.want {
-			t.Errorf("(%v, %v): the app reads %v, the page %v", c.x, c.y, got, c.want)
+		if got := navDirs(c.x, c.y, 0.25, [2]int{}) != [2]int{}; got != c.nav {
+			t.Errorf("nav (%v, %v): the app reads %v, the page %v", c.x, c.y, got, c.nav)
+		}
+		if got := pastDeadzoneBox(c.x, c.y, 0.25); got != c.box {
+			t.Errorf("mouse (%v, %v): %v, want %v", c.x, c.y, got, c.box)
+		}
+		gp := newTestGamepad()
+		gp.mouseRawX, gp.mouseRawY = c.x, c.y
+		gp.setMouse(0.25)
+		if got := gp.mouseX != 0 || gp.mouseY != 0; got != c.box {
+			t.Errorf("mouse (%v, %v): the app moves %v, the page %v", c.x, c.y, got, c.box)
+		}
+	}
+}
+
+// The page draws the circle on the stick the keyboard navigates with
+func TestNavStickPlace(t *testing.T) {
+	for _, mouse := range []string{"right", "left"} {
+		gp := NewGamepadReader(func() Config { c := DefaultConfig(); c.Gamepad.MouseStick = mouse; return c }())
+		want := "l3"
+		if gp.navAxisX != ABS_X {
+			want = "r3"
+		}
+		if got := navStickPlace(mouse); got != want {
+			t.Errorf("mouse_stick %s: %s, want %s", mouse, got, want)
 		}
 	}
 }

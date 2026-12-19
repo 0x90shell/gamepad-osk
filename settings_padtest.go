@@ -34,9 +34,21 @@ func (p padLive) isHeld(place string) bool {
 	return false
 }
 
-// pastDeadzoneBox says whether a stick is out of the dead zone, read on each
-// axis alone as the app reads it (applyDeadzone)
+// pastDeadzoneBox says whether the mouse stick is out of the dead zone, read
+// on each axis alone as setMouse reads it
 func pastDeadzoneBox(x, y, dz float64) bool { return math.Abs(x) > dz || math.Abs(y) > dz }
+
+// pastDeadzoneCircle says whether the nav stick is out of the dead zone, a
+// circle as navDirs reads it
+func pastDeadzoneCircle(x, y, dz float64) bool { return math.Hypot(x, y) > dz }
+
+// navStickPlace is the stick that moves the keyboard's cursor, as setStickAxes picks it
+func navStickPlace(mouseStick string) string {
+	if mouseStick == "left" {
+		return "r3"
+	}
+	return "l3"
+}
 
 // triggerHeld is the pull that lights a trigger, as AnyButtonHeld counts it
 const triggerHeld = 0.3
@@ -326,8 +338,9 @@ func (r *Renderer) fillRound(rect FRect, bg, border Color) {
 	r.drawShape(rect.X, rect.Y, s)
 }
 
-// drawPadTest draws the page in area
-func drawPadTest(r *Renderer, v *padTestView, area irect, u int32, snap padSnapshot, deadzone float64, hints string) {
+// drawPadTest draws the page in area. deadzone and mouseStick are the
+// keyboard's: the page shows how the keyboard reads each stick.
+func drawPadTest(r *Renderer, v *padTestView, area irect, u int32, snap padSnapshot, deadzone float64, mouseStick, hints string) {
 	t := r.theme
 	l := layoutPadTest(area, u)
 	p := snap.profile
@@ -369,22 +382,27 @@ func drawPadTest(r *Renderer, v *padTestView, area irect, u int32, snap padSnaps
 			}
 		case c.place == "l3" || c.place == "r3":
 			r.fillRound(rc, t.KeyBg, t.KeyBorder)
-			x, y := live.lx, live.ly
+			x, y, nav := live.lx, live.ly, c.place == navStickPlace(mouseStick)
 			if c.place == "r3" {
 				x, y = live.rx, live.ry
 			}
 			ctr := c.center()
 			dot, travel := 2.5, s.stickR-5 // small: the dead zone shows around it at rest
+			dz := deadzone * travel
+			if nav && dz > 0 {
+				// a circle: the nav stick counts past dz in any direction
+				r.fillRound(l.at(ctr.X-dz, ctr.Y-dz, 2*dz, 2*dz), t.KeyBg, t.ModifierText)
+			}
 			dc := t.ModifierText
-			if on || pastDeadzoneBox(x, y, deadzone) {
+			if on || nav && pastDeadzoneCircle(x, y, deadzone) || !nav && pastDeadzoneBox(x, y, deadzone) {
 				dc = t.HighlightBg
 			}
 			if m := math.Hypot(x, y); m > 1 {
 				x, y = x/m, y/m // a diagonal stays on the base
 			}
 			r.fillRound(l.at(ctr.X+x*travel-dot, ctr.Y+y*travel-dot, 2*dot, 2*dot), dc, dc)
-			if dz := deadzone * travel; dz > 0 {
-				// a square: the app reads the dead zone on each axis alone
+			if !nav && dz > 0 {
+				// a square: the mouse reads the dead zone on each axis alone
 				box := l.at(ctr.X-dz, ctr.Y-dz, 2*dz, 2*dz)
 				setColor(r.renderer, t.ModifierText)
 				for _, e := range []FRect{{X: box.X, Y: box.Y, W: box.W, H: 1}, {X: box.X, Y: box.Y + box.H - 1, W: box.W, H: 1},

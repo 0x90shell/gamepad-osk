@@ -158,6 +158,9 @@ type GamepadReader struct {
 	grabbed    bool
 	navX       NavAxis
 	navY       NavAxis
+	navRawX    float64 // the nav stick as read
+	navRawY    float64
+	pendingNav []Action // a second move from one nav event, for feed to collect
 	dpadX      NavAxis
 	dpadY      NavAxis
 	mouseX     float64 // the stick, 0 while it rests inside the deadzone
@@ -492,14 +495,19 @@ func (gp *GamepadReader) syncQuietFrom(keys []byte, abs map[uint16]int32) {
 		}
 	}
 	gp.navX, gp.navY, gp.dpadX, gp.dpadY = NavAxis{}, NavAxis{}, NavAxis{}, NavAxis{}
+	gp.navRawX, gp.navRawY = 0, 0
 	gp.mouseRawX, gp.mouseRawY, gp.mouseX, gp.mouseY = 0, 0, 0, 0
 	gp.ltActive = false
 	clear(gp.trigActive)
 	clear(gp.comboSwallow)
 	gp.comboFired = false
 	for axis, v := range abs {
-		gp.handleAxis(axis, v)
+		if axis != gp.navAxisX && axis != gp.navAxisY {
+			gp.handleAxis(axis, v)
+		}
 	}
+	gp.syncNav(abs)
+	gp.pendingNav = nil
 	for _, d := range []struct {
 		code uint16
 		nav  *NavAxis
@@ -703,10 +711,18 @@ func (gp *GamepadReader) feed(evType, evCode uint16, value int32) []Action {
 		}
 		return nil
 	}
+	var actions []Action
 	if a := gp.handleEvent(evType, evCode, value); a.Type != ActionNone {
-		return []Action{a}
+		actions = append(actions, a)
 	}
-	return nil
+	return gp.takePendingNav(actions)
+}
+
+// takePendingNav appends the second move of a nav slant to actions
+func (gp *GamepadReader) takePendingNav(actions []Action) []Action {
+	actions = append(actions, gp.pendingNav...)
+	gp.pendingNav = nil
+	return actions
 }
 
 // resync reads the real button and axis state after SYN_DROPPED.
@@ -752,9 +768,33 @@ func (gp *GamepadReader) resyncFrom(keys []byte, abs map[uint16]int32) []Action 
 		}
 	}
 	for axis, v := range abs {
-		add(gp.handleAxis(axis, v))
+		if axis != gp.navAxisX && axis != gp.navAxisY {
+			add(gp.handleAxis(axis, v))
+		}
 	}
-	return actions
+	add(gp.syncNav(abs))
+	return gp.takePendingNav(actions)
+}
+
+// syncNav reads both nav axes from abs before judging them: fed one at a
+// time in map order, the hysteresis would read a half-updated stick and a
+// slant near a sector edge could come out either way
+func (gp *GamepadReader) syncNav(abs map[uint16]int32) Action {
+	read := false
+	for _, a := range []struct {
+		code uint16
+		raw  *float64
+	}{{gp.navAxisX, &gp.navRawX}, {gp.navAxisY, &gp.navRawY}} {
+		if v, ok := abs[a.code]; ok {
+			gp.axisState[a.code] = v
+			*a.raw = gp.normalizeAxis(a.code, v)
+			read = true
+		}
+	}
+	if !read {
+		return Action{Type: ActionNone}
+	}
+	return gp.judgeNav(gp.config.Gamepad.Deadzone)
 }
 
 // readAxisInfo queries EVIOCGABS for each axis to get the actual min/max range.
@@ -862,6 +902,8 @@ func (gp *GamepadReader) ReadEvents() []Action {
 				gp.fd = nil
 				gp.mouseX, gp.mouseY, gp.mouseRemX, gp.mouseRemY = 0, 0, 0, 0
 				gp.mouseRawX, gp.mouseRawY = 0, 0
+				gp.navRawX, gp.navRawY = 0, 0
+				gp.pendingNav = nil
 				gp.navX = NavAxis{}
 				gp.navY = NavAxis{}
 				gp.dpadX = NavAxis{}
@@ -1063,12 +1105,13 @@ func (gp *GamepadReader) handleAxis(code uint16, value int32) Action {
 	}
 
 	switch code {
-	case gp.navAxisX: // Nav stick X
-		gp.navX.Tilt = stickTilt(math.Abs(norm), dz)
-		return gp.updateNav(&gp.navX, applyDeadzone(norm, dz), true, "Stick X")
-	case gp.navAxisY: // Nav stick Y
-		gp.navY.Tilt = stickTilt(math.Abs(norm), dz)
-		return gp.updateNav(&gp.navY, applyDeadzone(norm, dz), false, "Stick Y")
+	case gp.navAxisX, gp.navAxisY: // Nav stick
+		if code == gp.navAxisX {
+			gp.navRawX = norm
+		} else {
+			gp.navRawY = norm
+		}
+		return gp.judgeNav(dz)
 	case ABS_HAT0X: // D-pad: separate axis to avoid stick jitter interference
 		return gp.updateNav(&gp.dpadX, int(value), true, "D-pad X")
 	case ABS_HAT0Y:
@@ -1110,6 +1153,53 @@ func (gp *GamepadReader) handleAxis(code uint16, value int32) Action {
 		}
 	}
 	return Action{Type: ActionNone}
+}
+
+// judgeNav sets both nav axes from the stick: one axis event can change the
+// other axis's direction (a slant crossing a sector edge). The second move
+// waits in pendingNav for feed to collect.
+func (gp *GamepadReader) judgeNav(dz float64) Action {
+	d := navDirs(gp.navRawX, gp.navRawY, dz, [2]int{gp.navX.Direction, gp.navY.Direction})
+	tilt := stickTilt(math.Hypot(gp.navRawX, gp.navRawY), dz)
+	gp.navX.Tilt, gp.navY.Tilt = tilt, tilt
+	ax := gp.updateNav(&gp.navX, d[0], true, "Stick X")
+	ay := gp.updateNav(&gp.navY, d[1], false, "Stick Y")
+	if ax.Type == ActionNone {
+		return ay
+	}
+	if ay.Type != ActionNone {
+		gp.pendingNav = append(gp.pendingNav, ay)
+	}
+	return ax
+}
+
+// navAxisOn and navAxisOff: an axis counts while it is this share of the
+// stick's push. 0.5 gives 60 degree straight sectors and 30 degree diagonals;
+// an axis already on holds down to 0.42 (25 degrees), so a thumb wobbling on
+// a sector edge does not fire moves.
+const navAxisOn, navAxisOff = 0.5, 0.42
+
+// navDirs gives the nav stick's direction on each axis. The stick counts once
+// it is past dz from the center in any direction (a circle).
+func navDirs(x, y, dz float64, was [2]int) [2]int {
+	r := math.Hypot(x, y)
+	if r <= dz {
+		return [2]int{}
+	}
+	var d [2]int
+	for i, v := range [2]float64{x, y} {
+		share := navAxisOn
+		if was[i] != 0 && (v > 0) == (was[i] > 0) {
+			share = navAxisOff
+		}
+		if math.Abs(v) > share*r {
+			d[i] = 1
+			if v < 0 {
+				d[i] = -1
+			}
+		}
+	}
+	return d
 }
 
 func onOff(on bool) string {
@@ -1321,12 +1411,3 @@ func (gp *GamepadReader) Close() {
 }
 
 // isUserInGroup and logPermissionFix are in util.go
-
-func applyDeadzone(norm, dz float64) int {
-	if norm > dz {
-		return 1
-	} else if norm < -dz {
-		return -1
-	}
-	return 0
-}

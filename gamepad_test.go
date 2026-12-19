@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,25 +22,151 @@ func newTestGamepad() *GamepadReader {
 	return gp
 }
 
-func TestApplyDeadzone(t *testing.T) {
-	tests := []struct {
-		norm, dz float64
-		want     int
+// polar is a stick push of r at deg degrees (0 right, 90 down)
+func polar(r, deg float64) (float64, float64) {
+	a := deg * math.Pi / 180
+	return r * math.Cos(a), r * math.Sin(a)
+}
+
+// The nav stick counts past the dead zone in any direction; a slant within
+// 30 degrees of an axis moves straight
+func TestNavDirs(t *testing.T) {
+	for _, c := range []struct {
+		r, deg float64
+		want   [2]int
 	}{
-		{0.5, 0.25, 1},
-		{-0.5, 0.25, -1},
-		{0.1, 0.25, 0},   // inside deadzone
-		{-0.1, 0.25, 0},  // inside deadzone
-		{0.25, 0.25, 0},  // exactly at boundary = dead
-		{-0.25, 0.25, 0}, // exactly at boundary = dead
-		{1.0, 0.25, 1},   // full tilt
-		{0.0, 0.25, 0},   // centered
-	}
-	for _, tt := range tests {
-		got := applyDeadzone(tt.norm, tt.dz)
-		if got != tt.want {
-			t.Errorf("applyDeadzone(%v, %v) = %d, want %d", tt.norm, tt.dz, got, tt.want)
+		{0.6, 0, [2]int{1, 0}}, {0.6, 20, [2]int{1, 0}}, {0.6, 29, [2]int{1, 0}},
+		{0.6, 31, [2]int{1, 1}}, {0.6, 45, [2]int{1, 1}}, {0.6, 59, [2]int{1, 1}},
+		{0.6, 61, [2]int{0, 1}}, {0.6, 90, [2]int{0, 1}}, {0.6, 135, [2]int{-1, 1}},
+		{0.6, 180, [2]int{-1, 0}}, {0.6, 225, [2]int{-1, -1}}, {0.6, 270, [2]int{0, -1}},
+		{0.6, 315, [2]int{1, -1}},
+		{0.5, 0, [2]int{1, 0}}, {0.5, 180, [2]int{-1, 0}}, {1, 0, [2]int{1, 0}},
+		{0.1, 0, [2]int{}}, {0.1, 180, [2]int{}}, {0, 0, [2]int{}},
+		{0.25, 0, [2]int{}}, {0.25, 180, [2]int{}}, {0.2499, 45, [2]int{}}, // on or inside the circle: dead
+	} {
+		x, y := polar(c.r, c.deg)
+		if got := navDirs(x, y, 0.25, [2]int{}); got != c.want {
+			t.Errorf("r %v at %v degrees: %v, want %v", c.r, c.deg, got, c.want)
 		}
+	}
+	// past the circle but inside the square: neither axis alone is past 0.25
+	if got := navDirs(0.2, 0.2, 0.25, [2]int{}); got != [2]int{1, 1} {
+		t.Errorf("(0.2, 0.2): %v, want a down-right slant", got)
+	}
+}
+
+// An axis already on holds down to 25 degrees, so a thumb on a sector edge
+// does not fire moves
+func TestNavDirsHysteresis(t *testing.T) {
+	for _, c := range []struct {
+		deg       float64
+		was, want [2]int
+	}{
+		{28, [2]int{1, 0}, [2]int{1, 0}}, {32, [2]int{1, 0}, [2]int{1, 1}},
+		{27, [2]int{1, 1}, [2]int{1, 1}}, {24, [2]int{1, 1}, [2]int{1, 0}},
+		{27, [2]int{1, -1}, [2]int{1, 0}}, // held up, now pushed down: no hold
+	} {
+		x, y := polar(0.6, c.deg)
+		if got := navDirs(x, y, 0.25, c.was); got != c.want {
+			t.Errorf("%v degrees after %v: %v, want %v", c.deg, c.was, got, c.want)
+		}
+	}
+}
+
+// One Y event can turn both axes on: feed returns both moves
+func TestNavSlantOneEvent(t *testing.T) {
+	gp := newTestGamepad()
+	gp.config.Gamepad.Deadzone = 0.25
+	if a := gp.feed(evdevEV_ABS, ABS_X, 6554); len(a) != 0 { // 0.2: inside the circle
+		t.Fatalf("x 0.2 alone: %v, want nothing", a)
+	}
+	a := gp.feed(evdevEV_ABS, ABS_Y, 6554) // (0.2, 0.2): past it
+	if len(a) != 2 || a[0].DX != 1 || a[1].DY != 1 {
+		t.Fatalf("(0.2, 0.2): %+v, want a move right and a move down", a)
+	}
+	if gp.navX.Direction != 1 || gp.navY.Direction != 1 || len(gp.pendingNav) != 0 {
+		t.Errorf("directions %d %d, %d pending; want 1 1, none", gp.navX.Direction, gp.navY.Direction, len(gp.pendingNav))
+	}
+	if a := gp.feed(evdevEV_ABS, ABS_X, 0); len(a) != 0 || gp.navX.Direction != 0 || gp.navY.Direction != 0 {
+		t.Errorf("back to (0, 0.2): %+v, directions %d %d; want nothing, 0 0", a, gp.navX.Direction, gp.navY.Direction)
+	}
+}
+
+// The quiet read at open sets a held slant's directions but queues no move
+func TestQuietSyncNavDiagonal(t *testing.T) {
+	gp := newTestGamepad()
+	gp.config.Gamepad.Deadzone = 0.25
+	gp.syncQuietFrom(make([]byte, 96), map[uint16]int32{ABS_X: 6554, ABS_Y: 6554})
+	if gp.navX.Direction != 1 || gp.navY.Direction != 1 || len(gp.pendingNav) != 0 {
+		t.Errorf("directions %d %d, %d pending; want 1 1, none", gp.navX.Direction, gp.navY.Direction, len(gp.pendingNav))
+	}
+}
+
+// A resync and the quiet read take both nav axes before judging: at 28
+// degrees after nothing held, Y stays off whichever axis the map gives first
+func TestResyncNavEdgeOrderFree(t *testing.T) {
+	x, y := polar(0.6, 28)
+	for range 50 {
+		gp := newTestGamepad()
+		gp.config.Gamepad.Deadzone = 0.25
+		a := gp.resyncFrom(make([]byte, 96), map[uint16]int32{ABS_X: int32(x * 32767), ABS_Y: int32(y * 32767)})
+		if len(a) != 1 || a[0].DX != 1 || gp.navY.Direction != 0 {
+			t.Fatalf("resync at 28 degrees: %+v, y direction %d; want one move right, y off", a, gp.navY.Direction)
+		}
+		gp = newTestGamepad()
+		gp.config.Gamepad.Deadzone = 0.25
+		gp.syncQuietFrom(make([]byte, 96), map[uint16]int32{ABS_X: int32(x * 32767), ABS_Y: int32(y * 32767)})
+		if gp.navX.Direction != 1 || gp.navY.Direction != 0 {
+			t.Fatalf("quiet read at 28 degrees: directions %d %d, want 1 0", gp.navX.Direction, gp.navY.Direction)
+		}
+	}
+}
+
+// Through feed, an axis already on holds at 28 degrees and one still off
+// does not turn on there
+func TestNavFeedHysteresis(t *testing.T) {
+	gp := newTestGamepad()
+	gp.config.Gamepad.Deadzone = 0.25
+	at := func(deg float64) []Action {
+		x, y := polar(0.6, deg)
+		return append(gp.feed(evdevEV_ABS, ABS_X, int32(x*32767)), gp.feed(evdevEV_ABS, ABS_Y, int32(y*32767))...)
+	}
+	if a := at(28); len(a) != 1 || a[0].DX != 1 {
+		t.Fatalf("28 degrees from rest: %+v, want one move right", a)
+	}
+	if a := at(32); len(a) != 1 || a[0].DY != 1 {
+		t.Fatalf("32 degrees: %+v, want one move down", a)
+	}
+	if a := at(28); len(a) != 0 || gp.navY.Direction != 1 {
+		t.Errorf("back to 28 degrees: %+v, y direction %d; want nothing, y held", a, gp.navY.Direction)
+	}
+}
+
+// One Y event can turn X off and Y on: only the move down comes out
+func TestNavFlipOneEvent(t *testing.T) {
+	gp := newTestGamepad()
+	gp.config.Gamepad.Deadzone = 0.25
+	if a := gp.feed(evdevEV_ABS, ABS_X, 9830); len(a) != 1 || a[0].DX != 1 { // 0.3
+		t.Fatalf("x 0.3: %+v, want one move right", a)
+	}
+	a := gp.feed(evdevEV_ABS, ABS_Y, 32767) // (0.3, 1): 73 degrees
+	if len(a) != 1 || a[0].DY != 1 || gp.navX.Direction != 0 {
+		t.Errorf("(0.3, 1): %+v, x direction %d; want one move down, x off", a, gp.navX.Direction)
+	}
+}
+
+// A resync after dropped events reads a slant past the circle on both axes
+func TestResyncNavDiagonal(t *testing.T) {
+	gp := newTestGamepad()
+	gp.config.Gamepad.Deadzone = 0.25
+	a := gp.resyncFrom(make([]byte, 96), map[uint16]int32{ABS_X: 6554, ABS_Y: 6554})
+	var dx, dy int
+	for _, m := range a {
+		dx += m.DX
+		dy += m.DY
+	}
+	if len(a) != 2 || dx != 1 || dy != 1 || len(gp.pendingNav) != 0 {
+		t.Errorf("resync at (0.2, 0.2): %+v, want one move right and one down", a)
 	}
 }
 

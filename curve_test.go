@@ -112,6 +112,12 @@ func TestNavStickTilt(t *testing.T) {
 	}
 	if gp.dpadX.Tilt != 0 {
 		t.Errorf("d-pad tilt %.3f, want 0", gp.dpadX.Tilt)
+	} // a slant tilts both axes by its push from the center
+	gp.navRawX, gp.navRawY = 0.6, 0.3
+	gp.judgeNav(gp.config.Gamepad.Deadzone)
+	want = stickTilt(math.Hypot(0.6, 0.3), gp.config.Gamepad.Deadzone)
+	if math.Abs(gp.navX.Tilt-want) > 0.001 || gp.navY.Tilt != gp.navX.Tilt {
+		t.Errorf("slant tilt %.3f %.3f, want %.3f", gp.navX.Tilt, gp.navY.Tilt, want)
 	}
 }
 
