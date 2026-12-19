@@ -47,13 +47,13 @@ combo_period_ms = 200        # ms window for all combo buttons to be held (50-20
 # button names: a, b, x, y, lb, rb, lt, rt, start, select
 # a, b, x, y are places: bottom, right, left, top. Confirm right: press = b, close = a
 # one action per button: if two actions share a button, all buttons use the defaults
+# stick clicks are fixed: the mouse stick's click is left click, the other's is Caps Lock
+# with [mouse] enabled = false, the click buttons and the mouse stick's click are free
 press = a                    # press highlighted key
 close = b                    # close keyboard (daemon mode: hides instead)
 backspace = x                # backspace
 space = y                    # space
 shift = lt                   # shift (hold)
-# stick clicks follow mouse_stick: its click is left click, the other is Caps Lock (not l3/r3 here)
-# with [mouse] enabled = false, the click buttons and the mouse stick's click are free
 enter = rt                   # enter
 left_click = rb              # left mouse button (hold to drag)
 right_click = lb             # right mouse button
