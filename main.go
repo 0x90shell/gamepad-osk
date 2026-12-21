@@ -389,7 +389,7 @@ CONTROLS (from config)
   %-24s Navigate keyboard
   %-24s Move mouse cursor
   %-24s Press highlighted key (hold to repeat)
-  %-24s Close keyboard
+  %-24s Close keyboard (tap); hold for mouse mode
   %-24s Backspace (hold to repeat)
   %-24s Space (hold to repeat)
   %-24s Shift
@@ -402,6 +402,11 @@ CONTROLS (from config)
   %-24s Accent popup (on vowels: é, ñ, ü)
   Shift + up/down arrow     Adjust mouse sensitivity (saved to config)
                             (mouse off: sends Shift+Up/Down)
+
+MOUSE MODE (hold close for mode_hold_ms; hold again to leave)
+  The keyboard shrinks to one line of buttons; clicks pass through it.
+  Nav stick scrolls. X back, Y forward, nav stick click middle click,
+  d-pad arrow keys. A tap of close hides (--daemon) or quits.
 
 TOGGLE COMBO (config: toggle_combo)
 %s

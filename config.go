@@ -76,7 +76,7 @@ type GamepadConfig struct {
 	Deadzone      float64
 	NavCurve      int // 0-100: a small tilt repeats slower, 0 = off
 	LongPressMs   int
-	ModeHoldMs    int    // the Theme key's hold (settings window) and leaving the Pad Test
+	ModeHoldMs    int    // the Theme key's hold (settings window), the close hold (mouse mode), leaving the Pad Test
 	SwapXY        string // "auto", "true", "false": Xbox driver fix
 	SwapAB        string // "auto", "true", "false": Switch 2 Pro driver fix
 	Controller    string // auto, xbox, xbox360, playstation, ps4, ps3, nintendo, 8bitdo, generic
@@ -423,7 +423,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString(line(kv("deadzone", strconv.FormatFloat(cfg.Gamepad.Deadzone, 'f', -1, 64)), "stick deadzone (0.05-0.65)"))
 	b.WriteString(line(kvf("nav_curve", cfg.Gamepad.NavCurve), "0-100, a small nav stick tilt repeats slower (0 = off)"))
 	b.WriteString(line(kvf("long_press_ms", cfg.Gamepad.LongPressMs), "ms to hold for the accent popup or a lone Super (200-2000)"))
-	b.WriteString(line(kvf("mode_hold_ms", cfg.Gamepad.ModeHoldMs), "ms to hold Theme for settings, or B to leave the Pad Test (2000-5000)"))
+	b.WriteString(line(kvf("mode_hold_ms", cfg.Gamepad.ModeHoldMs), "hold ms: Theme for settings, close for mouse mode and out of Pad Test (2000-5000)"))
 	b.WriteString("# controller: auto (first-party pads by ID, else generic), xbox, xbox360, playstation,\n")
 	b.WriteString("#   ps4, ps3, nintendo, 8bitdo or generic\n")
 	b.WriteString(line(kv("controller", cfg.Gamepad.Controller), "button names on the keyboard"))
@@ -443,7 +443,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString("# stick clicks are fixed: the mouse stick's click is left click, the other's is Caps Lock\n")
 	b.WriteString("# with [mouse] enabled = false, the click buttons and the mouse stick's click are free\n")
 	b.WriteString(line(kv("press", cfg.Gamepad.Buttons.Press), "press highlighted key"))
-	b.WriteString(line(kv("close", cfg.Gamepad.Buttons.Close), "close keyboard (daemon mode: hides instead)"))
+	b.WriteString(line(kv("close", cfg.Gamepad.Buttons.Close), "tap: close (daemon mode: hide); hold: mouse mode"))
 	b.WriteString(line(kv("backspace", cfg.Gamepad.Buttons.Backspace), "backspace"))
 	b.WriteString(line(kv("space", cfg.Gamepad.Buttons.Space), "space"))
 	b.WriteString(line(kv("shift", cfg.Gamepad.Buttons.Shift), "shift (hold)"))
@@ -454,7 +454,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString("\n")
 
 	b.WriteString("[mouse]\n")
-	b.WriteString(line(kvf("enabled", cfg.Mouse.Enabled), "the mouse: cursor on mouse_stick, and the clicks"))
+	b.WriteString(line(kvf("enabled", cfg.Mouse.Enabled), "the mouse: cursor on mouse_stick, the clicks, mouse mode"))
 	b.WriteString(line(kvf("sensitivity", cfg.Mouse.Sensitivity), "1-50, higher = faster cursor (Shift+up/down adjusts live and saves)"))
 	b.WriteString(line(kvf("curve", cfg.Mouse.Curve), "0-100, a small tilt moves the cursor slower (0 = off)"))
 

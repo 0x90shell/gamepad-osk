@@ -10,6 +10,7 @@ An on-screen keyboard for Linux that you drive with a gamepad. Made for the couc
 - Wayland overlay (wlr-layer-shell) and X11. It types into the focused app and never takes focus.
 - Works with any evdev pad. It fixes the swapped face buttons of Xbox and Switch 2 pads by itself, and reads the sticks and triggers of DInput pads (8BitDo over Bluetooth).
 - Mouse cursor on either stick, with clicks and drag. It can be turned off.
+- Mouse mode: hold B and the pad is a mouse, with scroll, back and forward.
 - 90 themes, square or rounded keys, Promptfont button glyphs.
 - Reconnects when the pad drops.
 - Show and hide with a button combo, `--toggle` or daemon mode.
@@ -176,7 +177,7 @@ Run `gamepad-osk`. The keyboard shows. Press A to type and B to close it. The ne
 | Left stick / D-pad | Navigate keyboard |
 | Right stick | Move mouse cursor |
 | A | Press highlighted key (hold to repeat) |
-| B | Close keyboard (in the accent popup: cancel) |
+| B | Tap: close keyboard (in the accent popup: cancel). Hold (2 s, `mode_hold_ms`): [mouse mode](#mouse-mode) |
 | X | Backspace (hold to repeat) |
 | Y | Space (hold to repeat) |
 | LT (hold) | Shift |
@@ -204,6 +205,30 @@ A physical keyboard's Caps Lock is handled too. While the keyboard is shown, gam
 
 On Sway, a keyboard with its own `input` block or `keyboard_grouping none` has its own Caps Lock. Set `follow_caps_lock = false` under `[keys]` there.
 
+### Mouse mode
+
+Hold B for 2 s (`mode_hold_ms`) to use the pad as a mouse. A clock in the status bar fills while you hold. The keyboard shrinks to one line of button hints at its screen edge. Clicks pass through it to the window under it.
+
+| Input | In mouse mode |
+|-------|---------------|
+| Mouse stick | Move the pointer |
+| Nav stick | Scroll (up, down, left, right) |
+| RB / mouse stick click | Left click (hold to drag) |
+| LB | Right click |
+| X | Back |
+| Y | Forward |
+| Nav stick click | Middle click |
+| D-pad | Arrow keys |
+| Shift (LT) + up/down | Mouse speed |
+| Hold B | Back to the keyboard |
+| Tap B | Hide (with `--daemon`) or quit |
+
+X and Y are places, like the other buttons, so they follow `swap_xy`. Middle click is the click of the stick that scrolls. If your config puts a click on one of these buttons, the click stays and mouse mode leaves Back, Forward or Middle off.
+
+A hide or a lost pad ends mouse mode, and showing the keyboard always opens the keys. With the mouse on, B acts when you let go of it. With `enabled = false` under `[mouse]` there is no mouse mode, and B closes as soon as you press it.
+
+Clicks pass through the line on X11 and on Wayland desktops with layer shell (Sway, Hyprland, KDE). Without layer shell (GNOME on Wayland) the line still takes clicks.
+
 ## Show and hide
 
 ### Toggle combo
@@ -224,7 +249,7 @@ Avoid L3 or R3 in the combo if they are mapped to a mouse click or another actio
 
 ### Daemon and --toggle
 
-`gamepad-osk --daemon` starts hidden. The close button (B by default) hides the keyboard instead of exiting. `gamepad-osk --toggle` shows or hides the running instance, and starts one if none runs. Bind it to a hotkey.
+`gamepad-osk --daemon` starts hidden. A tap of the close button (B by default) hides the keyboard instead of exiting. `gamepad-osk --toggle` shows or hides the running instance, and starts one if none runs. Bind it to a hotkey.
 
 ### Evsieve integration
 
@@ -287,8 +312,8 @@ A button used for two actions puts every button back to its default, with a warn
 
 - Start or Ctrl+S saves. Only the keys you changed are written; comments and other lines stay. The running keyboard restarts on the new file. With no keyboard running, the changes apply at its next start.
 - If the file changed while the window was open, choose Keep Mine or Use File.
-- B or Esc closes the window (on the Pad Test page it goes back to Buttons). With unsaved changes it asks Save, Discard or Back first.
-- Pad: stick or D-pad moves; Type (A) confirms; Close (B) goes back; LB/RB or Select change page; Start saves; hold X for fine slider steps.
+- B or Esc closes the window. On the Pad Test page, hold B for 2 s (`mode_hold_ms`) or press LB and RB together to go back to Buttons. With unsaved changes it asks Save, Discard or Back first.
+- Pad: stick or D-pad moves; Type (A) confirms; Close (B) goes back (held on Pad Test); LB/RB or Select change page; Start saves; hold X for fine slider steps.
 - Keys: arrows, Enter/Space, Esc, Tab / Shift+Tab or PageUp/PageDown, Shift+arrow for fine steps.
 
 `--settings` ignores `--toggle`, `--setup`, `--install`, `--daemon` and `--theme`. The window does not show margin, panel_avoid, unit_size, padding, device, grab, swap_xy, swap_ab or combo_period_ms; edit the file for those. For toggle_combo it offers five presets (off, select+start, guide+start, guide+select, l3+r3); a hand-set value is kept.
