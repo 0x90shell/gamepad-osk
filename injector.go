@@ -17,6 +17,8 @@ const (
 	evSyn      = 0x00
 	relX       = 0x00
 	relY       = 0x01
+	relHWheel  = 0x06
+	relWheel   = 0x08
 	synReport  = 0x00
 
 	// uinput ioctls (linux/uinput.h)
@@ -36,16 +38,19 @@ type uinputSetup struct {
 	ffEffectsMax                      uint32
 }
 
-// Ioctls that declare keys 1-248, the three mouse buttons and the two mouse axes.
+// Ioctls that declare keys 1-248, five mouse buttons, the two mouse axes and both wheels.
 func uinputCaps() [][2]uintptr {
 	caps := [][2]uintptr{{uiSetEvbit, evKey}, {uiSetEvbit, evRel}, {uiSetEvbit, evSyn}}
 	for k := uintptr(1); k < 249; k++ {
 		caps = append(caps, [2]uintptr{uiSetKeybit, k})
 	}
-	for _, b := range []uintptr{0x110, 0x111, 0x112} { // BTN_LEFT, BTN_RIGHT, BTN_MIDDLE
+	for _, b := range []uintptr{0x110, 0x111, 0x112, 0x113, 0x114} { // BTN_LEFT, RIGHT, MIDDLE, SIDE, EXTRA
 		caps = append(caps, [2]uintptr{uiSetKeybit, b})
 	}
-	return append(caps, [2]uintptr{uiSetRelbit, relX}, [2]uintptr{uiSetRelbit, relY})
+	for _, r := range []uintptr{relX, relY, relHWheel, relWheel} {
+		caps = append(caps, [2]uintptr{uiSetRelbit, r})
+	}
+	return caps
 }
 
 func ioctl(fd int, req, arg uintptr) error {
@@ -200,6 +205,19 @@ func (inj *Injector) MoveMouse(dx, dy int) {
 	}
 	if dy != 0 {
 		inj.writeEvent(evRel, relY, int32(dy)) //nolint:gosec // G115: a few pixels per pass
+	}
+	if dx != 0 || dy != 0 {
+		inj.syn()
+	}
+}
+
+// Scroll turns the wheel: dy > 0 up, dx > 0 right, in notches
+func (inj *Injector) Scroll(dx, dy int) {
+	if dy != 0 {
+		inj.writeEvent(evRel, relWheel, int32(dy)) //nolint:gosec // G115: a few notches per pass
+	}
+	if dx != 0 {
+		inj.writeEvent(evRel, relHWheel, int32(dx)) //nolint:gosec // G115: a few notches per pass
 	}
 	if dx != 0 || dy != 0 {
 		inj.syn()

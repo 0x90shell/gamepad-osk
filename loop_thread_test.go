@@ -44,6 +44,8 @@ func (s *syncPad) SyncQuiet() {
 	s.p.SyncQuiet()
 }
 
+func (s *syncPad) SetMouseMode(bool) {}
+
 func (s *syncPad) Path() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -820,7 +822,8 @@ func TestInputSideMakesNoWindowCalls(t *testing.T) {
 	inputSide := map[string]bool{"inputLoop": true, "applyToggle": true, "releaseHeld": true, "pollPad": true,
 		"checkGrab": true, "checkReconnect": true, "checkTimers": true, "expireKeyFlash": true, "pollMs": true, "waitInput": true, "idleWait": true, "wakeInput": true,
 		"handleAction": true, "cycleTheme": true, "changeSensitivity": true, "publish": true,
-		"releasePadHolds": true, "startRepeat": true, "stopRepeat": true, "wakeMain": true, "out": true}
+		"releasePadHolds": true, "startRepeat": true, "stopRepeat": true, "wakeMain": true, "out": true,
+		"closeButton": true, "checkModeHold": true, "modeHoldNext": true, "endModeHold": true, "setMouseMode": true, "modeHold": true}
 	banned := func(name string) bool {
 		for _, p := range []string{"SDL3", "TTF3", "Save", "Restore", "SetNoFocus", "Warp", "attachLayer",
 			"destroyLayer", "repositionLayer", "forgetTarget", "applyOpacity", "setLayer", "IsFullscreen",

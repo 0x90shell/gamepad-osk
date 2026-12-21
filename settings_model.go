@@ -166,8 +166,6 @@ func settingsRows(orig Config) []settingsRow {
 		toggleRow("follow_caps_lock", pageLook, func(c *Config) *bool { return &c.Keys.FollowCapsLock }),
 		choiceRow(o, "controller", pagePad, fixed(controllerChoices),
 			func(c *Config) *string { return &c.Gamepad.Controller }),
-		choiceRow(o, "toggle_combo", pagePad, fixed(comboChoices),
-			func(c *Config) *string { return &c.Gamepad.ToggleCombo }),
 		{key: "mouse", page: pagePad, kind: rowChoice, choices: fixed(mouseChoices),
 			get: func(c *Config) int { return slices.Index(mouseChoices, mouseValue(c)) },
 			set: func(c *Config, v int) {
@@ -182,13 +180,16 @@ func settingsRows(orig Config) []settingsRow {
 		sliderRow("nav_curve", pagePad, 10, func(c *Config) *int { return &c.Gamepad.NavCurve }),
 		floatSliderRow("deadzone", pagePad, 5, func(c *Config) *float64 { return &c.Gamepad.Deadzone }),
 		sliderRow("long_press_ms", pagePad, 50, func(c *Config) *int { return &c.Gamepad.LongPressMs }),
+		sliderRow("mode_hold_ms", pagePad, 250, func(c *Config) *int { return &c.Gamepad.ModeHoldMs }),
 		sliderRow("repeat_delay_ms", pagePad, 50, func(c *Config) *int { return &c.Keys.RepeatDelayMs }),
 		sliderRow("repeat_rate_ms", pagePad, 10, func(c *Config) *int { return &c.Keys.RepeatRateMs }),
 	}
 	for _, a := range buttonActions {
 		rows = append(rows, mappingRow(o, a))
 	}
-	return rows
+	// the combo is buttons too: the Pad page is full (settingsMaxRows)
+	return append(rows, choiceRow(o, "toggle_combo", pageButtons, fixed(comboChoices),
+		func(c *Config) *string { return &c.Gamepad.ToggleCombo }))
 }
 
 // changeRowBy is changeRow with another slider step: 1 is the fine step,
@@ -299,6 +300,7 @@ var settingsKeys = func() []configKey {
 		{"gamepad", "nav_curve", func(c Config) string { return strconv.Itoa(c.Gamepad.NavCurve) }},
 		{"gamepad", "deadzone", func(c Config) string { return fmtFloat(c.Gamepad.Deadzone) }},
 		{"gamepad", "long_press_ms", func(c Config) string { return strconv.Itoa(c.Gamepad.LongPressMs) }},
+		{"gamepad", "mode_hold_ms", func(c Config) string { return strconv.Itoa(c.Gamepad.ModeHoldMs) }},
 		{"gamepad", "toggle_combo", func(c Config) string { return c.Gamepad.ToggleCombo }},
 		{"mouse", "enabled", func(c Config) string { return strconv.FormatBool(c.Mouse.Enabled) }},
 		{"mouse", "sensitivity", func(c Config) string { return strconv.Itoa(c.Mouse.Sensitivity) }},

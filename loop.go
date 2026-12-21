@@ -19,6 +19,7 @@ type padDevice interface {
 	Reconnect() bool
 	NeedsPolling() bool
 	SetSensitivity(value int)
+	SetMouseMode(on bool) // the button table and the nav stick follow the mode
 	Profile() ControllerProfile
 	Sticks() padSticks
 }
@@ -360,7 +361,10 @@ func (app *App) applyToggle() {
 	if app.syncPending {
 		// the settings window had the pad: what changed meanwhile fires nothing here
 		app.syncPending = false
+		app.kb.MouseMode = false
+		app.pad.SetMouseMode(false) // before the sync: it reads the keyboard's table
 		app.pad.SyncQuiet()
+		app.endModeHold()
 	}
 	if app.showPending {
 		// a show wins over a pending toggle: it says how the keyboard should end up.
@@ -378,6 +382,8 @@ func (app *App) applyToggle() {
 	}
 	app.visible = !app.visible
 	if app.visible {
+		app.kb.MouseMode = false // every show opens the keyboard
+		app.endModeHold()
 		if app.config.Gamepad.Grab {
 			app.grabPending = true
 			app.grabPendingUntil = app.clock().Add(500 * time.Millisecond)
@@ -408,6 +414,8 @@ func (app *App) applyHold() {
 
 func (app *App) hideNow() {
 	app.releaseHeld()
+	app.kb.MouseMode = false
+	app.endModeHold()
 	// Cancel any pending grab so it can't fire after hide.
 	app.grabPending = false
 	app.pad.Ungrab()
@@ -433,9 +441,8 @@ func (app *App) releaseHeld() {
 		inj.ReleaseKey(KEY_LEFTCTRL)
 		inj.ReleaseKey(KEY_LEFTALT)
 		inj.ReleaseKey(KEY_LEFTMETA)
-		inj.ClickMouse(0x110, false) // BTN_LEFT release
-		inj.ClickMouse(0x111, false) // BTN_RIGHT release
 	}
+	releaseMouseButtons(inj)
 }
 
 // followEvery is how often, while shown, pollWindow looks for a newly started program.
@@ -471,12 +478,15 @@ func (app *App) pollWindow() {
 
 // pollPad reads the pad. evdev works regardless of window focus. It also lets go of held keys when the pad goes away.
 func (app *App) pollPad() {
+	app.pad.SetMouseMode(app.kb.MouseMode) // every way in or out of mouse mode reaches the reader here
 	prevFd := app.pad.Fd()
 	for _, action := range app.pad.ReadEvents() {
 		app.handleAction(action, app.kb, app.inj, app.out())
 	}
 	if prevFd >= 0 && app.pad.Fd() < 0 {
 		app.releasePadHolds(app.kb, app.inj)
+		app.kb.MouseMode = false
+		app.endModeHold()
 		app.out().Flash("Controller Lost")
 	}
 }
@@ -527,10 +537,11 @@ func (app *App) notePadPath() {
 // checkTimers: long press, the Alt+Tab auto-release (3 s idle) and key repeat.
 func (app *App) checkTimers() {
 	kb, cfg := app.kb, app.config
-	if app.visible && kb.HoldStepDue(cfg.Gamepad.LongPressMs) {
+	hold := kb.HoldMs(cfg.Gamepad.LongPressMs, cfg.Gamepad.ModeHoldMs)
+	if app.visible && kb.HoldStepDue(hold) {
 		app.out().MarkDirty()
 	}
-	if app.visible && kb.CheckLongPress(cfg.Gamepad.LongPressMs) {
+	if app.visible && kb.CheckLongPress(hold) {
 		if kb.LoneSuper {
 			kb.LoneSuper = false
 			if app.inj != nil {
@@ -544,6 +555,9 @@ func (app *App) checkTimers() {
 			app.openSettings()
 		}
 		app.out().MarkDirty()
+	}
+	if app.visible && !app.closeAt.IsZero() && !app.closeTapOnly {
+		app.checkModeHold()
 	}
 	if kb.CheckAltTabTimeout(app.inj) {
 		app.out().MarkDirty()
@@ -667,11 +681,14 @@ func (app *App) idleWait() time.Duration {
 	}
 	kb, now := app.kb, app.clock() // time.Now when running, as the keyboard's timers
 	if app.visible && kb.LongPressActive {
-		lp := app.config.Gamepad.LongPressMs
+		lp := kb.HoldMs(app.config.Gamepad.LongPressMs, app.config.Gamepad.ModeHoldMs)
 		until(kb.LongPressStart.Add(time.Duration(lp) * time.Millisecond).Sub(now))
 		if holdFills(lp) {
 			until(kb.NextHoldStep(lp).Sub(now))
 		}
+	}
+	if app.visible && !app.closeAt.IsZero() && !app.closeTapOnly {
+		until(app.modeHoldNext().Sub(now))
 	}
 	if kb.AltTabHeld {
 		until(kb.AltTabLastTab.Add(3 * time.Second).Sub(now))
@@ -719,6 +736,66 @@ func (app *App) pollMs() int {
 		}
 	}
 	return pollMs
+}
+
+// The three zones of the close button's hold, from the press: a release before
+// holdHintAfter is a tap; after it, the hint shows and a release does nothing;
+// at mode_hold_ms the mode switches.
+
+// modeHold is mode_hold_ms
+func (app *App) modeHold() time.Duration {
+	return time.Duration(app.config.Gamepad.ModeHoldMs) * time.Millisecond
+}
+
+// checkModeHold shows the hint and fills its clock, and switches the mode
+// when the hold runs out
+func (app *App) checkModeHold() {
+	kb, d, hold := app.kb, app.clock().Sub(app.closeAt), app.modeHold()
+	if d >= hold {
+		app.endModeHold()
+		app.setMouseMode(!kb.MouseMode)
+		return
+	}
+	show, fill := d >= holdHintAfter, 0
+	if show {
+		fill = min(holdSteps-1, int(d*holdSteps/hold))
+	}
+	if show != kb.ModeHold || fill != kb.ModeFill {
+		kb.ModeHold, kb.ModeFill = show, fill
+		app.out().MarkDirty()
+	}
+}
+
+// modeHoldNext is when checkModeHold next has something to do
+func (app *App) modeHoldNext() time.Time {
+	if !app.kb.ModeHold {
+		return app.closeAt.Add(holdHintAfter)
+	}
+	return app.closeAt.Add(time.Duration(app.kb.ModeFill+1) * app.modeHold() / holdSteps)
+}
+
+// endModeHold stops timing the close button and takes its hint down
+func (app *App) endModeHold() {
+	app.closeAt, app.closeTapOnly = time.Time{}, false
+	if app.kb.ModeHold {
+		app.kb.ModeHold, app.kb.ModeFill = false, 0
+		app.out().MarkDirty()
+	}
+}
+
+// setMouseMode switches between the keyboard and mouse mode. Held keys,
+// modifiers and clicks are let go first, or a repeat would outlive the keys.
+func (app *App) setMouseMode(on bool) {
+	app.releaseHeld()
+	app.kb.MouseMode = on
+	app.out().MarkDirty()
+	if on {
+		Debugf("Mouse mode on")
+		app.out().Flash("Mouse Mode")
+	} else {
+		Debugf("Mouse mode off")
+		app.out().Flash("Keyboard")
+	}
 }
 
 func (app *App) cycleTheme(step int) {

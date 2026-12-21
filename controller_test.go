@@ -172,7 +172,7 @@ func TestSwapABRule(t *testing.T) {
 			if gp.pressBtn != tt.a {
 				t.Errorf("press button %#x, want %#x", gp.pressBtn, tt.a)
 			}
-			if got := gp.actionMap.BtnPress[tt.b]; got != ActionClose {
+			if got := gp.actionMap.BtnPress[tt.b]; got != ActionCloseDown {
 				t.Errorf("code %#x does %v, want close", tt.b, got)
 			}
 			if len(gp.comboButtons) == 0 || gp.comboButtons[0].BtnCodes[0] != tt.a {

@@ -28,6 +28,8 @@ type fakePad struct {
 	syncs       int        // SyncQuiet calls
 	path        string     // what Path returns
 	sticks      *padSticks // what Sticks says, both when nil
+	mouseMode   bool       // the last SetMouseMode
+	onSync      func()     // called by SyncQuiet
 }
 
 func (p *fakePad) ReadEvents() []Action {
@@ -41,8 +43,14 @@ func (p *fakePad) ReadEvents() []Action {
 	}
 	return ev
 }
-func (p *fakePad) Fd() int             { return p.fd }
-func (p *fakePad) SyncQuiet()          { p.syncs++ }
+func (p *fakePad) Fd() int              { return p.fd }
+func (p *fakePad) SetMouseMode(on bool) { p.mouseMode = on }
+func (p *fakePad) SyncQuiet() {
+	p.syncs++
+	if p.onSync != nil {
+		p.onSync()
+	}
+}
 func (p *fakePad) Path() string        { return p.path }
 func (p *fakePad) AnyButtonHeld() bool { return p.held }
 func (p *fakePad) Grab()               { p.grabs++ }

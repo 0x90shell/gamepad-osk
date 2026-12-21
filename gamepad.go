@@ -91,6 +91,20 @@ const (
 	ActionEnterRelease
 	ActionToggle
 	ActionButton // raw mode: a face, shoulder or menu button, by code
+	// With the mouse on, the close button acts on release: a tap closes, a hold
+	// switches between the keyboard and mouse mode (the app times it)
+	ActionCloseDown
+	ActionCloseUp
+	ActionCloseCancel // another button or trigger went down during the hold
+	// Mouse mode
+	ActionScroll // the wheel: DX right, DY up, in notches
+	ActionArrow  // the d-pad: an arrow key, DX or DY
+	ActionBack
+	ActionBackRelease
+	ActionForward
+	ActionForwardRelease
+	ActionMiddleClick
+	ActionMiddleClickRelease
 )
 
 type Action struct {
@@ -99,6 +113,7 @@ type Action struct {
 	DY      int
 	Code    uint16 // ActionButton: the evdev code
 	Pressed bool   // ActionButton: down or up
+	NoHold  bool   // ActionCloseDown: another button was down already: a tap only
 }
 
 type NavAxis struct {
@@ -174,9 +189,16 @@ type GamepadReader struct {
 	ltActive   bool                 // shift axis held
 	trigActive map[uint16]bool      // other trigger axes held, per axis
 	axisRanges map[uint16]axisRange // per-axis min/max from EVIOCGABS
-	actionMap  ActionMap
-	pressBtn   uint16 // "press" button evdev code
-	shiftAxis  uint16 // "shift" axis for hold behavior
+	actionMap  ActionMap            // keyMap or modeMap, by mouseMode
+	keyMap     ActionMap
+	modeMap    ActionMap
+	mouseMode  bool    // buttons take the mouse-mode table; the nav stick is the wheel
+	wheelRemX  float64 // notch fractions carried to the next pass
+	wheelRemY  float64
+	wheelLast  time.Time // last pass that turned the wheel, zero when the stick is centered
+	wheelNotch time.Time // last notch turned: a push this soon after it gets no instant notch
+	pressBtn   uint16    // "press" button evdev code
+	shiftAxis  uint16    // "shift" axis for hold behavior
 	// Configurable stick axis codes
 	navAxisX   uint16
 	navAxisY   uint16
@@ -207,6 +229,10 @@ type GamepadReader struct {
 	comboFirstPress time.Time        // when the first combo button was pressed
 	comboFired      bool             // edge-trigger flag (prevents repeat while held)
 	comboSwallow    map[uint16]bool  // combo buttons held when it fired: their release does nothing
+
+	// The close button's hold: another button or trigger down cancels it, once per hold
+	closeCancelled bool
+	cancelPending  bool // feed sends ActionCloseCancel after the event's own action
 
 	// Last Open() error string. Suppresses repeat log lines while the
 	// reconnect loop retries every 2s with the same error (e.g. no gamepad
@@ -304,7 +330,8 @@ func (gp *GamepadReader) detectLayout() {
 // initButtonMap builds the action map and finds special button codes.
 // Called after device open so swap_xy auto-detect can take effect.
 func (gp *GamepadReader) initButtonMap() {
-	gp.actionMap = BuildActionMap(gp.config.Gamepad, gp.config.Mouse.Enabled)
+	gp.keyMap = BuildActionMap(gp.config.Gamepad, gp.config.Mouse.Enabled)
+	gp.modeMap = BuildMouseModeMap(gp.config.Gamepad)
 	table := padTable(gp.config.Gamepad)
 
 	gp.pressBtn = BTN_SOUTH
@@ -317,33 +344,77 @@ func (gp *GamepadReader) initButtonMap() {
 	if info, ok := table[gp.config.Gamepad.Buttons.Shift]; ok && info.IsAxis {
 		gp.shiftAxis = info.EvdevAxis
 	}
+	for _, m := range []*ActionMap{&gp.keyMap, &gp.modeMap} {
+		gp.fixMap(m)
+	}
+	if gp.rawButtons {
+		gp.pressBtn = absNone
+	}
+	if gp.dinputLayout {
+		gp.shiftAxis = absNone
+	} else {
+		for _, t := range []struct{ axis, btn uint16 }{{ABS_Z, BTN_TL2}, {ABS_RZ, BTN_TR2}} {
+			if gp.hasAxis[t.axis] && gp.pressBtn == t.btn {
+				gp.pressBtn = absNone
+			}
+		}
+	}
+	gp.actionMap = gp.keyMap
+	if gp.mouseMode {
+		gp.actionMap = gp.modeMap
+	}
+}
+
+// fixMap fits an action map to the open pad: raw mode, the DInput layout and
+// triggers sent twice
+func (gp *GamepadReader) fixMap(m *ActionMap) {
 	if gp.rawButtons {
 		// every button comes out raw; the triggers do nothing
-		gp.pressBtn = absNone
-		clear(gp.actionMap.AxisActions)
-		clear(gp.actionMap.AxisRelease)
+		clear(m.AxisActions)
+		clear(m.AxisRelease)
 	}
 	if gp.dinputLayout {
 		// Z/RZ are the right stick here: drop trigger-axis actions, the
 		// digital BTN_TL2/BTN_TR2 mappings (dual-mapped) remain active.
 		for _, ax := range []uint16{ABS_Z, ABS_RZ} {
-			delete(gp.actionMap.AxisActions, ax)
-			delete(gp.actionMap.AxisRelease, ax)
+			delete(m.AxisActions, ax)
+			delete(m.AxisRelease, ax)
 		}
-		gp.shiftAxis = absNone
-	} else {
-		// DS3, DS4 and DualSense send triggers as axis and button. Use the
-		// axis alone, or every action fires twice.
-		for _, t := range []struct{ axis, btn uint16 }{{ABS_Z, BTN_TL2}, {ABS_RZ, BTN_TR2}} {
-			if gp.hasAxis[t.axis] {
-				delete(gp.actionMap.BtnPress, t.btn)
-				delete(gp.actionMap.BtnRelease, t.btn)
-				if gp.pressBtn == t.btn {
-					gp.pressBtn = absNone
-				}
-			}
+		return
+	}
+	// DS3, DS4 and DualSense send triggers as axis and button. Use the
+	// axis alone, or every action fires twice.
+	for _, t := range []struct{ axis, btn uint16 }{{ABS_Z, BTN_TL2}, {ABS_RZ, BTN_TR2}} {
+		if gp.hasAxis[t.axis] {
+			delete(m.BtnPress, t.btn)
+			delete(m.BtnRelease, t.btn)
 		}
 	}
+}
+
+// SetMouseMode switches the button table and the nav stick between the
+// keyboard and mouse mode. A held stick or d-pad starts again from rest.
+func (gp *GamepadReader) SetMouseMode(on bool) {
+	if on != gp.mouseMode {
+		gp.switchMode(on, gp.readAxes())
+	}
+}
+
+// switchMode is SetMouseMode with the sticks as read now (abs)
+func (gp *GamepadReader) switchMode(on bool, abs map[uint16]int32) {
+	gp.mouseMode = on
+	gp.actionMap = gp.keyMap
+	if on {
+		gp.actionMap = gp.modeMap
+	}
+	gp.navX, gp.navY, gp.dpadX, gp.dpadY = NavAxis{}, NavAxis{}, NavAxis{}, NavAxis{}
+	gp.navRawX, gp.navRawY = 0, 0
+	gp.wheelRemX, gp.wheelRemY, gp.wheelLast = 0, 0, time.Time{}
+	// A stick held still sends no events: read it now. Held into mouse mode,
+	// it scrolls at the timed rate, with no instant notch.
+	gp.syncNav(abs)
+	gp.pendingNav = nil
+	gp.wheelNotch = gp.clock()
 }
 
 func (gp *GamepadReader) Open(devicePath string) bool {
@@ -530,6 +601,7 @@ func (gp *GamepadReader) syncQuietFrom(keys []byte, abs map[uint16]int32) {
 			gp.comboSwallow[code] = true
 		}
 	}
+	gp.cancelPending = false // it fires nothing
 }
 
 // applyDevice sets up what depends on the open pad: swap fixes, profile,
@@ -707,15 +779,30 @@ func (gp *GamepadReader) feed(evType, evCode uint16, value int32) []Action {
 	if gp.dropped {
 		if evType == evdevEV_SYN && evCode == synReport {
 			gp.dropped = false
-			return gp.resync()
+			return gp.takeCancel(gp.resync())
 		}
 		return nil
 	}
 	var actions []Action
 	if a := gp.handleEvent(evType, evCode, value); a.Type != ActionNone {
-		actions = append(actions, a)
+		actions = append(actions, gp.markNoHold(a))
 	}
-	return gp.takePendingNav(actions)
+	return gp.takeCancel(gp.takePendingNav(actions))
+}
+
+// markNoHold marks a close press made with another button down: a tap only
+func (gp *GamepadReader) markNoHold(a Action) Action {
+	a.NoHold = a.Type == ActionCloseDown && gp.otherHeld()
+	return a
+}
+
+// takeCancel appends a pending cancel of the close button's hold to actions
+func (gp *GamepadReader) takeCancel(actions []Action) []Action {
+	if gp.cancelPending {
+		gp.cancelPending = false
+		actions = append(actions, Action{Type: ActionCloseCancel})
+	}
+	return actions
 }
 
 // takePendingNav appends the second move of a nav slant to actions
@@ -758,7 +845,7 @@ func (gp *GamepadReader) resyncFrom(keys []byte, abs map[uint16]int32) []Action 
 	var actions []Action
 	add := func(a Action) {
 		if a.Type != ActionNone {
-			actions = append(actions, a)
+			actions = append(actions, gp.markNoHold(a))
 		}
 	}
 	for code, held := range gp.btnHeld {
@@ -915,6 +1002,7 @@ func (gp *GamepadReader) ReadEvents() []Action {
 				gp.comboFirstPress = time.Time{}
 				gp.comboFired = false
 				gp.comboSwallow = make(map[uint16]bool)
+				gp.closeCancelled, gp.cancelPending = false, false
 			}
 			if err == syscall.EAGAIN || err == syscall.EWOULDBLOCK {
 				gp.watch.drainedAll() // read it all: watch for the next event
@@ -942,11 +1030,7 @@ func (gp *GamepadReader) ReadEvents() []Action {
 	} {
 		if pair.nav.Direction != 0 && now.Sub(pair.nav.LastMove) >= gp.navInterval(pair.nav, pair.stick) {
 			pair.nav.LastMove = now
-			if pair.isX {
-				actions = append(actions, Action{Type: ActionNavigate, DX: pair.nav.Direction})
-			} else {
-				actions = append(actions, Action{Type: ActionNavigate, DY: pair.nav.Direction})
-			}
+			actions = append(actions, gp.navAction(pair.isX, pair.nav.Direction, !pair.stick))
 		}
 	}
 
@@ -974,8 +1058,68 @@ func (gp *GamepadReader) ReadEvents() []Action {
 		gp.mouseRemX, gp.mouseRemY = 0, 0
 		gp.mouseLast = time.Time{}
 	}
+	if dx, dy := gp.wheelSteps(); dx != 0 || dy != 0 {
+		actions = append(actions, Action{Type: ActionScroll, DX: dx, DY: dy})
+	}
 
 	return actions
+}
+
+// wheelRate is the wheel's notches per second at full tilt; nav_curve slows a small tilt
+const wheelRate = 20.0
+
+// wheelPushed says whether mouse mode's wheel stick is past the deadzone
+func (gp *GamepadReader) wheelPushed() bool {
+	return gp.mouseMode && math.Hypot(gp.navRawX, gp.navRawY) > gp.config.Gamepad.Deadzone
+}
+
+// wheelInstantGap: a push this soon after the last notch gets no instant
+// notch, so a stick wobbling on the deadzone's edge does not spray notches
+const wheelInstantGap = 150 * time.Millisecond
+
+// wheelSteps is how many notches the wheel turns this pass, from the time
+// since the last pass (capped as the pointer's is), so the speed does not
+// depend on how often the pad is read. The first pass of a push turns one
+// notch at once, on the axis pushed most (the angle is noisy as the stick
+// leaves the deadzone). An axis under navAxisOff of the push counts as 0, so
+// a straight push scrolls straight. Push up scrolls up.
+func (gp *GamepadReader) wheelSteps() (dx, dy int) {
+	if !gp.wheelPushed() {
+		gp.wheelRemX, gp.wheelRemY, gp.wheelLast = 0, 0, time.Time{}
+		return 0, 0
+	}
+	x, y, dz := gp.navRawX, gp.navRawY, gp.config.Gamepad.Deadzone
+	r := math.Hypot(x, y)
+	var fx, fy float64
+	if math.Abs(x) >= navAxisOff*r {
+		fx = x / r
+	}
+	if math.Abs(y) >= navAxisOff*r {
+		fy = -y / r
+	}
+	t := gp.clock()
+	if gp.wheelLast.IsZero() {
+		gp.wheelLast = t
+		gp.wheelRemX, gp.wheelRemY = 0, 0
+		if !gp.wheelNotch.IsZero() && t.Sub(gp.wheelNotch) < wheelInstantGap {
+			return 0, 0
+		}
+		gp.wheelNotch = t
+		if math.Abs(x) > math.Abs(y) {
+			return int(math.Copysign(1, x)), 0
+		}
+		return 0, int(math.Copysign(1, -y))
+	}
+	steps := min(float64(t.Sub(gp.wheelLast))/float64(mouseStep), maxMouseSteps)
+	gp.wheelLast = t
+	n := wheelRate * navCurveFactor(stickTilt(r, dz), gp.config.Gamepad.NavCurve) * steps * mouseStep.Seconds()
+	ax, ay := fx*n+gp.wheelRemX, fy*n+gp.wheelRemY
+	dx, dy = int(ax), int(ay)
+	gp.wheelRemX, gp.wheelRemY = ax-float64(dx), ay-float64(dy)
+	if dx != 0 || dy != 0 {
+		gp.wheelNotch = t
+	}
+	return dx, dy
 }
 
 // pastDeadzone is v, or 0 inside the deadzone
@@ -1022,6 +1166,13 @@ func (gp *GamepadReader) handleButton(code uint16, value int32) Action {
 	pressed := value == 1
 
 	gp.btnHeld[code] = pressed
+	if pressed && !gp.rawButtons {
+		if gp.actionMap.BtnPress[code] == ActionCloseDown {
+			gp.closeCancelled = false
+		} else {
+			gp.cancelClose()
+		}
+	}
 
 	if toggle := gp.checkCombo(); toggle.Type != ActionNone {
 		return toggle
@@ -1031,7 +1182,7 @@ func (gp *GamepadReader) handleButton(code uint16, value int32) Action {
 		return Action{Type: ActionNone}
 	}
 
-	if code == gp.pressBtn {
+	if code == gp.pressBtn && !gp.mouseMode {
 		if pressed {
 			Debugf("Button 0x%x pressed (press btn)", code)
 			return Action{Type: ActionPressStart}
@@ -1095,7 +1246,18 @@ func (gp *GamepadReader) handleAxis(code uint16, value int32) Action {
 	dz := gp.config.Gamepad.Deadzone
 	norm := gp.normalizeAxis(code, value)
 
+	was := gp.axisDown(code)
 	gp.axisState[code] = value
+	if !gp.rawButtons {
+		if gp.actionMap.AxisActions[code] == ActionCloseDown {
+			if !gp.trigActive[code] && gp.axisDown(code) {
+				gp.closeCancelled = false
+			}
+		} else if !was && gp.axisDown(code) {
+			// only a trigger or hat going down: a held trigger's jitter is no press
+			gp.cancelClose()
+		}
+	}
 
 	// Check combo on axis events that could be combo-relevant (d-pad, triggers)
 	if code == ABS_HAT0X || code == ABS_HAT0Y || code == ABS_Z || code == ABS_RZ {
@@ -1155,10 +1317,68 @@ func (gp *GamepadReader) handleAxis(code uint16, value int32) Action {
 	return Action{Type: ActionNone}
 }
 
+// axisDown says whether an axis is a button held: the d-pad hat off center, or
+// a trigger past 30%. Sticks never count, so drift cannot cancel a hold.
+func (gp *GamepadReader) axisDown(code uint16) bool {
+	v, read := gp.axisState[code]
+	if !read || gp.axesKnown && !gp.hasAxis[code] && code != ABS_HAT0X && code != ABS_HAT0Y {
+		return false // a trigger not read yet is not held, whatever its range
+	}
+	switch code {
+	case ABS_HAT0X, ABS_HAT0Y:
+		return v != 0
+	case ABS_Z, ABS_RZ:
+		return !gp.dinputLayout && gp.normalizeAxis(code, v) > -0.4
+	}
+	return false
+}
+
+// closeHeld says whether the close button (or its trigger) is down
+func (gp *GamepadReader) closeHeld() bool {
+	for code, a := range gp.actionMap.BtnPress {
+		if a == ActionCloseDown && gp.btnHeld[code] {
+			return true
+		}
+	}
+	for axis, a := range gp.actionMap.AxisActions {
+		if a == ActionCloseDown && gp.axisDown(axis) {
+			return true
+		}
+	}
+	return false
+}
+
+// otherHeld says whether a button, d-pad direction or trigger other than the
+// close button is down: the hold counts only with the close button alone
+func (gp *GamepadReader) otherHeld() bool {
+	for code, held := range gp.btnHeld {
+		if held && gp.actionMap.BtnPress[code] != ActionCloseDown {
+			return true
+		}
+	}
+	for _, axis := range []uint16{ABS_HAT0X, ABS_HAT0Y, ABS_Z, ABS_RZ} {
+		if gp.actionMap.AxisActions[axis] != ActionCloseDown && gp.axisDown(axis) {
+			return true
+		}
+	}
+	return false
+}
+
+// cancelClose cancels the close button's hold, once, if it is down
+func (gp *GamepadReader) cancelClose() {
+	if !gp.closeCancelled && gp.closeHeld() {
+		gp.closeCancelled = true
+		gp.cancelPending = true
+	}
+}
+
 // judgeNav sets both nav axes from the stick: one axis event can change the
 // other axis's direction (a slant crossing a sector edge). The second move
 // waits in pendingNav for feed to collect.
 func (gp *GamepadReader) judgeNav(dz float64) Action {
+	if gp.mouseMode {
+		return Action{Type: ActionNone} // the wheel: ReadEvents turns it
+	}
 	d := navDirs(gp.navRawX, gp.navRawY, dz, [2]int{gp.navX.Direction, gp.navY.Direction})
 	tilt := stickTilt(math.Hypot(gp.navRawX, gp.navRawY), dz)
 	gp.navX.Tilt, gp.navY.Tilt = tilt, tilt
@@ -1202,6 +1422,20 @@ func navDirs(x, y, dz float64, was [2]int) [2]int {
 	return d
 }
 
+// navAction is a move of the cursor, or in mouse mode an arrow key from the d-pad
+func (gp *GamepadReader) navAction(isX bool, dir int, dpad bool) Action {
+	a := Action{Type: ActionNavigate}
+	if gp.mouseMode && dpad {
+		a.Type = ActionArrow
+	}
+	if isX {
+		a.DX = dir
+	} else {
+		a.DY = dir
+	}
+	return a
+}
+
 func onOff(on bool) string {
 	if on {
 		return "on"
@@ -1217,10 +1451,7 @@ func (gp *GamepadReader) updateNav(nav *NavAxis, direction int, isX bool, name s
 			now := time.Now()
 			nav.HeldSince = now
 			nav.LastMove = now
-			if isX {
-				return Action{Type: ActionNavigate, DX: direction}
-			}
-			return Action{Type: ActionNavigate, DY: direction}
+			return gp.navAction(isX, direction, nav == &gp.dpadX || nav == &gp.dpadY)
 		}
 		nav.HeldSince = time.Time{}
 	}
@@ -1325,7 +1556,7 @@ func (gp *GamepadReader) NeedsPolling() bool {
 	if gp.fd == nil {
 		return false
 	}
-	if gp.config.Mouse.Enabled && (math.Abs(gp.mouseX) > 0.01 || math.Abs(gp.mouseY) > 0.01) {
+	if gp.config.Mouse.Enabled && (math.Abs(gp.mouseX) > 0.01 || math.Abs(gp.mouseY) > 0.01) || gp.wheelPushed() {
 		return true
 	}
 	for _, nav := range []*NavAxis{&gp.navX, &gp.navY, &gp.dpadX, &gp.dpadY} {

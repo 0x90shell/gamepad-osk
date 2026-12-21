@@ -30,6 +30,7 @@ var rowLabels = map[string]string{
 	"nav_curve":        "Stick Curve",
 	"deadzone":         "Stick Dead Zone",
 	"long_press_ms":    "Long Press",
+	"mode_hold_ms":     "Mode Hold",
 	"repeat_delay_ms":  "Repeat Delay",
 	"repeat_rate_ms":   "Repeat Rate",
 	"press":            "Type",
@@ -55,7 +56,7 @@ var choiceTexts = map[string]map[string]string{
 // sliderUnits: what a slider's number counts
 var sliderUnits = map[string]string{
 	"opacity": "%", "scale": "%", "deadzone": "%",
-	"long_press_ms": "ms", "repeat_delay_ms": "ms", "repeat_rate_ms": "ms",
+	"long_press_ms": "ms", "mode_hold_ms": "ms", "repeat_delay_ms": "ms", "repeat_rate_ms": "ms",
 }
 
 // valueText is the text a row shows for its value in c

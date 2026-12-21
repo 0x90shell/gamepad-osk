@@ -56,6 +56,9 @@ type App struct {
 
 	reconnectLast time.Time // cooldown for gamepad reconnection attempts
 
+	closeAt      time.Time // the close button went down: timing the mode hold; zero when not
+	closeTapOnly bool      // another button was down with it: no hint, no switch
+
 	// the grab waits for held buttons to be released (see AnyButtonHeld); gives up after 500 ms
 	grabPending      bool
 	grabPendingUntil time.Time
@@ -363,8 +366,8 @@ func (app *App) handleAction(a Action, kb *KeyboardState, inj *Injector, rend sc
 		return
 	}
 
-	// The desktop draws the cursor, so moving it needs no redraw
-	if a.Type != ActionMouseMove {
+	// The desktop draws the cursor and the scrolled window, so neither needs a redraw
+	if a.Type != ActionMouseMove && a.Type != ActionScroll {
 		rend.MarkDirty()
 	}
 
@@ -458,21 +461,79 @@ func (app *App) handleAction(a Action, kb *KeyboardState, inj *Injector, rend sc
 		}
 	case ActionPositionToggle:
 		app.out().Later(app.togglePosition)
+	case ActionScroll:
+		if inj != nil {
+			inj.Scroll(a.DX, a.DY)
+		}
+	case ActionArrow:
+		app.arrow(kb, inj, a)
+	case ActionBack, ActionBackRelease, ActionForward, ActionForwardRelease, ActionMiddleClick, ActionMiddleClickRelease:
+		if inj != nil {
+			b := modeButtons[a.Type]
+			inj.ClickMouse(b.code, b.down)
+		}
 	case ActionClose:
+		app.closeButton(kb)
+	case ActionCloseDown:
 		if kb.AccentPopup != nil {
-			// Close button backs out of the accent popup first
+			// backs out of the popup on press, and the release is no tap
 			kb.CancelAccentPopup()
 			return
 		}
-		if app.daemon {
-			// Daemon mode: close button hides instead of exiting
-			app.requestToggle()
-			return
+		app.closeAt, app.closeTapOnly = app.clock(), a.NoHold
+	case ActionCloseUp:
+		// A release with no press seen, or after a cancel or a switch, is no tap.
+		// One read in the pass the hold ran out still switches.
+		d := app.clock().Sub(app.closeAt)
+		timed, tapOnly := !app.closeAt.IsZero(), app.closeTapOnly
+		app.endModeHold()
+		switch {
+		case timed && d < holdHintAfter:
+			app.closeButton(kb)
+		case timed && !tapOnly && d >= app.modeHold():
+			app.setMouseMode(!kb.MouseMode)
 		}
-		app.stopRepeat()
-		app.running.Store(false)
+	case ActionCloseCancel:
+		app.endModeHold()
+	}
+}
+
+// modeButtons are mouse mode's extra mouse buttons
+var modeButtons = map[ActionType]struct {
+	code uint16
+	down bool
+}{
+	ActionMiddleClick: {0x112, true}, ActionMiddleClickRelease: {0x112, false}, // BTN_MIDDLE
+	ActionBack: {0x113, true}, ActionBackRelease: {0x113, false}, // BTN_SIDE
+	ActionForward: {0x114, true}, ActionForwardRelease: {0x114, false}, // BTN_EXTRA
+}
+
+// arrow is the d-pad in mouse mode: an arrow key, or with Shift held up and
+// down change the pointer speed, as Shift+Up/Down do on the keyboard
+func (app *App) arrow(kb *KeyboardState, inj *Injector, a Action) {
+	if kb.ShiftHeld && a.DY != 0 {
+		app.changeSensitivity(-2 * a.DY)
 		return
 	}
+	code := map[[2]int]int{{0, -1}: KEY_UP, {0, 1}: KEY_DOWN, {-1, 0}: KEY_LEFT, {1, 0}: KEY_RIGHT}[[2]int{a.DX, a.DY}]
+	if code != 0 && inj != nil {
+		inj.PressKey(code, nil)
+	}
+}
+
+// closeButton is a tap of the close button: it backs out of the accent popup,
+// hides in daemon mode, or quits
+func (app *App) closeButton(kb *KeyboardState) {
+	if kb.AccentPopup != nil {
+		kb.CancelAccentPopup()
+		return
+	}
+	if app.daemon {
+		app.requestToggle()
+		return
+	}
+	app.stopRepeat()
+	app.running.Store(false)
 }
 
 // placementArea is the part of the monitor the keyboard goes in. On X11 it is the
@@ -557,9 +618,16 @@ func (app *App) releasePadHolds(kb *KeyboardState, inj *Injector) {
 	}
 	kb.CloseAccentPopup()
 	kb.SkipPress = false
-	if inj != nil {
-		inj.ClickMouse(0x110, false) // BTN_LEFT release
-		inj.ClickMouse(0x111, false) // BTN_RIGHT release
+	releaseMouseButtons(inj)
+}
+
+// releaseMouseButtons lets go of every mouse button the pad can hold down
+func releaseMouseButtons(inj *Injector) {
+	if inj == nil {
+		return
+	}
+	for b := uint16(0x110); b <= 0x114; b++ { // BTN_LEFT, RIGHT, MIDDLE, SIDE, EXTRA
+		inj.ClickMouse(b, false)
 	}
 }
 

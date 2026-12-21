@@ -28,6 +28,7 @@ type padSnapshot struct {
 	pad      previewPad // what auto picks on this pad, for the preview
 	live     padLive    // the pad now, for the pad test
 	testHint bool       // the pad test's back place is held: show the hint
+	leaveMs  int        // the pad test's leave hold, as the input side times it
 }
 
 type settingsWindow struct {
@@ -371,7 +372,7 @@ func (w *settingsWindow) inputLoop() {
 	hint := false
 	snapshot := func() padSnapshot {
 		s := padSnapshot{open: gp.Fd() >= 0, profile: gp.Profile(), hasWest: gp.HasButton("x"),
-			confirm: "a", back: "b", live: gp.live(), testHint: hint}
+			confirm: "a", back: "b", live: gp.live(), testHint: hint, leaveMs: gp.config.Gamepad.ModeHoldMs}
 		s.pad = gp.previewPad()
 		if router != nil {
 			s.confirm, s.back = router.confirm, router.back

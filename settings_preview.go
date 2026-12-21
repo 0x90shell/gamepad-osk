@@ -32,7 +32,7 @@ func pictureConfig(c Config) Config {
 	c.Window.Margin = 0
 	c.Keys.FollowCapsLock = false
 	c.Keys.RepeatDelayMs, c.Keys.RepeatRateMs = 0, 0
-	c.Gamepad.LongPressMs = 0
+	c.Gamepad.LongPressMs, c.Gamepad.ModeHoldMs = 0, 0
 	c.Gamepad.Deadzone = 0
 	c.Gamepad.NavCurve = 0
 	c.Mouse.Sensitivity, c.Mouse.Curve = 0, 0

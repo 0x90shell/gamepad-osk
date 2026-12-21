@@ -343,13 +343,13 @@ func TestSliderRangeFromRules(t *testing.T) {
 			t.Errorf("%s: step %d does not reach %d from %d", r.key, r.step, r.max, r.min)
 		}
 	}
-	for key, want := range map[string][2]int{"deadzone": {5, 65}, "long_press_ms": {200, 2000}} {
+	for key, want := range map[string][2]int{"deadzone": {5, 65}, "long_press_ms": {200, 2000}, "mode_hold_ms": {2000, 5000}} {
 		if r := settingsRow1(t, key); r.min != want[0] || r.max != want[1] {
 			t.Errorf("%s: slider %d..%d, want %v (no lock-out ends)", key, r.min, r.max, want)
 		}
 	}
-	if sliders != 9 {
-		t.Errorf("%d sliders, want 9", sliders)
+	if sliders != 10 {
+		t.Errorf("%d sliders, want 10", sliders)
 	}
 }
 
@@ -371,12 +371,18 @@ func TestSettingsPages(t *testing.T) {
 	}
 	want := map[int][]string{
 		pageLook: {"theme", "key_style", "key_shadow", "opacity", "position", "scale", "key_hints", "legend", "follow_caps_lock"},
-		pagePad: {"controller", "toggle_combo", "mouse", "sensitivity", "curve", "nav_curve", "deadzone",
-			"long_press_ms", "repeat_delay_ms", "repeat_rate_ms"},
-		pageButtons: {"press", "close", "backspace", "space", "shift", "enter", "left_click", "right_click", "position_toggle"},
+		pagePad: {"controller", "mouse", "sensitivity", "curve", "nav_curve", "deadzone",
+			"long_press_ms", "mode_hold_ms", "repeat_delay_ms", "repeat_rate_ms"},
+		pageButtons: {"press", "close", "backspace", "space", "shift", "enter", "left_click", "right_click", "position_toggle",
+			"toggle_combo"},
 	}
 	if !reflect.DeepEqual(pages, want) {
 		t.Errorf("pages %v\nwant %v", pages, want)
+	}
+	for p, keys := range pages {
+		if len(keys) > settingsMaxRows {
+			t.Errorf("page %d: %d rows, the layout draws %d", p, len(keys), settingsMaxRows)
+		}
 	}
 	if len(pageLabels) != len(want)+1 || pageLabels[pageTest] != "Pad Test" {
 		t.Errorf("page labels %q for %d pages of rows and the pad test", pageLabels, len(want))

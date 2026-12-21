@@ -184,19 +184,26 @@ func TestHandleButton_PressRelease(t *testing.T) {
 	}
 }
 
+// With the mouse on, B sends down and up for the app to time; with it off,
+// close on press as before
 func TestHandleButton_Close(t *testing.T) {
 	gp := newTestGamepad()
-
-	// B button = close (default config)
-	a := gp.handleButton(BTN_EAST, 1)
-	if a.Type != ActionClose {
-		t.Errorf("B press = %v, want ActionClose", a.Type)
+	if a := gp.handleButton(BTN_EAST, 1); a.Type != ActionCloseDown {
+		t.Errorf("B press = %v, want ActionCloseDown", a.Type)
+	}
+	if a := gp.handleButton(BTN_EAST, 0); a.Type != ActionCloseUp {
+		t.Errorf("B release = %v, want ActionCloseUp", a.Type)
 	}
 
-	// B release should be ActionNone (close has no release action)
-	a = gp.handleButton(BTN_EAST, 0)
-	if a.Type != ActionNone {
-		t.Errorf("B release = %v, want ActionNone", a.Type)
+	cfg := DefaultConfig()
+	cfg.Mouse.Enabled = false
+	gp = NewGamepadReader(cfg)
+	gp.initButtonMap()
+	if a := gp.handleButton(BTN_EAST, 1); a.Type != ActionClose {
+		t.Errorf("mouse off: B press = %v, want ActionClose", a.Type)
+	}
+	if a := gp.handleButton(BTN_EAST, 0); a.Type != ActionNone {
+		t.Errorf("mouse off: B release = %v, want ActionNone", a.Type)
 	}
 }
 

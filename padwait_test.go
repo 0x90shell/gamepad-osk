@@ -272,6 +272,19 @@ func TestIdleWait(t *testing.T) {
 			app.config.Gamepad.LongPressMs = 2000
 			app.kb.LongPressActive, app.kb.LongPressStart, app.kb.HoldStep = true, now.Add(-900*time.Millisecond), 3
 		}, 100 * time.Millisecond},
+		{"theme hold: mode_hold_ms's next fill step", func(app *App, _ *fakePad) {
+			cursorOn(t, app.kb, themeKeyLabel)
+			app.config.Gamepad.ModeHoldMs = 3000 // eighths of 375 ms; long_press_ms stays 500
+			app.kb.StartLongPress()
+			app.kb.LongPressStart = now.Add(-100 * time.Millisecond)
+		}, 275 * time.Millisecond},
+		{"theme hold, cursor moved off before the check: still Theme's time", func(app *App, _ *fakePad) {
+			cursorOn(t, app.kb, themeKeyLabel)
+			app.config.Gamepad.ModeHoldMs = 3000
+			app.kb.StartLongPress()
+			app.kb.LongPressStart = now.Add(-100 * time.Millisecond)
+			cursorOn(t, app.kb, "a") // a's would be long_press_ms: 400 ms left
+		}, 275 * time.Millisecond},
 		{"long press hidden", func(app *App, _ *fakePad) {
 			app.visible = false
 			app.kb.LongPressActive, app.kb.LongPressStart = true, now

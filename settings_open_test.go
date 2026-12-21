@@ -33,7 +33,8 @@ func TestSettingsLaunch(t *testing.T) {
 func themeHoldApp(t *testing.T, ms int) (*App, *time.Time, *[]settingsLaunch, *int) {
 	t.Helper()
 	cfg := DefaultConfig()
-	cfg.Gamepad.LongPressMs = ms
+	cfg.Gamepad.ModeHoldMs = ms
+	cfg.Gamepad.LongPressMs = 200 // not Theme's: an accent's or Super's
 	now := time.Unix(1000, 0)
 	app := &App{config: cfg, visible: true, kb: NewKeyboardState(LayoutQWERTY), rend: &Renderer{}}
 	app.now = func() time.Time { return now }
@@ -153,5 +154,16 @@ func TestThemeHoldUsesUpArmed(t *testing.T) {
 	app.checkTimers()
 	if !app.kb.ShiftActive {
 		t.Error("Shift held on the trigger was let go by the hold")
+	}
+}
+
+// Theme's clock fills by mode_hold_ms, not long_press_ms (200 here: too short to fill)
+func TestThemeHoldClockFillsByModeHold(t *testing.T) {
+	app, now, _, _ := themeHoldApp(t, 2000)
+	app.handleAction(Action{Type: ActionPressStart}, app.kb, nil, app.out())
+	*now = now.Add(500 * time.Millisecond)
+	app.checkTimers()
+	if app.kb.HoldStep != 2 || app.kb.HoldFill() != 2 {
+		t.Errorf("Theme at 500 ms of 2000: step %d fill %d, want 2", app.kb.HoldStep, app.kb.HoldFill())
 	}
 }

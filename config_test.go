@@ -102,6 +102,12 @@ func TestValidateConfig(t *testing.T) {
 			func(c *Config) bool { return c.Gamepad.LongPressMs == 200 }, "should clamp to 200"},
 		{"long_press_ms too high", func(c *Config) { c.Gamepad.LongPressMs = 5000 },
 			func(c *Config) bool { return c.Gamepad.LongPressMs == 2000 }, "should clamp to 2000"},
+		{"mode_hold_ms too low", func(c *Config) { c.Gamepad.ModeHoldMs = 1999 },
+			func(c *Config) bool { return c.Gamepad.ModeHoldMs == 2000 }, "should clamp to 2000"},
+		{"mode_hold_ms too high", func(c *Config) { c.Gamepad.ModeHoldMs = 5001 },
+			func(c *Config) bool { return c.Gamepad.ModeHoldMs == 5000 }, "should clamp to 5000"},
+		{"mode_hold_ms in range", func(c *Config) { c.Gamepad.ModeHoldMs = 2000 },
+			func(c *Config) bool { return c.Gamepad.ModeHoldMs == 2000 }, "should keep 2000"},
 		{"unknown theme", func(c *Config) { c.Theme.Name = "nonexistent" },
 			func(c *Config) bool { return c.Theme.Name == "matrix" }, "should reset to matrix"},
 		{"valid theme", func(c *Config) { c.Theme.Name = "nord" },
@@ -540,6 +546,7 @@ device = /dev/input/event5
 grab = false
 deadzone = 0.3
 long_press_ms = 400
+mode_hold_ms = 3500
 swap_xy = true
 mouse_stick = left
 
@@ -589,6 +596,9 @@ sensitivity = 12
 	}
 	if cfg.Gamepad.Deadzone != 0.3 {
 		t.Errorf("gamepad.deadzone = %f, want 0.3", cfg.Gamepad.Deadzone)
+	}
+	if cfg.Gamepad.ModeHoldMs != 3500 {
+		t.Errorf("gamepad.mode_hold_ms = %d, want 3500", cfg.Gamepad.ModeHoldMs)
 	}
 	if cfg.Gamepad.SwapXY != "true" {
 		t.Errorf("gamepad.swap_xy = %q, want true", cfg.Gamepad.SwapXY)
@@ -975,6 +985,7 @@ func TestCheckConfig(t *testing.T) {
 		{"bad repeat_delay", func(c *Config) { c.Keys.RepeatDelayMs = 50 }, "repeat_delay_ms"},
 		{"bad repeat_rate", func(c *Config) { c.Keys.RepeatRateMs = 5 }, "repeat_rate_ms"},
 		{"bad long_press", func(c *Config) { c.Gamepad.LongPressMs = 10 }, "long_press_ms"},
+		{"bad mode_hold", func(c *Config) { c.Gamepad.ModeHoldMs = 500 }, "mode_hold_ms"},
 		{"bad combo_period", func(c *Config) { c.Gamepad.ComboPeriodMs = 5 }, "combo_period_ms"},
 		{"bad toggle_combo", func(c *Config) { c.Gamepad.ToggleCombo = "a+banana" }, "toggle_combo"},
 		{"opacity below floor", func(c *Config) { c.Window.Opacity = 0.1 }, "opacity"},
@@ -1840,6 +1851,8 @@ func TestConfigRules(t *testing.T) {
 			func(c Config) string { return fmt.Sprint(c.Gamepad.Deadzone) }, "0.65"},
 		{"long_press_ms", func(c *Config) { c.Gamepad.LongPressMs = 10 }, func(c *Config) { c.Gamepad.LongPressMs = 800 },
 			func(c Config) string { return strconv.Itoa(c.Gamepad.LongPressMs) }, "200"},
+		{"mode_hold_ms", func(c *Config) { c.Gamepad.ModeHoldMs = 500 }, func(c *Config) { c.Gamepad.ModeHoldMs = 4000 },
+			func(c Config) string { return strconv.Itoa(c.Gamepad.ModeHoldMs) }, "2000"},
 		{"swap_xy", func(c *Config) { c.Gamepad.SwapXY = "True" }, func(c *Config) { c.Gamepad.SwapXY = "false" },
 			func(c Config) string { return c.Gamepad.SwapXY }, "auto"},
 		{"swap_ab", func(c *Config) { c.Gamepad.SwapAB = "yes" }, func(c *Config) { c.Gamepad.SwapAB = "true" },

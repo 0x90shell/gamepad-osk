@@ -317,7 +317,7 @@ func TestMouseOffDropsClicks(t *testing.T) {
 		if clicks != want {
 			t.Errorf("%+v: %d click entries, want %d", tc, clicks, want)
 		}
-		if m.BtnPress[BTN_SOUTH] != ActionPress || m.BtnPress[BTN_EAST] != ActionClose ||
+		if m.BtnPress[BTN_SOUTH] != ActionPress || m.BtnPress[BTN_EAST] != map[bool]ActionType{true: ActionCloseDown, false: ActionClose}[enabled] ||
 			m.BtnPress[tc.caps] != ActionCapsToggle || m.BtnPress[BTN_TL] != ActionShiftOn {
 			t.Errorf("enabled = %v: other actions changed: %v", enabled, m.BtnPress)
 		}

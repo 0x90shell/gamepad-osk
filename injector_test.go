@@ -1,8 +1,11 @@
 package main
 
 import (
+	"encoding/binary"
 	"fmt"
+	"io"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"unsafe"
@@ -151,7 +154,7 @@ func TestUinputDevice(t *testing.T) {
 	}
 	for f, want := range map[string]string{
 		"name": "gamepad-osk", "id/bustype": "0003", "id/vendor": "1234", "id/product": "5678", "id/version": "0001",
-		"capabilities/ev": "7", "capabilities/rel": "3",
+		"capabilities/ev": "7", "capabilities/rel": "143",
 	} {
 		if got := read(f); got != want {
 			t.Errorf("%s = %q, want %q", f, got, want)
@@ -171,7 +174,7 @@ func TestUinputDevice(t *testing.T) {
 		return w&(1<<(code%64)) != 0
 	}
 	for code := range 0x120 {
-		want := (code >= 1 && code < 249) || (code >= 0x110 && code <= 0x112)
+		want := (code >= 1 && code < 249) || (code >= 0x110 && code <= 0x114)
 		if has(code) != want {
 			t.Errorf("key %#x declared %v, want %v", code, has(code), want)
 		}
@@ -179,5 +182,35 @@ func TestUinputDevice(t *testing.T) {
 	inj.Close()
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Errorf("%s still there after Close (err %v)", dir, err)
+	}
+}
+
+// Scroll writes the wheel events and one sync; nothing for (0, 0)
+func TestScroll(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	inj := &Injector{fd: w}
+	inj.Scroll(0, 0)
+	inj.Scroll(-2, 3)
+	_ = w.Close()
+	b, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type ev struct {
+		typ, code uint16
+		val       int32
+	}
+	var got []ev
+	for ; len(b) >= 24; b = b[24:] {
+		got = append(got, ev{binary.LittleEndian.Uint16(b[16:]), binary.LittleEndian.Uint16(b[18:]),
+			int32(binary.LittleEndian.Uint32(b[20:]))}) //nolint:gosec // G115: the bits as written
+	}
+	want := []ev{{evRel, relWheel, 3}, {evRel, relHWheel, -2}, {evSyn, synReport, 0}}
+	if !slices.Equal(got, want) {
+		t.Errorf("events %v, want %v", got, want)
 	}
 }

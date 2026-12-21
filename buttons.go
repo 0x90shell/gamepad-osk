@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"sync"
 )
 
 // ButtonInfo maps a config button name to evdev code and Promptfont glyph.
@@ -107,6 +108,33 @@ type ActionMap struct {
 
 // BuildActionMap maps the pad to actions. With clicks off ([mouse] enabled = false) the click buttons are free for others.
 func BuildActionMap(cfg GamepadConfig, clicks bool) ActionMap {
+	return buildActionMap(cfg, clicks, false)
+}
+
+// BuildMouseModeMap maps the pad in mouse mode: the clicks, close, Shift (for
+// the pointer speed), Enter and the position toggle stay; the keys' buttons
+// and the press button do nothing; back, forward and middle click take fixed
+// places (west, north, the wheel stick's click) unless a kept action is there.
+func BuildMouseModeMap(cfg GamepadConfig) ActionMap {
+	return buildActionMap(cfg, true, true)
+}
+
+var (
+	loggedMu sync.Mutex
+	logged   = map[string]bool{}
+)
+
+// logOnce logs a line the first time only: the maps are built again at every reconnect
+func logOnce(line string) {
+	loggedMu.Lock()
+	defer loggedMu.Unlock()
+	if !logged[line] {
+		logged[line] = true
+		log.Print(line)
+	}
+}
+
+func buildActionMap(cfg GamepadConfig, clicks, mouseMode bool) ActionMap {
 	table := padTable(cfg)
 	press := make(map[uint16]ActionType)
 	release := make(map[uint16]ActionType)
@@ -135,15 +163,32 @@ func BuildActionMap(cfg GamepadConfig, clicks bool) ActionMap {
 	b := cfg.Buttons
 	// The reader turns the press button into press start and press. The app times the hold.
 	// A trigger axis does the same on its edges.
-	if info, ok := table[b.Press]; ok && info.IsAxis {
+	switch info, ok := table[b.Press]; {
+	case mouseMode:
+	case ok && info.IsAxis:
 		axes[info.EvdevAxis] = ActionPressStart
 		axesRelease[info.EvdevAxis] = ActionPress
-	} else {
+	default:
 		setBtn(b.Press, ActionPress)
 	}
-	setBtn(b.Close, ActionClose)
-	setBtn(b.Backspace, ActionBackspace)
-	setBtn(b.Space, ActionSpace)
+	if clicks {
+		// mouse mode is on: a tap closes on release, a hold switches mode
+		setBtn(b.Close, ActionCloseDown)
+		if info, ok := table[b.Close]; ok {
+			if info.IsAxis {
+				axesRelease[info.EvdevAxis] = ActionCloseUp
+			}
+			if info.EvdevBtn != 0 {
+				release[info.EvdevBtn] = ActionCloseUp
+			}
+		}
+	} else {
+		setBtn(b.Close, ActionClose)
+	}
+	if !mouseMode {
+		setBtn(b.Backspace, ActionBackspace)
+		setBtn(b.Space, ActionSpace)
+	}
 	setBtn(b.Shift, ActionShiftOn)
 	setBtn(b.Enter, ActionEnter)
 	setBtn(b.PositionToggle, ActionPositionToggle)
@@ -153,7 +198,9 @@ func BuildActionMap(cfg GamepadConfig, clicks bool) ActionMap {
 	if cfg.MouseStick == "left" {
 		mouseClick, capsClick = BTN_THUMBL, BTN_THUMBR
 	}
-	press[capsClick] = ActionCapsToggle
+	if !mouseMode {
+		press[capsClick] = ActionCapsToggle
+	}
 	if clicks {
 		press[mouseClick] = ActionLeftClick
 		release[mouseClick] = ActionLeftClickRelease
@@ -168,7 +215,7 @@ func BuildActionMap(cfg GamepadConfig, clicks bool) ActionMap {
 		{b.Space, ActionSpaceRelease},
 		{b.Enter, ActionEnterRelease},
 	} {
-		if info, ok := table[pair.name]; ok {
+		if info, ok := table[pair.name]; ok && (!mouseMode || pair.action == ActionEnterRelease) {
 			if info.IsAxis {
 				axesRelease[info.EvdevAxis] = pair.action
 				// Dual-map: also register button release for digital triggers (Switch Pro)
@@ -207,6 +254,32 @@ func BuildActionMap(cfg GamepadConfig, clicks bool) ActionMap {
 		if info.EvdevBtn != 0 {
 			press[info.EvdevBtn] = c.down
 			release[info.EvdevBtn] = c.up
+		}
+	}
+
+	if mouseMode {
+		caps := "l3"
+		if cfg.MouseStick == "left" {
+			caps = "r3"
+		}
+		for _, m := range []struct {
+			place, what string
+			down, up    ActionType
+		}{
+			{"x", "Back", ActionBack, ActionBackRelease},
+			{"y", "Forward", ActionForward, ActionForwardRelease},
+			{caps, "Middle Click", ActionMiddleClick, ActionMiddleClickRelease},
+		} {
+			info, ok := table[m.place]
+			if !ok || info.EvdevBtn == 0 {
+				continue
+			}
+			code := info.EvdevBtn
+			if _, taken := press[code]; taken {
+				logOnce(fmt.Sprintf("Mouse mode: no %s, its button (%s) has another action", m.what, m.place))
+				continue
+			}
+			press[code], release[code] = m.down, m.up
 		}
 	}
 
@@ -272,6 +345,7 @@ func padMarks(kb *KeyboardState, cfg Config, p ControllerProfile, sticks padStic
 	kb.Badges, kb.Glyphs = badges, glyphs
 	kb.PopupHint = BuildPopupHint(cfg.Gamepad, hints, p)
 	kb.SuperHint = BuildSuperHint(cfg.Gamepad, hints, p)
+	kb.CloseHint = buttonChip(cfg.Gamepad, cfg.Gamepad.Buttons.Close, hints, p)
 	kb.MouseOff = !cfg.Mouse.Enabled
 	if cfg.Theme.Legend {
 		kb.Legend = BuildLegend(cfg, hints, p, daemon, sticks)
@@ -321,12 +395,17 @@ func BuildPopupHint(cfg GamepadConfig, hints string, p ControllerProfile) []Hint
 
 // BuildSuperHint is the press button's chip, which every key hint starts with.
 func BuildSuperHint(cfg GamepadConfig, hints string, p ControllerProfile) []HintItem {
+	return buttonChip(cfg, cfg.Buttons.Press, hints, p)
+}
+
+// buttonChip is a button's chip for a status bar hint, nil for no button
+func buttonChip(cfg GamepadConfig, button, hints string, p ControllerProfile) []HintItem {
 	table := padTable(cfg)
-	if _, ok := table[cfg.Buttons.Press]; !ok {
+	if _, ok := table[button]; !ok {
 		return nil
 	}
 	hints, p = chipStyle(hints, p)
-	return []HintItem{{Badge: buttonBadge(cfg.Buttons.Press, hints, p, table)}}
+	return []HintItem{{Badge: buttonBadge(button, hints, p, table)}}
 }
 
 // comboButtonTable returns the full set of buttons available for toggle combos.

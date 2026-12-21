@@ -189,7 +189,7 @@ Run `gamepad-osk`. The keyboard shows. Press A to type and B to close it. The ne
 | Shift (LT) + hold A (on vowel) | Accent popup (é, ñ, ü, etc.; with Caps on: É, Ñ, Ü): left/right to choose, release A to type |
 | Shift (LT) + up/down arrow | Adjust mouse sensitivity (saved to config). With the mouse off: Shift+Up/Down |
 | Shift (LT) + left/right arrow | Select text (with Ctrl pressed first: by word) |
-| Theme key | Cycle themes (Shift+Theme = reverse). Hold: open the settings window |
+| Theme key | Cycle themes (Shift+Theme = reverse). Hold (2 s, `mode_hold_ms`): open the settings window |
 | Toggle combo (configurable) | Show/hide keyboard |
 
 Ctrl, Alt and Super: press one or more, then the key (Ctrl+Alt+T, Ctrl+Shift+Left, Alt+F4). The next key press uses them up. Undo, Copy and the other fixed shortcuts ignore them. Hold the press button on Super to send Super alone (the app launcher). A small clock on the cursor's key shows when holding it does something else, and the status bar says what.

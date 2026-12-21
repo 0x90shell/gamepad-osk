@@ -17,7 +17,7 @@ func TestSwapABMovesCodes(t *testing.T) {
 		g := swapAB("true")
 		g.SwapXY = swapXY
 		m := BuildActionMap(g, true) // default press a, close b
-		if m.BtnPress[BTN_EAST] != ActionPress || m.BtnPress[BTN_SOUTH] != ActionClose {
+		if m.BtnPress[BTN_EAST] != ActionPress || m.BtnPress[BTN_SOUTH] != ActionCloseDown {
 			t.Errorf("swap_xy=%s: east %v, south %v; want press on east, close on south",
 				swapXY, m.BtnPress[BTN_EAST], m.BtnPress[BTN_SOUTH])
 		}
@@ -33,7 +33,7 @@ func TestSwapABMovesCodes(t *testing.T) {
 		}
 	}
 	for _, s := range []string{"auto", "false", ""} {
-		if m := BuildActionMap(swapAB(s), true); m.BtnPress[BTN_SOUTH] != ActionPress || m.BtnPress[BTN_EAST] != ActionClose {
+		if m := BuildActionMap(swapAB(s), true); m.BtnPress[BTN_SOUTH] != ActionPress || m.BtnPress[BTN_EAST] != ActionCloseDown {
 			t.Errorf("swap_ab %q: south %v, east %v; want press, close", s, m.BtnPress[BTN_SOUTH], m.BtnPress[BTN_EAST])
 		}
 	}
@@ -47,7 +47,7 @@ func TestConfirmOnRightByButtons(t *testing.T) {
 	cfg.Gamepad.Buttons.Press, cfg.Gamepad.Buttons.Close = "b", "a"
 	cfg.Gamepad.ToggleCombo = "a+b"
 	m := BuildActionMap(cfg.Gamepad, true)
-	if m.BtnPress[BTN_EAST] != ActionPress || m.BtnPress[BTN_SOUTH] != ActionClose {
+	if m.BtnPress[BTN_EAST] != ActionPress || m.BtnPress[BTN_SOUTH] != ActionCloseDown {
 		t.Errorf("east %v, south %v; want press, close", m.BtnPress[BTN_EAST], m.BtnPress[BTN_SOUTH])
 	}
 	gp := NewGamepadReader(cfg)

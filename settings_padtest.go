@@ -1,7 +1,7 @@
 package main
 
 // The Pad Test page: the pad's picture with what is held, the sticks and the
-// triggers, live. Hold B 2 s or press LB and RB together to go back.
+// triggers, live. Hold B (mode_hold_ms) or press LB and RB together to go back.
 
 import (
 	"fmt"
@@ -101,25 +101,23 @@ func (gp *GamepadReader) live() padLive {
 	return p
 }
 
-// How long the back place is held to leave, and when the hint shows. Fixed,
-// not long_press_ms.
-const (
-	testLeaveHold = 2 * time.Second
-	testHintAfter = 500 * time.Millisecond
-)
+// When a mode hold's hint shows: the Pad Test's leave hold and the close
+// button's switch to mouse mode. The hold itself is mode_hold_ms.
+const holdHintAfter = 500 * time.Millisecond
 
-// padTest decides when the page is left: the back place held testLeaveHold,
-// or LB and RB down together. Pure: the clock is passed in.
+// padTest decides when the page is left: the back place held for leaveHold
+// (mode_hold_ms), or LB and RB down together. Pure: the clock is passed in.
 type padTest struct {
 	back, lb, rb uint16
 	held         map[uint16]bool
 	backSince    time.Time // zero: back is up
+	leaveHold    time.Duration
 }
 
 func newPadTest(g GamepadConfig, back string) *padTest {
 	table := padTable(g)
 	return &padTest{back: table[back].EvdevBtn, lb: table["lb"].EvdevBtn, rb: table["rb"].EvdevBtn,
-		held: map[uint16]bool{}}
+		held: map[uint16]bool{}, leaveHold: time.Duration(g.ModeHoldMs) * time.Millisecond}
 }
 
 // button takes one raw button event; true: leave now (LB and RB both down)
@@ -142,13 +140,13 @@ func (t *padTest) tick(now time.Time) (leave, hint bool, next time.Time) {
 		return false, false, time.Time{}
 	}
 	d := now.Sub(t.backSince)
-	if d >= testLeaveHold {
+	if d >= t.leaveHold {
 		return true, false, time.Time{}
 	}
-	if d >= testHintAfter {
-		return false, true, t.backSince.Add(testLeaveHold)
+	if d >= holdHintAfter {
+		return false, true, t.backSince.Add(t.leaveHold)
 	}
-	return false, false, t.backSince.Add(testHintAfter)
+	return false, false, t.backSince.Add(holdHintAfter)
 }
 
 // reset forgets every held button, as after a leave or a focus loss
@@ -160,12 +158,17 @@ func (t *padTest) reset() {
 	t.backSince = time.Time{}
 }
 
-// testFooter is the page's control hints
-func testFooter(back string, pad bool) []footerItem {
+// testFooter is the page's control hints; leaveMs is the back hold
+func testFooter(back string, pad bool, leaveMs int) []footerItem {
 	if !pad {
 		return []footerItem{{places: []string{"Esc"}, text: "Back", keys: true}, {places: []string{"Tab"}, text: "Page", keys: true}}
 	}
-	return []footerItem{{places: []string{back}, text: "Hold 2 s: Back"}, {places: []string{"lb", "rb"}, text: "Back"}}
+	return []footerItem{{places: []string{back}, text: "Hold " + holdSecs(leaveMs) + " s: Back"}, {places: []string{"lb", "rb"}, text: "Back"}}
+}
+
+// holdSecs is a hold in seconds, with one decimal only when it needs one: 2, 2.5
+func holdSecs(ms int) string {
+	return strconv.FormatFloat(math.Round(float64(ms)/100)/10, 'f', -1, 64)
 }
 
 // testHintText is shown while the back place is held, before the leave

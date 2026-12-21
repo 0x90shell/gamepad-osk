@@ -65,6 +65,23 @@ func TestPadTestBackHold(t *testing.T) {
 	none.reset() // no pad: nothing to forget
 }
 
+// The leave hold is mode_hold_ms
+func TestPadTestLeaveHoldFollowsConfig(t *testing.T) {
+	g := DefaultConfig().Gamepad
+	g.ModeHoldMs = 3500
+	pt := newPadTest(g, "b")
+	pt.button(BTN_EAST, true, padAt(0))
+	if l, h, n := pt.tick(padAt(2000)); l || !h || !n.Equal(padAt(3500)) {
+		t.Errorf("at 2 s of 3.5: leave %v hint %v next %v", l, h, n)
+	}
+	if l, _, _ := pt.tick(padAt(3499)); l {
+		t.Error("left at 3499 ms of 3500")
+	}
+	if l, _, _ := pt.tick(padAt(3500)); !l {
+		t.Error("did not leave at 3500 ms")
+	}
+}
+
 // The back place follows the router: a when Type is on b
 func TestPadTestBackPlace(t *testing.T) {
 	g := DefaultConfig().Gamepad
@@ -278,11 +295,16 @@ func TestPadTestPageState(t *testing.T) {
 }
 
 func TestTestFooterAndHint(t *testing.T) {
-	f := testFooter("b", true)
+	f := testFooter("b", true, 2000)
 	if len(f) != 2 || f[0].places[0] != "b" || f[0].text != "Hold 2 s: Back" || !slices.Equal(f[1].places, []string{"lb", "rb"}) {
 		t.Errorf("pad footer %+v", f)
 	}
-	if f := testFooter("a", false); len(f) != 2 || !f[0].keys || f[0].places[0] != "Esc" {
+	for ms, want := range map[int]string{2500: "Hold 2.5 s: Back", 5000: "Hold 5 s: Back", 3250: "Hold 3.3 s: Back"} {
+		if got := testFooter("b", true, ms)[0].text; got != want {
+			t.Errorf("mode_hold_ms %d: footer %q, want %q", ms, got, want)
+		}
+	}
+	if f := testFooter("a", false, 2000); len(f) != 2 || !f[0].keys || f[0].places[0] != "Esc" {
 		t.Errorf("keys footer %+v", f)
 	}
 	if h := testHintText(GetControllerProfile(ProfilePS4), "b"); h != "Keep Holding ○: Leave the Test" {

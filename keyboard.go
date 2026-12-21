@@ -27,6 +27,9 @@ type KeyboardState struct {
 	SkipPress       bool // popup canceled, the next release types nothing
 	LoneSuper       bool // Super hold fired, sent alone
 	OpenSettings    bool // Theme hold fired: open the settings window
+	MouseMode       bool // the pad drives the mouse; the keys are not in use
+	ModeHold        bool // the close button is held past the hint: the bar shows its clock
+	ModeFill        int  // eighths of that clock filled
 	targetX         float64
 	targetXSet      bool
 
@@ -41,6 +44,7 @@ type KeyboardState struct {
 	// Glyphs are the generic glyphs. PopupHint is the popup's status bar hint; SuperHint the press chip key hints start with.
 	Glyphs               map[int]HintItem
 	PopupHint, SuperHint []HintItem
+	CloseHint            []HintItem // the close button's chip, for the mode hold's hint
 	// Legend is what the other buttons do (legend = true).
 	Legend []LegendItem
 
@@ -384,6 +388,21 @@ func (kb *KeyboardState) CancelLongPress() {
 	kb.HoldStep = 0
 }
 
+// HoldMs is the held key's hold time: Theme's is a mode switch (the settings
+// window), the others' (accent popup, lone Super) a long press. The key is the
+// one the hold started on, not the cursor's: a moved cursor cancels the hold
+// at the next check, and until then the wait must not take the new key's time.
+func (kb *KeyboardState) HoldMs(longMs, modeMs int) int {
+	key := kb.CurrentKey()
+	if r, c := kb.longPressAt[0], kb.longPressAt[1]; kb.LongPressActive && r < len(kb.Layout) && c < len(kb.Layout[r]) {
+		key = kb.Layout[r][c]
+	}
+	if key.Label == themeKeyLabel {
+		return modeMs
+	}
+	return longMs
+}
+
 // holdSteps is how many parts the hold's clock fills in
 const holdSteps = 8
 
@@ -489,8 +508,17 @@ func (kb *KeyboardState) CloseAccentPopup() {
 
 // KeyHint is the status bar hint for the cursor's key: its hold, with a
 // clock, and a Shift action no label shows. nil for other keys, with the
-// accent popup open, or when the press button has no chip.
+// accent popup open, or when the press button has no chip. A close button
+// held for the mode switch shows its own clock instead.
 func (kb *KeyboardState) KeyHint() []HintItem {
+	if kb.ModeHold && len(kb.CloseHint) > 0 {
+		it := kb.CloseHint[0]
+		it.Clock, it.Fill, it.Label = true, kb.ModeFill, "Mouse Mode"
+		if kb.MouseMode {
+			it.Label = "Keyboard"
+		}
+		return []HintItem{it}
+	}
 	key := kb.CurrentKey()
 	if len(kb.SuperHint) == 0 || kb.AccentPopup != nil {
 		return nil

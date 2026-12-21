@@ -221,6 +221,28 @@ func TestHidePendingLongPressDoesNotOpenPopup(t *testing.T) {
 	}
 }
 
+// mode_hold_ms is Theme's hold only: an accent still opens at long_press_ms
+func TestAccentKeepsLongPressMs(t *testing.T) {
+	l := newTestLoop(t)
+	app, kb := l.app, l.app.kb
+	app.config.Gamepad.LongPressMs, app.config.Gamepad.ModeHoldMs = 500, 3000
+	kb.ShiftActive = true
+	cursorOn(t, kb, "a")
+	if got := kb.HoldMs(500, 3000); got != 500 {
+		t.Errorf("hold on a: %d ms, want long_press_ms 500", got)
+	}
+	kb.StartLongPress()
+	kb.LongPressStart = time.Now().Add(-600 * time.Millisecond)
+	app.checkTimers()
+	if kb.AccentPopup == nil {
+		t.Error("no popup at 600 ms with long_press_ms 500 and mode_hold_ms 3000")
+	}
+	cursorOn(t, kb, themeKeyLabel)
+	if got := kb.HoldMs(500, 3000); got != 3000 {
+		t.Errorf("hold on Theme: %d ms, want mode_hold_ms 3000", got)
+	}
+}
+
 // No long press fires while hidden, even one left active.
 func TestNoLongPressWhileHidden(t *testing.T) {
 	l := newTestLoop(t)
