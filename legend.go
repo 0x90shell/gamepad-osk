@@ -129,6 +129,84 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool, sti
 	return items
 }
 
+// BuildMouseLegend lists what the buttons do in mouse mode, most needed first:
+// the strip drops items from the end. Back, Forward and Middle come from the
+// mode's own table, so a button whose place carries a click is left out.
+func BuildMouseLegend(cfg Config, hints string, p ControllerProfile, daemon bool, sticks padSticks) []LegendItem {
+	hints, p = chipStyle(hints, p)
+	g := cfg.Gamepad
+	table := padTable(g)
+	mode := BuildMouseModeMap(g)
+	chip := func(button string) KeyBadge { return buttonBadge(button, hints, p, table) }
+	var items []LegendItem
+	add := func(text string, buttons ...string) {
+		var chips []KeyBadge
+		for _, b := range buttons {
+			if _, ok := table[b]; !ok {
+				continue
+			}
+			chips = append(chips, chip(b))
+		}
+		if len(chips) > 0 {
+			items = append(items, LegendItem{Chips: chips, Text: text})
+		}
+	}
+	// modeOnly adds the place only if the mode's table gives it the action
+	modeOnly := func(text, place string, action ActionType) {
+		if info, ok := table[place]; ok && info.EvdevBtn != 0 && mode.BtnPress[info.EvdevBtn] == action {
+			add(text, place)
+		}
+	}
+
+	navStick, navIcon, navClick, mouseClick := "LS", iconLStick, "l3", "r3"
+	navHas, mouseHas := sticks.left, sticks.right
+	if g.MouseStick == "left" {
+		navStick, navIcon, navClick, mouseClick = "RS", iconRStick, "r3", "l3"
+		navHas, mouseHas = sticks.right, sticks.left
+	}
+	click := []string{g.Buttons.LeftClick}
+	if mouseHas {
+		click = append(click, mouseClick)
+	}
+
+	add("Keyboard (Hold)", g.Buttons.Close)
+	add("Click", click...)
+	add("Right", g.Buttons.RightClick)
+	if navHas {
+		scroll := KeyBadge{Label: navStick}
+		if hints != "text" {
+			scroll.Icon = navIcon
+		}
+		items = append(items, LegendItem{Chips: []KeyBadge{scroll}, Text: "Scroll"})
+	}
+	modeOnly("Back", "x", ActionBack)
+	modeOnly("Forward", "y", ActionForward)
+	if navHas {
+		modeOnly("Middle", navClick, ActionMiddleClick)
+	}
+	if _, ok := table[g.Buttons.Shift]; ok {
+		dpad := KeyBadge{Label: textDpad}
+		if hints != "text" {
+			dpad = KeyBadge{Label: "D-pad", Icon: iconDpad}
+		}
+		items = append(items, LegendItem{Chips: []KeyBadge{chip(g.Buttons.Shift), dpad}, Text: "Speed", Combo: true})
+	}
+	add(map[bool]string{true: "Hide", false: "Close"}[daemon], g.Buttons.Close)
+	return items
+}
+
+// stripLine is the one strip line: items dropped from the end until they fit.
+// The first item stays alone, as its buttons only, when nothing fits.
+func stripLine(items []LegendItem, maxW int32, m legendMeasure) ([]LegendItem, legendMeasure) {
+	for n := len(items); n > 0; n-- {
+		fm := fitMeasure(items[:n], maxW, m)
+		if len(wrapLegend(items[:n], maxW, fm)) == 1 {
+			return items[:n], fm
+		}
+	}
+	return nil, m
+}
+
 type legendMeasure struct {
 	chip    func(KeyBadge) int32
 	text    func(string) int32

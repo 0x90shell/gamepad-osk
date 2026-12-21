@@ -37,7 +37,7 @@ type KeyboardState struct {
 	AltTabHeld    bool
 	AltTabLastTab time.Time // last Tab press, for auto-release timeout
 
-	// Badges, Glyphs, PopupHint, SuperHint and Legend are replaced whole (padMarks),
+	// Badges, Glyphs, PopupHint, SuperHint and the legends are replaced whole (padMarks),
 	// never changed in place: a published frame reads them.
 	// Badges are the pad icons or name chips on keys.
 	Badges map[int]KeyBadge
@@ -47,6 +47,8 @@ type KeyboardState struct {
 	CloseHint            []HintItem // the close button's chip, for the mode hold's hint
 	// Legend is what the other buttons do (legend = true).
 	Legend []LegendItem
+	// MouseLegend is the mouse mode strip, shown whatever legend says.
+	MouseLegend []LegendItem
 
 	// Visual flash for shortcut keys
 	FlashCode  int

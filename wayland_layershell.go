@@ -19,6 +19,10 @@ static uint32_t configure_serial = 0;
 static int configured = 0;
 static int surface_closed = 0; // the compositor sent closed (e.g. its output went away)
 
+// --- Click-through: an empty input region lets the pointer reach what is under ---
+static struct wl_compositor *compositor = NULL; // only to make regions
+static int click_through = 0;
+
 // --- Opacity (wp_alpha_modifier_v1) ---
 // The compositor multiplies the surface's alpha by alpha_factor. Window
 // opacity has no effect on a layer surface, so this is how it turns
@@ -38,6 +42,9 @@ static SDL_DisplayID target_display = 0;
 static void registry_global(void *data, struct wl_registry *registry,
     uint32_t name, const char *interface, uint32_t version) {
     (void)data;
+    if (strcmp(interface, wl_compositor_interface.name) == 0) {
+        compositor = wl_registry_bind(registry, name, &wl_compositor_interface, 1);
+    }
     if (strcmp(interface, zwlr_layer_shell_v1_interface.name) == 0) {
         layer_shell = wl_registry_bind(registry, name,
             &zwlr_layer_shell_v1_interface, version < 4 ? version : 4);
@@ -84,6 +91,46 @@ static int probe_layer_shell(void) {
     wl_registry_destroy(reg);
     wl_display_disconnect(d);
     return found;
+}
+
+// The input region takes effect with the next commit. NULL is the default: the whole surface.
+static void apply_input_region(void) {
+    if (!wl_surf) return;
+    if (!click_through) {
+        wl_surface_set_input_region(wl_surf, NULL);
+        return;
+    }
+    if (!compositor) return;
+    struct wl_region *empty = wl_compositor_create_region(compositor);
+    wl_surface_set_input_region(wl_surf, empty);
+    wl_region_destroy(empty);
+}
+
+static void flush_display(void) {
+    struct wl_display *display = SDL_GetPointerProperty(SDL_GetGlobalProperties(),
+        SDL_PROP_GLOBAL_VIDEO_WAYLAND_WL_DISPLAY_POINTER, NULL);
+    if (display) wl_display_flush(display);
+}
+
+// Set or clear click-through. Kept for the next attach while there is no layer surface.
+// Returns 0 when the compositor global is missing and clicks still stop at the surface.
+static int layer_set_click_through(int on) {
+    click_through = on;
+    if (layer_surface && !surface_closed) {
+        apply_input_region();
+        wl_surface_commit(wl_surf);
+        flush_display();
+    }
+    return !on || compositor != NULL;
+}
+
+// A new size for the layer surface. Drawing waits for the configure that answers it.
+static void resize_layer_surface(int width, int height) {
+    if (!layer_surface || surface_closed) return;
+    zwlr_layer_surface_v1_set_size(layer_surface, width, height);
+    configured = 0;
+    wl_surface_commit(wl_surf);
+    flush_display();
 }
 
 // --- Layer surface listener ---
@@ -218,6 +265,7 @@ static int attach_layer_shell_async(SDL_Window *sdl_win, int width, int height,
     zwlr_layer_surface_v1_set_keyboard_interactivity(layer_surface,
         ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
     zwlr_layer_surface_v1_set_exclusive_zone(layer_surface, panel_avoid ? 0 : -1);
+    apply_input_region();
 
     // Commit to trigger configure; no roundtrip
     configured = 0;
@@ -292,6 +340,10 @@ static void cleanup_layer_shell() {
     if (layer_shell) {
         zwlr_layer_shell_v1_destroy(layer_shell);
         layer_shell = NULL;
+    }
+    if (compositor) {
+        wl_compositor_destroy(compositor);
+        compositor = NULL;
     }
     target_output = NULL;
     wl_surf = NULL;
@@ -443,6 +495,23 @@ func hasAlphaModifier() bool {
 func alphaFactor(opacity float64) uint32 {
 	opacity = max(0, min(1, opacity))
 	return uint32(math.Round(opacity * math.MaxUint32))
+}
+
+// setLayerClickThrough lets clicks through the layer surface, now and at every attach.
+// False if they still stop at it (no wl_compositor bound yet).
+func setLayerClickThrough(on bool) bool {
+	v := 0
+	if on {
+		v = 1
+	}
+	return C.layer_set_click_through(C.int(v)) != 0
+}
+
+// resizeLayerSurface asks for a new size. Frames wait for the compositor's configure.
+func resizeLayerSurface(w, h int32) {
+	if layerShellActive {
+		C.resize_layer_surface(C.int(w), C.int(h))
+	}
 }
 
 // hasLayerShell returns true if layer-shell was attached (may not be configured).

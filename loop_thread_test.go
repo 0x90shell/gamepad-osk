@@ -127,6 +127,7 @@ type threadWindow struct {
 	inDraw      atomic.Bool
 	drawnCol    atomic.Int64 // cursor column of the last frame drawn
 	drawnShift  atomic.Bool  // Shift on in the last frame drawn
+	strip       atomic.Bool  // the last setStrip
 	notReady    atomic.Bool  // like a layer surface not configured yet: draw draws nothing
 	slowMs      atomic.Int64
 	drawStarted chan struct{}
@@ -153,6 +154,10 @@ func (w *threadWindow) quitRequested() bool {
 func (w *threadWindow) layerClosed() bool { w.record("layerClosed", nil); return w.closed.Swap(false) }
 func (w *threadWindow) dropLayer()        { w.record("dropLayer", &w.drops) }
 func (w *threadWindow) followFocus()      { w.record("followFocus", nil) }
+func (w *threadWindow) setStrip(on bool) {
+	w.record("setStrip", nil)
+	w.strip.Store(on)
+}
 func (w *threadWindow) reattach() {
 	w.record("reattach", &w.reattaches)
 	w.mu.Lock()

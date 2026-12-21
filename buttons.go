@@ -350,6 +350,9 @@ func padMarks(kb *KeyboardState, cfg Config, p ControllerProfile, sticks padStic
 	if cfg.Theme.Legend {
 		kb.Legend = BuildLegend(cfg, hints, p, daemon, sticks)
 	}
+	if cfg.Mouse.Enabled {
+		kb.MouseLegend = BuildMouseLegend(cfg, hints, p, daemon, sticks)
+	}
 }
 
 // BuildKeyHints returns what the keys show with key_hints = generic. Other values leave only the Theme gear.

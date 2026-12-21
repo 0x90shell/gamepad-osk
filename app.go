@@ -44,7 +44,10 @@ type App struct {
 	window        *Window
 	mon           MonitorRect // raw monitor bounds
 	posArea       MonitorRect // positioning area (workarea on X11, same as mon on Wayland)
-	winH          int32
+	winH          int32       // the window's height now: fullH, or stripH in mouse mode
+	fullH, stripH int32
+	winW          int32
+	strip         bool  // the window is mouse mode's strip; main thread only
 	winX          int32 // stored for re-apply after show
 	winY          int32
 	margin        int32
@@ -227,7 +230,7 @@ func (app *App) Run() error {
 	app.window = window
 	app.mon = mon
 	app.posArea = posArea
-	app.winH = height
+	app.winH, app.fullH, app.winW = height, height, width
 	app.winX = x
 	app.margin = margin
 	app.posTop = cfg.Window.Position == "top"
@@ -262,6 +265,8 @@ func (app *App) Run() error {
 	fontsOwned = true
 	defer rend.Destroy()
 	rend.legendRows = legendRows
+	app.stripH = stripHeight(pad, rend.statusH, fnt.legendLineH())
+	Debugf("Mouse mode strip: %dx%d", width, app.stripH) // the bench reads this line
 	rend.keyShadow = cfg.Theme.KeyShadow
 	rend.roundKeys = cfg.Theme.KeyStyle == "rounded"
 	if rend.slowDraw = slowDrawSetting(os.Getenv("GAMEPAD_OSK_TEST_SLOW_DRAW_MS")); rend.slowDraw > 0 {
@@ -321,7 +326,7 @@ func (app *App) Run() error {
 	app.kb, app.inj, app.rend, app.pad = kb, inj, rend, gamepad
 	app.notePadPath()
 	app.capsOn = capsSource(app.config)
-	app.win = &sdlWindow{app: app, window: window, rend: rend, width: width, height: height}
+	app.win = &sdlWindow{app: app, window: window, rend: rend, width: width}
 
 	for i, name := range themeOrder {
 		if name == cfg.Theme.Name {
@@ -566,6 +571,48 @@ var (
 	moveLayer        = repositionLayerSurface
 	moveWindow       = SDL3SetWindowPosition
 )
+
+// The strip's window calls, variables so tests can fake them
+var (
+	resizeWindow = SDL3SetWindowSize
+	resizeLayer  = resizeLayerSurface
+	clickThrough = func(w *Window, on bool) bool {
+		if layerShellMode {
+			return setLayerClickThrough(on)
+		}
+		return SetClickThrough(w, on)
+	}
+)
+
+// stripHeight is the status bar and one legend line, padded as the keyboard is
+func stripHeight(pad, statusH, lineH int32) int32 {
+	return pad + statusH + lineH + pad
+}
+
+// setStrip shrinks the window to mouse mode's strip, at the same edge, or
+// brings the keyboard back. Clicks pass through the strip. Run it on the main thread.
+func (app *App) setStrip(on bool) {
+	if on == app.strip {
+		return
+	}
+	app.strip = on
+	app.winH = app.fullH
+	if on {
+		app.winH = app.stripH
+	}
+	resizeWindow(app.window, app.winW, app.winH)
+	if layerShellUp() {
+		resizeLayer(app.winW, app.winH)
+	} else if !isWayland {
+		y := app.computeY()
+		app.winY = y
+		moveWindow(app.window, app.winX, y)
+	}
+	if !clickThrough(app.window, on) && on {
+		logOnce("Mouse mode: clicks cannot pass through the strip on this desktop")
+	}
+	app.rend.MarkDirty()
+}
 
 // togglePosition moves the keyboard between top and bottom and saves it. Run it on the main thread.
 func (app *App) togglePosition() {

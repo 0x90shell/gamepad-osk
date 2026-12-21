@@ -1,8 +1,9 @@
 package main
 
 /*
-#cgo pkg-config: x11
+#cgo pkg-config: x11 xext
 #include <X11/Xlib.h>
+#include <X11/extensions/shape.h>
 #include <X11/Xutil.h>
 #include <X11/Xatom.h>
 #include <string.h>
@@ -507,6 +508,24 @@ void set_root_windows_for_test(const char *prop, unsigned long *ids, int n) {
     XCloseDisplay(dpy);
 }
 
+// An empty input shape lets every click through the window; None restores the default.
+// Returns 0 without the SHAPE extension.
+int x11_set_click_through(unsigned long window_id, int on) {
+    Display *dpy = XOpenDisplay(NULL);
+    if (!dpy) return 0;
+    int ev, err, ok = XShapeQueryExtension(dpy, &ev, &err);
+    if (ok) {
+        if (on) {
+            XShapeCombineRectangles(dpy, (Window)window_id, ShapeInput, 0, 0, NULL, 0, ShapeSet, Unsorted);
+        } else {
+            XShapeCombineMask(dpy, (Window)window_id, ShapeInput, 0, 0, None, ShapeSet);
+        }
+        XSync(dpy, False);
+    }
+    XCloseDisplay(dpy);
+    return ok;
+}
+
 void set_no_focus_hints(unsigned long window_id) {
     Display *dpy = XOpenDisplay(NULL);
     if (!dpy) return;
@@ -739,4 +758,21 @@ func SetNoFocusHints(window *Window) {
 		return
 	}
 	C.set_no_focus_hints(C.ulong(xwin))
+}
+
+// SetClickThrough lets clicks pass through the window (mouse mode's strip).
+// False if they still stop at it.
+func SetClickThrough(window *Window, on bool) bool {
+	if !hasX11 {
+		return false
+	}
+	xwin := SDL3GetNumberProperty(SDL3GetWindowProperties(window), "SDL.window.x11.window")
+	if xwin == 0 {
+		return false
+	}
+	v := 0
+	if on {
+		v = 1
+	}
+	return C.x11_set_click_through(C.ulong(xwin), C.int(v)) != 0
 }

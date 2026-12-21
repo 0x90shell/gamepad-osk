@@ -78,6 +78,7 @@ func (p *fakePad) Reconnect() bool {
 type fakeWindow struct {
 	shows, hides, draws, reattaches, drops, follows int
 	quit, closed                                    bool
+	strip                                           bool // the last setStrip
 }
 
 func (w *fakeWindow) show()                 { w.shows++ }
@@ -87,6 +88,7 @@ func (w *fakeWindow) layerClosed() bool     { c := w.closed; w.closed = false; r
 func (w *fakeWindow) dropLayer()            { w.drops++ }
 func (w *fakeWindow) reattach()             { w.reattaches++ }
 func (w *fakeWindow) followFocus()          { w.follows++ }
+func (w *fakeWindow) setStrip(on bool)      { w.strip = on }
 func (w *fakeWindow) draw(_ *KeyboardState) { w.draws++ }
 
 type keyEvent struct {

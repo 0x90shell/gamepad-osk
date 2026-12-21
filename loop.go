@@ -33,6 +33,7 @@ type windowOps interface {
 	dropLayer()          // destroy a closed layer surface and forget its output
 	reattach()           // attach the layer surface again after a close
 	followFocus()        // a program started while shown becomes the one hide returns to
+	setStrip(on bool)    // mouse mode's strip, or the whole keyboard
 	draw(kb *KeyboardState)
 }
 
@@ -104,19 +105,20 @@ func (q *jobQueue) run() {
 
 // sdlWindow is the real window. It is an SDL window, a layer surface on Wayland, or override-redirect on X11.
 type sdlWindow struct {
-	app           *App
-	window        *Window
-	rend          *Renderer
-	width, height int32
+	app    *App
+	window *Window
+	rend   *Renderer
+	width  int32
 }
 
 func (w *sdlWindow) show() {
 	app, cfg := w.app, w.app.config
+	app.setStrip(false) // every show opens the keyboard
 	if !hasLayerShell() {
 		SaveFocusedWindow() // capture game window now, used by RestoreFocus on hide
 	}
 	if layerShellMode {
-		attachLayerShellAsync(w.window, w.width, w.height, app.posTop, app.margin, cfg.Window.PanelAvoid)
+		attachLayerShellAsync(w.window, w.width, app.winH, app.posTop, app.margin, cfg.Window.PanelAvoid)
 	} else {
 		SDL3ShowWindow(w.window)
 	}
@@ -169,10 +171,12 @@ func (w *sdlWindow) dropLayer() {
 
 func (w *sdlWindow) reattach() {
 	app := w.app
-	attachLayerShellAsync(w.window, w.width, w.height, app.posTop, app.margin, app.config.Window.PanelAvoid)
+	attachLayerShellAsync(w.window, w.width, app.winH, app.posTop, app.margin, app.config.Window.PanelAvoid)
 	w.rend.MarkDirty()
 	applyOpacity(w.window, w.rend, app.config.Window.Opacity)
 }
+
+func (w *sdlWindow) setStrip(on bool) { w.app.setStrip(on) }
 
 func (w *sdlWindow) draw(kb *KeyboardState) {
 	w.rend.Draw(kb)
@@ -280,6 +284,9 @@ func (app *App) mainLoop() {
 	for app.running.Load() {
 		app.pollWindow()
 		app.jobs.run()
+		if kb := app.frame.Load(); kb != nil {
+			app.win.setStrip(kb.MouseMode && app.shown) // after the jobs: a show has opened the keyboard
+		}
 		app.expireTextFlash()
 		if s := app.frameSeq.Load(); s != seen {
 			seen = s
@@ -342,6 +349,7 @@ func (app *App) loop() {
 		app.checkReconnect()
 		app.checkTimers()
 		app.expireFlash()
+		app.win.setStrip(app.kb.MouseMode && app.visible)
 		if app.visible {
 			app.win.draw(app.kb)
 		}
@@ -365,6 +373,7 @@ func (app *App) applyToggle() {
 		app.pad.SetMouseMode(false) // before the sync: it reads the keyboard's table
 		app.pad.SyncQuiet()
 		app.endModeHold()
+		app.out().MarkDirty() // main follows the frame's mode: the strip goes
 	}
 	if app.showPending {
 		// a show wins over a pending toggle: it says how the keyboard should end up.
@@ -487,6 +496,7 @@ func (app *App) pollPad() {
 		app.releasePadHolds(app.kb, app.inj)
 		app.kb.MouseMode = false
 		app.endModeHold()
+		app.out().MarkDirty() // main follows the frame's mode: the strip goes
 		app.out().Flash("Controller Lost")
 	}
 }

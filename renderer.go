@@ -355,6 +355,14 @@ func (r *Renderer) drawFrame(kb *KeyboardState) {
 	pillsEnd := r.drawModifierBar(kb)
 
 	y := r.pad + r.statusH
+	if kb.MouseMode {
+		// the strip: the status bar and one legend line, no keys
+		r.drawStrip(kb, y)
+		if kb.ModeHold && !r.flashing() {
+			r.drawHint(kb.KeyHint(), pillsEnd, r.noticeLeft(), true)
+		}
+		return
+	}
 	for ri, row := range kb.Layout {
 		for ci, key := range row {
 			isCursor := ri == kb.CursorRow && ci == kb.CursorCol
@@ -981,10 +989,8 @@ func (f fonts) legendSpace(cfg Config, daemon bool, w, unit, pad int32) (int, in
 
 // drawLegend drops lines past the kept ones. An item too wide shows its buttons only.
 func (r *Renderer) drawLegend(kb *KeyboardState, y int32) {
-	t := r.theme
 	m := r.legendMeasure(r.unit)
 	lineH := r.legendLineH()
-	chipH := r.chipHeight()
 	sw, _ := SDL3GetRenderOutputSize(r.renderer)
 	maxW := sw - 2*r.pad
 	if maxW <= 0 { // no size yet
@@ -992,37 +998,57 @@ func (r *Renderer) drawLegend(kb *KeyboardState, y int32) {
 	}
 	lines, m := layoutLegend(kb.Legend, maxW, m)
 	for i, line := range lines[:min(len(lines), r.legendRows)] {
-		x := max32(r.pad, (sw-lineWidth(line, maxW, m))/2)
-		mid := y + int32(i)*lineH + lineH/2 //nolint:gosec // G115: a few lines
-		for _, it := range line {
-			for j, c := range it.Chips {
-				if j > 0 {
-					sep := "/"
-					if it.Combo {
-						sep = "+"
-					}
-					r.renderText(r.fontSmall, sep, t.KeyText,
-						FRect{X: float32(x), Y: float32(mid - lineH/2), W: float32(m.chipGap), H: float32(lineH)}, AlignCenter)
-					x += m.chipGap
+		r.drawLegendLine(line, m, y+int32(i)*lineH, sw) //nolint:gosec // G115: a few lines
+	}
+}
+
+// drawStrip draws mouse mode's one line, the items that fit
+func (r *Renderer) drawStrip(kb *KeyboardState, y int32) {
+	sw, _ := SDL3GetRenderOutputSize(r.renderer)
+	maxW := sw - 2*r.pad
+	if maxW <= 0 {
+		return
+	}
+	line, m := stripLine(kb.MouseLegend, maxW, r.legendMeasure(r.unit))
+	r.drawLegendLine(line, m, y, sw)
+}
+
+// drawLegendLine draws one wrapped line, centered, with its top at y
+func (r *Renderer) drawLegendLine(line []LegendItem, m legendMeasure, y, sw int32) {
+	t := r.theme
+	lineH := r.legendLineH()
+	chipH := r.chipHeight()
+	maxW := sw - 2*r.pad
+	x := max32(r.pad, (sw-lineWidth(line, maxW, m))/2)
+	mid := y + lineH/2
+	for _, it := range line {
+		for j, c := range it.Chips {
+			if j > 0 {
+				sep := "/"
+				if it.Combo {
+					sep = "+"
 				}
-				w := m.chip(c)
-				if r.hasPromptfont && c.Icon != "" {
-					r.renderPadIcon(c.Icon, c, r.glyphInk,
-						FRect{X: float32(x), Y: float32(mid - lineH/2), W: float32(w), H: float32(lineH)}, AlignCenter, 0)
-				} else {
-					r.drawChip(c, x, mid-chipH/2, w, t.Bg)
-				}
-				x += w
+				r.renderText(r.fontSmall, sep, t.KeyText,
+					FRect{X: float32(x), Y: float32(mid - lineH/2), W: float32(m.chipGap), H: float32(lineH)}, AlignCenter)
+				x += m.chipGap
 			}
-			if !tooWide(it, maxW, m) {
-				x += m.textGap
-				w := m.text(it.Text)
-				r.renderText(r.fontSmall, it.Text, t.KeyText,
-					FRect{X: float32(x), Y: float32(mid - lineH/2), W: float32(w), H: float32(lineH)}, AlignCenter)
-				x += w
+			w := m.chip(c)
+			if r.hasPromptfont && c.Icon != "" {
+				r.renderPadIcon(c.Icon, c, r.glyphInk,
+					FRect{X: float32(x), Y: float32(mid - lineH/2), W: float32(w), H: float32(lineH)}, AlignCenter, 0)
+			} else {
+				r.drawChip(c, x, mid-chipH/2, w, t.Bg)
 			}
-			x += m.itemGap
+			x += w
 		}
+		if !tooWide(it, maxW, m) {
+			x += m.textGap
+			w := m.text(it.Text)
+			r.renderText(r.fontSmall, it.Text, t.KeyText,
+				FRect{X: float32(x), Y: float32(mid - lineH/2), W: float32(w), H: float32(lineH)}, AlignCenter)
+			x += w
+		}
+		x += m.itemGap
 	}
 }
 
