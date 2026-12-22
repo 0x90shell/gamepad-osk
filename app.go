@@ -278,7 +278,7 @@ func (app *App) Run() error {
 	// Set opacity after renderer creation (SDL3 requires renderer to exist first)
 	applyOpacity(window, rend, cfg.Window.Opacity)
 
-	inj, err := NewInjector()
+	inj, err := NewInjector(cfg.Keys.Accents)
 	if err != nil {
 		log.Print(colorRed("Warning: key injection disabled: " + err.Error()))
 		logPermissionFix()

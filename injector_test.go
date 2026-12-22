@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"slices"
 	"strings"
@@ -135,7 +137,7 @@ func TestUinputDevice(t *testing.T) {
 		t.Skipf("no uinput: %v", err)
 	}
 	_ = f.Close()
-	inj, err := NewInjector()
+	inj, err := NewInjector("auto")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,5 +214,115 @@ func TestScroll(t *testing.T) {
 	want := []ev{{evRel, relWheel, 3}, {evRel, relHWheel, -2}, {evSyn, synReport, 0}}
 	if !slices.Equal(got, want) {
 		t.Errorf("events %v, want %v", got, want)
+	}
+}
+
+// accents = codes turns every other method off
+func TestAccentMethods(t *testing.T) {
+	oldVirtual, oldX11, oldKWin, oldComms := pressVirtualKey, openX11Keymap, openKWinText, procComms
+	defer func() {
+		pressVirtualKey, openX11Keymap, openKWinText, procComms = oldVirtual, oldX11, oldKWin, oldComms
+	}()
+	procComms = func() []string { return nil }
+	t.Setenv("XMODIFIERS", "")
+	t.Setenv("DISPLAY", ":0")
+	var tried []string
+	pressVirtualKey = func(string, int) bool { tried = append(tried, "virtual keyboard"); return false }
+	openX11Keymap = func() x11Keymap { tried = append(tried, "X11"); return nil }
+	openKWinText = func() textConn { tried = append(tried, "KWin"); return nil }
+	for _, tc := range []struct {
+		setting, wayland string
+		want             []string
+	}{
+		{"auto", "wayland-1", []string{"virtual keyboard", "KWin"}},
+		{"", "wayland-1", []string{"virtual keyboard", "KWin"}},
+		{"codes", "wayland-1", nil},
+		{"auto", "", []string{"X11", "KWin"}},
+		{"codes", "", nil},
+	} {
+		t.Setenv("WAYLAND_DISPLAY", tc.wayland)
+		tried = nil
+		for _, m := range (&Injector{}).accentMethods(tc.setting) {
+			if m(0xe9) {
+				t.Errorf("accents = %q, Wayland %q: typed with nothing there", tc.setting, tc.wayland)
+			}
+		}
+		if !slices.Equal(tried, tc.want) {
+			t.Errorf("accents = %q, Wayland %q: tried %v, want %v", tc.setting, tc.wayland, tried, tc.want)
+		}
+	}
+}
+
+// The codes go out unless a method says it typed the character; never both.
+func TestTypeUnicodeMethods(t *testing.T) {
+	const press, release = 1, 0
+	codes := [][2]uint16{
+		{KEY_LEFTCTRL, press}, {KEY_LEFTSHIFT, press}, {KEY_U, press}, {KEY_U, release},
+		{KEY_LEFTSHIFT, release}, {KEY_LEFTCTRL, release},
+		{KEY_0, press}, {KEY_0, release}, {KEY_0, press}, {KEY_0, release},
+		{KEY_E, press}, {KEY_E, release}, {KEY_9, press}, {KEY_9, release},
+		{KEY_ENTER, press}, {KEY_ENTER, release},
+	}
+	for _, tc := range []struct {
+		name    string
+		answers []bool // one method each
+		asked   int
+		want    [][2]uint16
+	}{
+		{"no methods", nil, 0, codes},
+		{"unsure", []bool{false}, 1, codes},
+		{"all unsure", []bool{false, false}, 2, codes},
+		{"typed", []bool{true}, 1, nil},
+		{"second typed", []bool{false, true}, 2, nil},
+		{"first typed", []bool{true, true}, 1, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, w, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = r.Close() }()
+			inj := &Injector{fd: w}
+			asked := 0
+			for _, answer := range tc.answers {
+				inj.accents = append(inj.accents, func(cp int) bool {
+					asked++
+					if cp != 0xe9 {
+						t.Errorf("method got %#x, want 0xe9", cp)
+					}
+					return answer
+				})
+			}
+			var logged bytes.Buffer
+			log.SetOutput(&logged)
+			Verbose = true
+			inj.TypeUnicode(0xe9)
+			Verbose = false
+			log.SetOutput(os.Stderr)
+			how := "typed as text"
+			if tc.want != nil {
+				how = "sent as a Ctrl+Shift+U code"
+			}
+			if !strings.Contains(logged.String(), "Accent é: "+how) {
+				t.Errorf("log %q does not say %q", logged.String(), how)
+			}
+			_ = w.Close()
+			b, err := io.ReadAll(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got [][2]uint16
+			for ; len(b) >= 24; b = b[24:] {
+				if binary.LittleEndian.Uint16(b[16:]) == evKey {
+					got = append(got, [2]uint16{binary.LittleEndian.Uint16(b[18:]), binary.LittleEndian.Uint16(b[20:])})
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("keys %v, want %v", got, tc.want)
+			}
+			if asked != tc.asked {
+				t.Errorf("asked %d methods, want %d", asked, tc.asked)
+			}
+		})
 	}
 }

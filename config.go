@@ -56,6 +56,7 @@ type KeysConfig struct {
 	RepeatRateMs  int // ms between repeats (default 80)
 	// Caps Lock on a physical keyboard flips letter case (default true)
 	FollowCapsLock bool
+	Accents        string // "auto" or "codes": how the accent popup types
 }
 
 type ButtonsConfig struct {
@@ -96,7 +97,7 @@ func DefaultConfig() Config {
 	return Config{
 		Theme:  ThemeConfig{Name: "matrix", KeyStyle: "square", KeyShadow: true, KeyHints: "pad"},
 		Window: WindowConfig{Position: "bottom", Margin: 0, Opacity: 0.95, PanelAvoid: true},
-		Keys:   KeysConfig{UnitSize: 0, Padding: 4, Scale: 50, RepeatDelayMs: 400, RepeatRateMs: 80, FollowCapsLock: true},
+		Keys:   KeysConfig{UnitSize: 0, Padding: 4, Scale: 50, RepeatDelayMs: 400, RepeatRateMs: 80, FollowCapsLock: true, Accents: "auto"},
 		Gamepad: GamepadConfig{
 			Grab:          true,
 			Deadzone:      0.25,
@@ -306,6 +307,8 @@ func parseINIKeys(r io.Reader, cfg *Config) ([]iniNote, error) {
 				setInt(&cfg.Keys.RepeatRateMs)
 			case "follow_caps_lock":
 				setBool(&cfg.Keys.FollowCapsLock)
+			case "accents":
+				setWord(&cfg.Keys.Accents)
 			default:
 				skip()
 			}
@@ -411,6 +414,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString(line(kvf("repeat_delay_ms", cfg.Keys.RepeatDelayMs), "ms before key repeat starts (100-2000)"))
 	b.WriteString(line(kvf("repeat_rate_ms", cfg.Keys.RepeatRateMs), "ms between repeats (20-500)"))
 	b.WriteString(line(kvf("follow_caps_lock", cfg.Keys.FollowCapsLock), "follow a physical Caps Lock (false = send letters as shown)"))
+	b.WriteString(line(kv("accents", cfg.Keys.Accents), "auto (as text where the desktop can) or codes (always Ctrl+Shift+U)"))
 	b.WriteString("\n")
 
 	b.WriteString("[gamepad]\n")
@@ -1262,6 +1266,16 @@ var configRules = []configRule{
 	rangeRule("scale", 30, 100, func(c *Config) *int { return &c.Keys.Scale }),
 	rangeRule("repeat_delay_ms", 100, 2000, func(c *Config) *int { return &c.Keys.RepeatDelayMs }),
 	rangeRule("repeat_rate_ms", 20, 500, func(c *Config) *int { return &c.Keys.RepeatRateMs }),
+	{
+		bad: func(c Config) bool { a := c.Keys.Accents; return a != "" && a != "auto" && a != "codes" },
+		msg: func(c Config) string {
+			return fmt.Sprintf("accents %q is not valid (use auto or codes)", c.Keys.Accents)
+		},
+		fix: func(c *Config, def Config) string {
+			c.Keys.Accents = def.Keys.Accents
+			return c.Keys.Accents
+		},
+	},
 	{key: "deadzone", lo: minDeadzone, hi: maxDeadzone,
 		bad: func(c Config) bool { return outside(c.Gamepad.Deadzone, minDeadzone, maxDeadzone) },
 		msg: func(c Config) string {

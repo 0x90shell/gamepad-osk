@@ -984,6 +984,7 @@ func TestCheckConfig(t *testing.T) {
 		{"bad sensitivity", func(c *Config) { c.Mouse.Sensitivity = 0 }, "sensitivity"},
 		{"bad repeat_delay", func(c *Config) { c.Keys.RepeatDelayMs = 50 }, "repeat_delay_ms"},
 		{"bad repeat_rate", func(c *Config) { c.Keys.RepeatRateMs = 5 }, "repeat_rate_ms"},
+		{"bad accents", func(c *Config) { c.Keys.Accents = "text" }, "accents"},
 		{"bad long_press", func(c *Config) { c.Gamepad.LongPressMs = 10 }, "long_press_ms"},
 		{"bad mode_hold", func(c *Config) { c.Gamepad.ModeHoldMs = 500 }, "mode_hold_ms"},
 		{"bad combo_period", func(c *Config) { c.Gamepad.ComboPeriodMs = 5 }, "combo_period_ms"},
@@ -1847,6 +1848,8 @@ func TestConfigRules(t *testing.T) {
 			func(c Config) string { return strconv.Itoa(c.Keys.RepeatDelayMs) }, "400"},
 		{"repeat_rate_ms", func(c *Config) { c.Keys.RepeatRateMs = 5 }, func(c *Config) { c.Keys.RepeatRateMs = 60 },
 			func(c Config) string { return strconv.Itoa(c.Keys.RepeatRateMs) }, "80"},
+		{"accents", func(c *Config) { c.Keys.Accents = "text" }, func(c *Config) { c.Keys.Accents = "codes" },
+			func(c Config) string { return c.Keys.Accents }, "auto"},
 		{"deadzone", func(c *Config) { c.Gamepad.Deadzone = 2 }, func(c *Config) { c.Gamepad.Deadzone = 0.4 },
 			func(c Config) string { return fmt.Sprint(c.Gamepad.Deadzone) }, "0.65"},
 		{"long_press_ms", func(c *Config) { c.Gamepad.LongPressMs = 10 }, func(c *Config) { c.Gamepad.LongPressMs = 800 },
@@ -2216,7 +2219,7 @@ func TestExampleIsWrittenDefault(t *testing.T) {
 
 // Values from a fixed list are read in any case
 func TestFixedValuesAnyCase(t *testing.T) {
-	ini := "[theme]\nname = Matrix\nkey_style = Rounded\nkey_hints = Off\n[window]\nposition = TOP\n" +
+	ini := "[theme]\nname = Matrix\nkey_style = Rounded\nkey_hints = Off\n[window]\nposition = TOP\n[keys]\naccents = Codes\n" +
 		"[gamepad]\nswap_xy = True\nswap_ab = FALSE\ncontroller = Xbox\nmouse_stick = Left\ndevice = /dev/input/Event3\n" +
 		"[gamepad.buttons]\npress = B\nclose = A\nbackspace = X\nspace = Y\nshift = LT\nenter = RT\n" +
 		"left_click = RB\nright_click = LB\nposition_toggle = Select\n"
@@ -2225,10 +2228,10 @@ func TestFixedValuesAnyCase(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := cfg.Gamepad.Buttons
-	got := []string{cfg.Theme.Name, cfg.Theme.KeyStyle, cfg.Theme.KeyHints, cfg.Window.Position, cfg.Gamepad.SwapXY, cfg.Gamepad.SwapAB,
+	got := []string{cfg.Theme.Name, cfg.Theme.KeyStyle, cfg.Theme.KeyHints, cfg.Window.Position, cfg.Keys.Accents, cfg.Gamepad.SwapXY, cfg.Gamepad.SwapAB,
 		cfg.Gamepad.Controller, cfg.Gamepad.MouseStick, b.Press, b.Close, b.Backspace, b.Space, b.Shift, b.Enter,
 		b.LeftClick, b.RightClick, b.PositionToggle}
-	want := []string{"matrix", "rounded", "off", "top", "true", "false", "xbox", "left", "b", "a", "x", "y", "lt", "rt", "rb", "lb", "select"}
+	want := []string{"matrix", "rounded", "off", "top", "codes", "true", "false", "xbox", "left", "b", "a", "x", "y", "lt", "rt", "rb", "lb", "select"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("parsed %q, want %q", got, want)
 	}
@@ -2240,11 +2243,24 @@ func TestFixedValuesAnyCase(t *testing.T) {
 	}
 }
 
-// An empty driver fix means auto
-func TestSwapEmptyIsAuto(t *testing.T) {
+// An empty driver fix or accents setting means auto
+func TestEmptyIsAuto(t *testing.T) {
 	cfg := DefaultConfig()
-	cfg.Gamepad.SwapXY, cfg.Gamepad.SwapAB = "", ""
+	cfg.Gamepad.SwapXY, cfg.Gamepad.SwapAB, cfg.Keys.Accents = "", "", ""
 	if issues := checkConfig(cfg); len(issues) != 0 {
-		t.Errorf("empty swap_xy and swap_ab: issues %q, want none", issues)
+		t.Errorf("empty swap_xy, swap_ab and accents: issues %q, want none", issues)
+	}
+}
+
+func TestAccentsWritten(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Keys.Accents = "codes"
+	var b strings.Builder
+	if err := writeINI(&b, cfg); err != nil {
+		t.Fatal(err)
+	}
+	got := DefaultConfig()
+	if err := parseINI(strings.NewReader(b.String()), &got); err != nil || got.Keys.Accents != "codes" {
+		t.Errorf("accents %q, error %v; want codes", got.Keys.Accents, err)
 	}
 }

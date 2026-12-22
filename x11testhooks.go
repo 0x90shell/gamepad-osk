@@ -4,6 +4,7 @@ package main
 #cgo pkg-config: x11
 #include <X11/Xlibint.h>
 #include <X11/Xatom.h>
+#include <X11/XKBlib.h>
 
 // For tests only (cgo cannot be used in _test.go files): a fake desktop on
 // Xvfb. Windows live as long as this connection.
@@ -132,8 +133,54 @@ static void test_pointer(int *x, int *y) {
     Window r, c; int wx, wy; unsigned int m;
     XQueryPointer(d, DefaultRootWindow(d), &r, &c, x, y, &wx, &wy, &m);
 }
+
+static unsigned long test_keysym(int keycode, int shift) {
+    return XkbKeycodeToKeysym(tdisplay(), (KeyCode)keycode, 0, shift);
+}
+
+static int test_keysyms_changed(void) { // refreshes this connection's keyboard map
+    Display *d = tdisplay();
+    XEvent ev;
+    XSync(d, False);
+    int n = 0;
+    while (XCheckTypedEvent(d, MappingNotify, &ev)) { XRefreshKeyboardMapping(&ev.xmapping); n++; }
+    return n;
+}
+
+static void test_fill_keycodes(void) { // every key gets a character
+    Display *d = tdisplay();
+    int min, max;
+    XDisplayKeycodes(d, &min, &max);
+    KeySym sym = 0x61;
+    for (int kc = min; kc <= max; kc++)
+        if (XkbKeycodeToKeysym(d, (KeyCode)kc, 0, 0) == NoSymbol) XChangeKeyboardMapping(d, kc, 1, &sym, 1);
+    XSync(d, False);
+}
+
+static void test_set_caps(int on) {
+    XkbLockModifiers(tdisplay(), XkbUseCoreKbd, LockMask, on ? LockMask : 0);
+    XSync(tdisplay(), False);
+}
+
+static int test_caps(void) {
+    XkbStateRec state;
+    XkbGetState(tdisplay(), XkbUseCoreKbd, &state);
+    return (state.locked_mods & LockMask) != 0;
+}
+// A key code that X refuses, on the connection d
+static void test_x_error(Display *d) {
+    KeySym sym = 'a';
+    XChangeKeyboardMapping(d, 1, 1, &sym, 1);
+}
+static void *test_error_handler(void) {
+    XErrorHandler h = XSetErrorHandler(NULL);
+    XSetErrorHandler(h);
+    return (void *)h;
+}
 */
 import "C"
+
+import "unsafe"
 
 // Test hooks: a fake desktop on Xvfb.
 
@@ -158,3 +205,15 @@ func testPointer() (x, y int) {
 	C.test_pointer(&cx, &cy)
 	return int(cx), int(cy)
 }
+
+// The characters a key gives alone and with Shift
+func testKeysyms(keycode int) (plain, shifted uint) {
+	C.test_keysyms_changed()
+	return uint(C.test_keysym(C.int(keycode), 0)), uint(C.test_keysym(C.int(keycode), 1))
+}
+func testFillKeycodes()  { C.test_fill_keycodes() }
+func testSetCaps(on int) { C.test_set_caps(C.int(on)) }
+func testCaps() bool     { return C.test_caps() != 0 }
+
+func testXError(keys x11Keymap)        { C.test_x_error(keys.(*x11Display).d) }
+func testErrorHandler() unsafe.Pointer { return C.test_error_handler() }

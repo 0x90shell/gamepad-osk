@@ -400,7 +400,7 @@ CONTROLS (from config)
   %-24s Left mouse click (stick click)
   %-24s Caps Lock
   %-24s Toggle keyboard top/bottom
-  %-24s Accent popup (on vowels: é, ñ, ü)
+  %-24s Accent popup (on vowels, n, c, s: é, ñ, ß)
   Shift + up/down arrow     Adjust mouse sensitivity (saved to config)
                             (mouse off: sends Shift+Up/Down)
 

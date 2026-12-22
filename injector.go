@@ -12,6 +12,7 @@ import (
 
 const (
 	uinputPath = "/dev/uinput"
+	uinputName = "gamepad-osk"
 	evKey      = 0x01
 	evRel      = 0x02
 	evSyn      = 0x00
@@ -78,7 +79,7 @@ func createUinputDevice() int {
 		_ = ioctl(fd, c[0], c[1])
 	}
 	setup := uinputSetup{bustype: busUSB, vendor: 0x1234, product: 0x5678, version: 1}
-	copy(setup.name[:], "gamepad-osk")
+	copy(setup.name[:], uinputName)
 	if ioctlPtr(fd, uiDevSetup, unsafe.Pointer(&setup)) != nil { //nolint:gosec // G103: ioctl requires pointer to kernel struct
 		_ = syscall.Close(fd)
 		return -2
@@ -90,11 +91,23 @@ func createUinputDevice() int {
 	return fd
 }
 
+// accentMethod types one character. False means it sent nothing, so the next method may try.
+type accentMethod func(codepoint int) bool
+
 type Injector struct {
-	fd *os.File
+	fd      *os.File
+	accents []accentMethod // tried in order, before the character codes
 }
 
-func NewInjector() (*Injector, error) {
+// accentMethods lists the ways to type an accent as text, for the accents setting.
+func (inj *Injector) accentMethods(setting string) []accentMethod {
+	if setting == "codes" {
+		return nil
+	}
+	return []accentMethod{typeVirtualKeyboard, inj.typeX11, typeKWin}
+}
+
+func NewInjector(accents string) (*Injector, error) {
 	cfd := createUinputDevice()
 	if cfd < 0 {
 		return nil, uinputError(cfd)
@@ -103,7 +116,9 @@ func NewInjector() (*Injector, error) {
 	fd := os.NewFile(uintptr(cfd), uinputPath)
 	time.Sleep(50 * time.Millisecond)
 
-	return &Injector{fd: fd}, nil
+	inj := &Injector{fd: fd}
+	inj.accents = inj.accentMethods(accents)
+	return inj, nil
 }
 
 // uinputError returns a short single-line error for the injector failure.
@@ -144,7 +159,18 @@ func (inj *Injector) PressKey(code int, modifiers []int) {
 }
 
 func (inj *Injector) TypeUnicode(codepoint int) {
-	// Ctrl+Shift+U, hex digits, Enter (GTK/Qt Unicode input)
+	for _, m := range inj.accents {
+		if m(codepoint) {
+			Debugf("Accent %c: typed as text", codepoint)
+			return
+		}
+	}
+	Debugf("Accent %c: sent as a Ctrl+Shift+U code", codepoint)
+	inj.typeCode(codepoint)
+}
+
+// typeCode sends Ctrl+Shift+U, hex digits, Enter (GTK/Qt Unicode input)
+func (inj *Injector) typeCode(codepoint int) {
 	inj.writeEvent(evKey, KEY_LEFTCTRL, 1)
 	inj.writeEvent(evKey, KEY_LEFTSHIFT, 1)
 	inj.syn()

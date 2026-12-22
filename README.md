@@ -187,7 +187,7 @@ Run `gamepad-osk`. The keyboard shows. Press A to type and B to close it. The ne
 | Mouse stick click (R3) | Left mouse click |
 | Nav stick click (L3) | Caps Lock (letters only, as on a PC keyboard) |
 | Start | Toggle keyboard top/bottom |
-| Shift (LT) + hold A (on vowel) | Accent popup (é, ñ, ü, etc.; with Caps on: É, Ñ, Ü): left/right to choose, release A to type |
+| Shift (LT) + hold A (on a vowel, N, C or S) | Accent popup (é, ñ, ß, etc.; with Caps on: É, Ñ, Ü): left/right to choose, release A to type |
 | Shift (LT) + up/down arrow | Adjust mouse sensitivity (saved to config). With the mouse off: Shift+Up/Down |
 | Shift (LT) + left/right arrow | Select text (with Ctrl pressed first: by word) |
 | Theme key | Cycle themes (Shift+Theme = reverse). Hold (2 s, `mode_hold_ms`): open the settings window |
@@ -316,7 +316,7 @@ A button used for two actions puts every button back to its default, with a warn
 - Pad: stick or D-pad moves; Type (A) confirms; Close (B) goes back (held on Pad Test); LB/RB or Select change page; Start saves; hold X for fine slider steps.
 - Keys: arrows, Enter/Space, Esc, Tab / Shift+Tab or PageUp/PageDown, Shift+arrow for fine steps.
 
-`--settings` ignores `--toggle`, `--setup`, `--install`, `--daemon` and `--theme`. The window does not show margin, panel_avoid, unit_size, padding, device, grab, swap_xy, swap_ab or combo_period_ms; edit the file for those. For toggle_combo it offers five presets (off, select+start, guide+start, guide+select, l3+r3); a hand-set value is kept.
+`--settings` ignores `--toggle`, `--setup`, `--install`, `--daemon` and `--theme`. The window does not show margin, panel_avoid, unit_size, padding, device, grab, swap_xy, swap_ab, accents or combo_period_ms; edit the file for those. For toggle_combo it offers five presets (off, select+start, guide+start, guide+select, l3+r3); a hand-set value is kept.
 
 ## Themes
 
@@ -411,6 +411,7 @@ Uses wlr-layer-shell for a native overlay, with no compositor rules.
 - **GNOME (Mutter)**: through XWayland. Mutter has no layer-shell, so the keyboard runs as an X11 overlay window under XWayland: bottom or top center, on top, never takes focus, opacity works. Without XWayland it falls back to a normal window that GNOME places itself. Tested on Fedora 45 (GNOME 51).
 
 **Limits:**
+- Accents are typed as text in an X11 session, on Sway, labwc, niri and other compositors with the virtual keyboard protocol, and on KDE Plasma 6.8 or later with libei 1.6 or later. Everywhere else they go out as Ctrl+Shift+U codes, which some apps show as `00e9`. That includes X11 apps on Plasma, and X11 with an input method such as IBus or Fcitx. `gamepad-osk --verbose` logs which way each accent went. If accents get lost, set `accents = codes` under `[keys]`. Hyprland can drop them without a message when a `permission` rule denies keyboards.
 - On GNOME, some apps get accents as codes (`00e9` for é) until you run `gamepad-osk --setup --install` without sudo in a terminal on the GNOME desktop, then log out and in. This works with US, US international and German layouts. Layouts with other keys for the digits or U, such as French or Russian, still get wrong characters, and on French a few apps that worked before stop working. It does not help input methods such as Japanese or Chinese. It writes `~/.config/environment.d/90-gamepad-osk.conf`, which makes Ctrl+Shift+U start a character code, so apps lose it as a shortcut. To undo it, delete the file and restart the computer.
 - Pointer warp on hide is not available (Wayland does not allow clients to move the cursor). If you move the mouse to another monitor with the right stick, move it back before hiding.
 - Set `panel_avoid = false` to position at the screen edge regardless of panels.
