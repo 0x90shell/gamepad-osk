@@ -411,7 +411,7 @@ Uses wlr-layer-shell for a native overlay, with no compositor rules.
 - **GNOME (Mutter)**: through XWayland. Mutter has no layer-shell, so the keyboard runs as an X11 overlay window under XWayland: bottom or top center, on top, never takes focus, opacity works. Without XWayland it falls back to a normal window that GNOME places itself. Tested on Fedora 45 (GNOME 51).
 
 **Limits:**
-- On GNOME, some apps get accents as codes (`00e9` for é) until you run `gamepad-osk --setup --install` without sudo in a terminal on the GNOME desktop, then log out and in. This works with plain keyboard layouts, not with input methods such as Japanese or Chinese. It writes `~/.config/environment.d/90-gamepad-osk.conf`, which makes Ctrl+Shift+U start a character code, so apps lose it as a shortcut. To undo it, delete the file and restart the computer.
+- On GNOME, some apps get accents as codes (`00e9` for é) until you run `gamepad-osk --setup --install` without sudo in a terminal on the GNOME desktop, then log out and in. This works with US, US international and German layouts. Layouts with other keys for the digits or U, such as French or Russian, still get wrong characters, and on French a few apps that worked before stop working. It does not help input methods such as Japanese or Chinese. It writes `~/.config/environment.d/90-gamepad-osk.conf`, which makes Ctrl+Shift+U start a character code, so apps lose it as a shortcut. To undo it, delete the file and restart the computer.
 - Pointer warp on hide is not available (Wayland does not allow clients to move the cursor). If you move the mouse to another monitor with the right stick, move it back before hiding.
 - Set `panel_avoid = false` to position at the screen edge regardless of panels.
 
