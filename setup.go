@@ -8,7 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 )
 
 // Packages (AUR) own the /usr/lib copies. As root, --setup --install writes /etc,
@@ -68,9 +70,133 @@ RestartSec=5
 WantedBy=graphical-session.target
 `
 
-func hasSystemd() bool {
-	_, err := os.Stat("/run/systemd/system")
-	return err == nil
+// GNOME sends keys through IBus, which types accents from Ctrl+Shift+U codes only with this set
+const (
+	ibusHexVar     = "IBUS_ENABLE_CTRL_SHIFT_U"
+	ibusHexContent = "# gamepad-osk: lets the accent popup type on GNOME\n" + ibusHexVar + "=1\n"
+)
+
+// Swapped in tests
+var (
+	hasSystemd = func() bool {
+		_, err := os.Stat("/run/systemd/system")
+		return err == nil
+	}
+	hasIBus = func() bool {
+		_, err := exec.LookPath("ibus-daemon")
+		return err == nil
+	}
+	ibusEnviron = readIBusEnviron
+	// The next login may reuse this user's systemd, which reads environment.d only at start and on a reload
+	reloadUserEnv = func() error {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return exec.CommandContext(ctx, "systemctl", "--user", "daemon-reload").Run()
+	}
+)
+
+// readIBusEnviron returns the environment of this user's running ibus-daemon, one variable per line.
+func readIBusEnviron() string {
+	names, _ := filepath.Glob("/proc/[0-9]*/comm")
+	for _, name := range names {
+		// Contains: NixOS runs it as .ibus-daemon-wrapped
+		if comm, err := os.ReadFile(name); err != nil || !strings.Contains(string(comm), "ibus-daemon") { //nolint:gosec // G304: /proc path
+			continue
+		}
+		if env, err := os.ReadFile(filepath.Join(filepath.Dir(name), "environ")); err == nil { //nolint:gosec // G304: /proc path
+			return strings.ReplaceAll(string(env), "\x00", "\n")
+		}
+	}
+	return ""
+}
+
+// setsIBusHex reports whether env (one variable per line) turns hex input on. IBus takes either name.
+func setsIBusHex(env string) bool {
+	for line := range strings.SplitSeq(env, "\n") {
+		if strings.HasPrefix(line, ibusHexVar+"=") || strings.HasPrefix(line, "IBUS_ENABLE_CONTROL_SHIFT_U=") {
+			return true
+		}
+	}
+	return false
+}
+
+// needsIBusHex reports a GNOME Shell session (also "ubuntu:GNOME") with IBus. Flashback, Budgie and
+// Phosh name GNOME too, but run another shell.
+func needsIBusHex() bool {
+	desktops := strings.Split(os.Getenv("XDG_CURRENT_DESKTOP"), ":")
+	return slices.Contains(desktops, "GNOME") && !slices.Contains(desktops, "GNOME-Flashback") &&
+		!slices.Contains(desktops, "Budgie") && !slices.Contains(desktops, "Phosh") && hasIBus()
+}
+
+// ibusHexPath ignores XDG_CONFIG_HOME: systemd reads its own, and a shell often sets another.
+func ibusHexPath() string {
+	return filepath.Join(os.Getenv("HOME"), ".config", "environment.d", "90-gamepad-osk.conf")
+}
+
+// diagnoseAccents is a note, not an issue: only accents need the setting.
+func diagnoseAccents() {
+	if !needsIBusHex() || geteuid() == 0 {
+		return
+	}
+	path := ibusHexPath()
+	content, err := os.ReadFile(path) //nolint:gosec // G304: user config path
+	switch {
+	case setsIBusHex(ibusEnviron()):
+		fmt.Printf("  %-14s %s on\n", "accents", colorGreen("[✓]"))
+	case !hasSystemd():
+		fmt.Printf("  %-14s %s off: some apps get codes, such as 00e9\n", "accents", colorYellow("[!]"))
+		fmt.Printf("  %-14s   %s\n", "", colorYellow("Fix: set "+ibusHexVar+"=1 for your whole session"))
+	case err == nil && setsIBusHex(string(content)):
+		fmt.Printf("  %-14s %s on after you log out and in (%s)\n", "accents", colorYellow("[!]"), path)
+	case err == nil:
+		fmt.Printf("  %-14s %s off: %s has no %s=1 line\n", "accents", colorYellow("[!]"), path, ibusHexVar)
+		fmt.Printf("  %-14s   %s\n", "", colorYellow("Fix: add it, or delete the file and run gamepad-osk --setup --install"))
+	default:
+		fmt.Printf("  %-14s %s off: some apps get codes, such as 00e9\n", "accents", colorYellow("[!]"))
+		fmt.Printf("  %-14s   %s\n", "", colorYellow("Fix: gamepad-osk --setup --install (without sudo)"))
+	}
+}
+
+// installAccents writes the setting for this user. It never restarts IBus: that drops half-typed text in every app.
+func installAccents() bool {
+	if !needsIBusHex() {
+		return true
+	}
+	if geteuid() == 0 {
+		fmt.Printf("  %-14s %s skipped as root: run --setup --install as your user\n", "accents", colorDim("[~]"))
+		return true
+	}
+	path := ibusHexPath()
+	content, err := os.ReadFile(path) //nolint:gosec // G304: user config path
+	if !hasSystemd() || (err == nil && !setsIBusHex(string(content))) {
+		diagnoseAccents()
+		return true
+	}
+	if err != nil && !os.IsNotExist(err) { // a file that is there stays as it is
+		fmt.Printf("  %-14s %s %v\n", "accents", colorRed("[✗]"), err)
+		return false
+	}
+	if err != nil && !writeSetupFile("accents", path, ibusHexContent) {
+		return false
+	}
+	if setsIBusHex(ibusEnviron()) {
+		diagnoseAccents()
+		return true
+	}
+	lines := []string{
+		"Accents work after you log out and in. To use them now, run this (it drops half-typed text):",
+		"  systemctl --user restart org.freedesktop.IBus.session.GNOME.service",
+		"Apps then lose Ctrl+Shift+U as a shortcut: it starts a character code.",
+		"Undo: delete the file and restart the computer.",
+	}
+	if err := reloadUserEnv(); err != nil {
+		fmt.Printf("  %-14s %s systemctl --user daemon-reload: %v. Restart the computer to turn accents on.\n", "", colorYellow("[!]"), err)
+		lines = lines[2:]
+	}
+	for _, line := range lines {
+		fmt.Printf("  %-14s   %s\n", "", colorDim(line))
+	}
+	return true
 }
 
 // canWritePath tests if we can create/write a file at the given path.
@@ -224,6 +350,9 @@ func runDiagnose(configPath string) int {
 		fmt.Printf("  %-14s %s not detected (skipped)\n", "systemd", colorDim("[~]"))
 	}
 
+	// 7. accents on GNOME
+	diagnoseAccents()
+
 	fmt.Println()
 	if issues > 0 {
 		if issues > configIssues {
@@ -323,7 +452,10 @@ func runInstall(configPath string) int {
 		failed = !writeSetupFile("systemd", systemdUserServicePath(), unit) || failed
 	}
 
-	// 4. group membership hint. Under sudo only the group counts, not device access.
+	// 4. accents on GNOME
+	failed = !installAccents() || failed
+
+	// 5. group membership hint. Under sudo only the group counts, not device access.
 	if inGroup, _ := isUserInGroup("input"); !inGroup {
 		f, err := os.OpenFile("/dev/uinput", os.O_RDWR, 0) //nolint:gosec // G304: constant path
 		if err == nil {

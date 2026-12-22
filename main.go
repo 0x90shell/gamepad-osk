@@ -373,7 +373,8 @@ OPTIONS
                        The close button hides instead of exiting
   --settings           Open the settings window
   --setup              Check device access, udev, input group, config, service
-  --setup --install    As a user: create your config and a user service.
+  --setup --install    As a user: create your config and a user service, and
+                       turn on accents on GNOME.
                        With sudo: the udev rule and a user service for all users
   --verbose, -v        Verbose logging (gamepad events, key injection, config)
   --version, -V        Print version and exit

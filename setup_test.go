@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -156,6 +157,7 @@ func TestRunInstallExitCode(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("as root runInstall writes /etc")
 	}
+	t.Setenv("XDG_CURRENT_DESKTOP", "") // no reload of a GNOME developer's session
 	t.Run("ok", func(t *testing.T) {
 		t.Setenv("HOME", t.TempDir())
 		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -177,6 +179,208 @@ func TestRunInstallExitCode(t *testing.T) {
 			t.Errorf("exit %d, output:\n%s", code, out)
 		}
 	})
+}
+
+type fakeGNOME struct {
+	desktop  string // empty: GNOME
+	noIBus   bool
+	noInit   bool // no systemd
+	root     bool
+	env      string // of the running ibus-daemon
+	reload   error
+	reloaded int
+}
+
+func (g *fakeGNOME) start(t *testing.T) (home, path string) {
+	t.Helper()
+	oldIBus, oldEnv, oldUID, oldInit, oldReload := hasIBus, ibusEnviron, geteuid, hasSystemd, reloadUserEnv
+	t.Cleanup(func() {
+		hasIBus, ibusEnviron, geteuid, hasSystemd, reloadUserEnv = oldIBus, oldEnv, oldUID, oldInit, oldReload
+	})
+	hasIBus = func() bool { return !g.noIBus }
+	hasSystemd = func() bool { return !g.noInit }
+	ibusEnviron = func() string { return g.env }
+	reloadUserEnv = func() error { g.reloaded++; return g.reload }
+	geteuid = func() int {
+		if g.root {
+			return 0
+		}
+		return 1000
+	}
+	if g.desktop == "" {
+		g.desktop = "GNOME"
+	}
+	home = t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CURRENT_DESKTOP", g.desktop)
+	return home, home + "/.config/environment.d/90-gamepad-osk.conf"
+}
+
+func stdoutOf(t *testing.T, f func()) string {
+	t.Helper()
+	out, err := os.CreateTemp(t.TempDir(), "out")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stdout
+	os.Stdout = out
+	f()
+	os.Stdout = old
+	_ = out.Close()
+	b, _ := os.ReadFile(out.Name())
+	return string(b)
+}
+
+// On GNOME a user's install turns on IBus hex input and reloads systemd's environment. Elsewhere it writes nothing.
+func TestInstallAccents(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		g      fakeGNOME
+		writes bool
+		says   string
+	}{
+		{"gnome", fakeGNOME{}, true, "log out and in"},
+		{"ubuntu", fakeGNOME{desktop: "ubuntu:GNOME"}, true, "log out and in"},
+		{"classic", fakeGNOME{desktop: "GNOME-Classic:GNOME"}, true, "log out and in"},
+		{"reload fails", fakeGNOME{reload: errors.New("no bus")}, true, "Restart the computer to turn accents on"},
+		{"on already", fakeGNOME{env: "IBUS_ENABLE_CTRL_SHIFT_U=1\n"}, true, "[✓] on"},
+		{"kde", fakeGNOME{desktop: "KDE"}, false, ""},
+		{"a name with GNOME in it", fakeGNOME{desktop: "X-GNOME-Like"}, false, ""},
+		{"flashback", fakeGNOME{desktop: "GNOME-Flashback:GNOME"}, false, ""},
+		{"budgie", fakeGNOME{desktop: "Budgie:GNOME"}, false, ""},
+		{"phosh", fakeGNOME{desktop: "GNOME:Phosh"}, false, ""},
+		{"no ibus", fakeGNOME{noIBus: true}, false, ""},
+		{"no systemd", fakeGNOME{noInit: true}, false, "Fix: set IBUS_ENABLE_CTRL_SHIFT_U=1"},
+		{"root", fakeGNOME{root: true}, false, "skipped as root"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, path := c.g.start(t)
+			ok := false
+			out := stdoutOf(t, func() { ok = installAccents() })
+			got, err := os.ReadFile(path) //nolint:gosec // G304: a temp dir path
+			if !ok || (err == nil) != c.writes || !strings.Contains(out, c.says) || (c.says == "" && out != "") {
+				t.Errorf("ok %v, file error %v, want written %v and %q in:\n%s", ok, err, c.writes, c.says, out)
+			}
+			if !c.writes {
+				if c.g.reloaded != 0 {
+					t.Error("reloaded systemd with nothing written")
+				}
+				return
+			}
+			if !slices.Equal(ruleLines(string(got)), []string{"IBUS_ENABLE_CTRL_SHIFT_U=1"}) {
+				t.Errorf("file is %q", got)
+			}
+			if c.g.env != "" {
+				if strings.Contains(out, "log out") {
+					t.Errorf("asks for a new login with accents on:\n%s", out)
+				}
+				return
+			}
+			if c.g.reloaded != 1 || !strings.Contains(out, path) {
+				t.Errorf("%d reloads, want 1; output without the file's path?\n%s", c.g.reloaded, out)
+			}
+			if c.g.reload == nil && !strings.Contains(out, "Undo: delete the file") {
+				t.Errorf("no undo:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestInstallAccentsKeepsAnEditedFile(t *testing.T) {
+	g := fakeGNOME{reload: errors.New("no bus")}
+	_, path := g.start(t)
+	if out := stdoutOf(t, func() { installAccents() }); strings.Contains(out, "log out and in") || !strings.Contains(out, "Undo:") {
+		t.Errorf("a failed reload:\n%s", out)
+	}
+	g.reload = nil
+	if out := stdoutOf(t, func() { installAccents() }); !strings.Contains(out, "log out and in") || g.reloaded != 2 {
+		t.Errorf("a second run after a failed reload: %d reloads, want 2:\n%s", g.reloaded, out)
+	}
+	mine := "# IBUS_ENABLE_CTRL_SHIFT_U=1\n"
+	if err := os.WriteFile(path, []byte(mine), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out := stdoutOf(t, func() { installAccents() })
+	got, _ := os.ReadFile(path) //nolint:gosec // G304: a temp dir path
+	if string(got) != mine || g.reloaded != 2 || !strings.Contains(out, "has no IBUS_ENABLE_CTRL_SHIFT_U=1 line") {
+		t.Errorf("file is %q, output:\n%s", got, out)
+	}
+	mine = "IBUS_ENABLE_CTRL_SHIFT_U=1\nMINE=1\n"
+	if err := os.WriteFile(path, []byte(mine), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_ = stdoutOf(t, func() { installAccents() })
+	if got, _ := os.ReadFile(path); string(got) != mine || g.reloaded != 3 { //nolint:gosec // G304: a temp dir path
+		t.Errorf("a file with the setting and more: now %q, %d reloads, want 3", got, g.reloaded)
+	}
+	if os.Geteuid() == 0 {
+		return // root reads any file
+	}
+	if err := os.Chmod(path, 0200); err != nil {
+		t.Fatal(err)
+	}
+	ok := true
+	out = stdoutOf(t, func() { ok = installAccents() })
+	_ = os.Chmod(path, 0600)
+	if got, _ := os.ReadFile(path); ok || string(got) != mine || !strings.Contains(out, "permission denied") { //nolint:gosec // G304: a temp dir path
+		t.Errorf("a file it cannot read: ok %v, now %q, output:\n%s", ok, got, out)
+	}
+}
+
+func TestInstallAccentsFailureExits1(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("as root runInstall writes /etc")
+	}
+	var g fakeGNOME
+	home, _ := g.start(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := os.MkdirAll(home+"/.config", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(home+"/.config/environment.d", nil, 0600); err != nil { // a file, so MkdirAll fails
+		t.Fatal(err)
+	}
+	if code, out := installOutput(t); code != 1 || !strings.Contains(out, "Setup finished with errors") {
+		t.Errorf("exit %d, output:\n%s", code, out)
+	}
+}
+
+func TestDiagnoseAccents(t *testing.T) {
+	const set = "IBUS_ENABLE_CTRL_SHIFT_U=1\n"
+	for _, c := range []struct {
+		name string
+		g    fakeGNOME
+		file string
+		want string
+	}{
+		{"on", fakeGNOME{env: "A=1\n" + set}, "", "[✓]"},
+		{"on by IBus's other name", fakeGNOME{env: "IBUS_ENABLE_CONTROL_SHIFT_U=1\n"}, "", "[✓]"},
+		{"next login", fakeGNOME{env: "A=1\n"}, set, "on after you log out and in"},
+		{"commented out", fakeGNOME{}, "#" + set, "has no IBUS_ENABLE_CTRL_SHIFT_U=1 line"},
+		{"off", fakeGNOME{env: "NOT_" + set}, "", "Fix: gamepad-osk --setup --install"},
+		{"no systemd", fakeGNOME{noInit: true}, set, "Fix: set IBUS_ENABLE_CTRL_SHIFT_U=1"},
+		{"kde", fakeGNOME{desktop: "KDE"}, "", ""},
+		{"root", fakeGNOME{root: true}, "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			home, path := c.g.start(t)
+			if c.file != "" {
+				if err := os.MkdirAll(home+"/.config/environment.d", 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(c.file), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			out := stdoutOf(t, diagnoseAccents)
+			if !strings.Contains(out, c.want) || (c.want == "" && out != "") {
+				t.Errorf("want %q in:\n%s", c.want, out)
+			}
+			if got, _ := os.ReadFile(path); string(got) != c.file { //nolint:gosec // G304: a temp dir path
+				t.Errorf("the check changed the file: %q", got)
+			}
+		})
+	}
 }
 
 func TestSystemdExecPath(t *testing.T) {
