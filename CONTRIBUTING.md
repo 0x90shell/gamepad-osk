@@ -12,7 +12,7 @@ Use the bug template. The most useful things to include:
 
 ## Building and testing
 
-Install the build dependencies listed in the README under "From source", then:
+Install the build dependencies listed in [docs/install.md](docs/install.md#from-source), then:
 
 ```bash
 go build -o gamepad-osk .

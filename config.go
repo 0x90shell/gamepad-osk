@@ -1195,7 +1195,7 @@ func buttonRule(name string, emptyOK bool, get func(*Config) *string) configRule
 			return !ok
 		},
 		msg: func(c Config) string {
-			return fmt.Sprintf("%s = %q is not a button (a, b, x, y, lb, rb, lt, rt, start or select; the README lists other names)", name, *get(&c))
+			return fmt.Sprintf("%s = %q is not a button (a, b, x, y, lb, rb, lt, rt, start or select; docs/configuration.md lists other names)", name, *get(&c))
 		},
 		fix: func(c *Config, def Config) string { *get(c) = *get(&def); return *get(c) },
 	}

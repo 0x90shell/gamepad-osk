@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// The README's theme count and name list match the built-in themes
+// The README's theme count and the gallery in docs/themes.md match the built-in themes
 func TestReadmeThemes(t *testing.T) {
 	src, err := os.ReadFile("README.md")
 	if err != nil {
@@ -21,12 +21,12 @@ func TestReadmeThemes(t *testing.T) {
 	if n, _ := strconv.Atoi(string(m[1])); n != len(Themes) {
 		t.Errorf("README says %d themes, there are %d", n, len(Themes))
 	}
-	list := regexp.MustCompile("(?m)^Built-in themes.*\n\n(.*)$").FindSubmatch(src)
-	if list == nil {
-		t.Fatal("README: no theme list under \"Built-in themes\"")
+	gallery, err := os.ReadFile("docs/themes.md")
+	if err != nil {
+		t.Fatal(err)
 	}
 	var names []string
-	for _, w := range regexp.MustCompile("`([a-z0-9_]+)`").FindAllSubmatch(list[1], -1) {
+	for _, w := range regexp.MustCompile(`<sub>([a-z0-9_]+)</sub>`).FindAllSubmatch(gallery, -1) {
 		names = append(names, string(w[1]))
 	}
 	var want []string
@@ -35,6 +35,6 @@ func TestReadmeThemes(t *testing.T) {
 	}
 	slices.Sort(want)
 	if !slices.Equal(names, want) {
-		t.Errorf("README theme list %v, want %v", names, want)
+		t.Errorf("docs/themes.md gallery %v, want %v", names, want)
 	}
 }

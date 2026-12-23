@@ -1,0 +1,95 @@
+# Controls
+
+These are the defaults. Change the buttons in the settings window or under `[gamepad.buttons]` in the [config](configuration.md).
+
+| Input | Action |
+|-------|--------|
+| Left stick / D-pad | Choose a key |
+| Right stick | Move the mouse |
+| A | Press the key (hold to repeat) |
+| B | Tap: close, or cancel the accent popup. Hold: [mouse mode](#mouse-mode) |
+| X | Backspace (hold to repeat) |
+| Y | Space (hold to repeat) |
+| RT | Enter (hold to repeat) |
+| LT (hold) | Shift |
+| L3 (nav stick click) | Caps Lock, letters only |
+| RB or R3 (mouse stick click) | Left click (hold to drag) |
+| LB | Right click |
+| Start | Move the keyboard to the top or bottom |
+| LT + hold A on a vowel, N, C or S | Accents: left/right to choose, release A to type |
+| LT + the ↑/↓ key | Mouse speed, saved to the config. With the mouse off: Shift+Up/Down |
+| LT + the ←/→ key | Select text (with Ctrl: by word) |
+| Theme key | Tap: next theme (with LT: previous). Hold: settings window |
+| [Toggle combo](#show-and-hide) | Show or hide |
+
+Holding B or the Theme key takes 2 s. `mode_hold_ms` can make it longer, up to 5000.
+
+## Ctrl, Alt and Super
+
+Press one or more, then the key: Ctrl+Alt+T, Ctrl+Shift+Left, Alt+F4. The next key uses them up. Shortcut keys such as Undo and Copy ignore them. Hold A on Super to send Super alone.
+
+These are blocked, because from the couch you'd have no way back. The status bar says "Blocked Risky Combo".
+
+- Ctrl+Alt+F1 to F12: switches to a text console, where this keyboard can't appear.
+- Ctrl+Alt+Esc: on KDE, the next click kills the window it lands on.
+- Ctrl+Alt+Backspace: can end the whole X session.
+
+## Mouse mode
+
+Hold B and the keyboard shrinks to one line of hints at the screen edge.
+
+| Input | In mouse mode |
+|-------|---------------|
+| Mouse stick | Move the pointer |
+| Nav stick | Scroll, all four directions |
+| RB or mouse stick click | Left click (hold to drag) |
+| LB | Right click |
+| Nav stick click | Middle click |
+| X / Y | Back / Forward |
+| D-pad | Arrow keys |
+| LT + up/down | Mouse speed |
+| B | Hold: back to the keyboard. Tap: close |
+
+- Clicks pass through the line to the window under it, except on GNOME Wayland.
+- If your config already puts a click on X, Y or the nav stick, that click stays.
+- `enabled = false` under `[mouse]` turns the mouse and mouse mode off. B then closes as soon as you press it.
+
+## Show and hide
+
+**With the pad:** set a combo of 2 to 4 buttons.
+
+```ini
+[gamepad]
+toggle_combo = guide+a       # or select+start, etc.
+combo_period_ms = 200        # how close together the presses must be
+```
+
+Buttons: `a`, `b`, `x`, `y`, `lb`, `rb`, `lt`, `rt`, `l3`, `r3`, `start`, `select`, `guide`, `up`, `down`, `left`, `right`. Avoid buttons that already do something, such as R3: the first one pressed still does its action.
+
+**With a hotkey:** bind `gamepad-osk --toggle`. It starts the keyboard if it is not running.
+
+**In the background:** `gamepad-osk --daemon` starts hidden, and B hides the keyboard instead of quitting. The systemd service runs it this way:
+
+```bash
+systemctl --user enable --now gamepad-osk
+```
+
+**With [evsieve](https://github.com/KarsMulder/evsieve):** run the daemon and add a hook.
+
+```bash
+evsieve \
+  --input /dev/input/gamepad0 \
+  --hook btn:select btn:start period=200 exec-shell="gamepad-osk --toggle"
+```
+
+## Games and other pad readers
+
+While the keyboard shows, it grabs the pad, so your typing does not reach the game. Hiding it gives the pad back. `grab = false` turns this off.
+
+Before it grabs, it waits up to 500 ms for you to let go of the combo, so other programs (Steam Input, AntiMicroX, evsieve) don't see a button stuck down.
+
+## Caps Lock on a physical keyboard
+
+gamepad-osk follows it, so letters come out as shown. It reads only the Caps Lock light, never keys. Turn Caps Lock off before you disable a keyboard.
+
+On Sway, a keyboard with its own `input` block or `keyboard_grouping none` has its own Caps Lock. Set `follow_caps_lock = false` under `[keys]` there.

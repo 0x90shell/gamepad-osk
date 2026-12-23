@@ -1,0 +1,58 @@
+# Configuration
+
+Your config is `~/.config/gamepad-osk/config`, created on the first run. [`config.example`](../config.example) explains every option. Change it with the settings window or a text editor.
+
+## Settings window
+
+Open it with `gamepad-osk --settings`, or hold the Theme key. It works with the pad, keys or mouse.
+
+| | Pad | Keys |
+|---|---|---|
+| Move | Stick or D-pad | Arrows |
+| Confirm | A | Enter or Space |
+| Back | B | Esc |
+| Change page | LB / RB or Select | Tab, PageUp / PageDown |
+| Fine slider steps | Hold X | Shift + arrow |
+| Save | Start | Ctrl+S |
+
+- Saving writes only what you changed and restarts the running keyboard.
+- On the Pad Test page, hold B or press LB and RB together to leave.
+- If the file changed while the window was open, choose Keep Mine or Use File.
+- Not in the window, so edit the file: `margin`, `panel_avoid`, `unit_size`, `padding`, `device`, `grab`, `swap_xy`, `swap_ab`, `accents`, `combo_period_ms`, and any toggle combo beyond the five it offers.
+
+## Which file is used
+
+The first one found:
+
+1. `--config` flag
+2. `~/.config/gamepad-osk/config` (or `$XDG_CONFIG_HOME/gamepad-osk/config`)
+3. `/etc/gamepad-osk/config`
+4. `config` next to the binary
+
+`gamepad-osk --help` shows the one in use. On the first run, your config starts as a copy of 3 or 4 if one exists.
+
+With `--config`, only that file is read and written, and it must exist. For a portable setup, keep a `config` next to the binary and run `./gamepad-osk -c config`.
+
+## Editing the file
+
+- Changes made on the keyboard, such as the theme, edit only their own line. Your comments stay.
+- A bad value, unknown key or repeated key prints a warning with its line number, and the app starts with the default or the nearest allowed value.
+- To use one pad for a single run: `gamepad-osk --device /dev/input/eventX`.
+- One button on two actions puts every button back to its default until you fix the line.
+
+## Button names
+
+`a`, `b`, `x` and `y` mean the bottom, right, left and top button, whatever your pad prints on them. You can also write:
+
+- places: `south`, `east`, `west`, `north`
+- PlayStation names: `cross`, `circle`, `square`, `triangle`, `l1`, `r1`, `l2`, `r2`, `share` or `create`, `options`
+
+Some drivers report swapped buttons. The app fixes the known ones by itself. If yours are still wrong, set `swap_xy` or `swap_ab` to `true` or `false` under `[gamepad]`.
+
+To confirm on the right, Nintendo style:
+
+```ini
+[gamepad.buttons]
+press = b
+close = a
+```
