@@ -18,9 +18,9 @@ An on-screen keyboard for Linux that you drive with a gamepad. Made for the couc
 
 ## Install
 
-**Runtime dependencies:** SDL3, SDL3_ttf, wayland, libX11, and optionally [promptfont](https://codeberg.org/shinmera/promptfont)
+**Runtime dependencies:** SDL3, SDL3_ttf, wayland, libX11, libXext, and optionally [promptfont](https://codeberg.org/shinmera/promptfont)
 
-**Build dependencies:** Go, SDL3 (dev), SDL3_ttf (dev), libX11 (dev), wayland (dev)
+**Build dependencies:** Go, SDL3 (dev), SDL3_ttf (dev), libX11 (dev), libXext (dev), wayland (dev)
 
 Package names vary by distro. Manjaro, EndeavourOS, CachyOS, Garuda and ChimeraOS: use the Arch steps. Nobara: Fedora. Pop!_OS and Linux Mint: Debian/Ubuntu. Bazzite and Bluefin: see [Bazzite / Immutable Fedora](#bazzite--immutable-fedora).
 
@@ -60,20 +60,20 @@ Install build dependencies for your distro before building:
 **Arch:**
 
 ```bash
-sudo pacman -S go sdl3 sdl3_ttf libx11 wayland
+sudo pacman -S go sdl3 sdl3_ttf libx11 libxext wayland
 yay -S ttf-promptfont
 ```
 
 **Fedora / Nobara:**
 
 ```bash
-sudo dnf install golang SDL3-devel SDL3_ttf-devel libX11-devel wayland-devel
+sudo dnf install golang SDL3-devel SDL3_ttf-devel libX11-devel libXext-devel wayland-devel
 ```
 
 **Debian 13+ / Ubuntu 25.04+:**
 
 ```bash
-sudo apt install golang-go libsdl3-dev libsdl3-ttf-dev libx11-dev libwayland-dev
+sudo apt install golang-go libsdl3-dev libsdl3-ttf-dev libx11-dev libxext-dev libwayland-dev
 ```
 
 SDL3 is not available on Ubuntu 24.04 or Debian 12. Use a newer release or build SDL3 from source.
@@ -107,7 +107,7 @@ cp gamepad-osk ~/.local/bin/
 ```bash
 distrobox create --name build --image fedora:$(rpm -E %fedora)   # same Fedora release as the host
 distrobox enter build
-sudo dnf install golang SDL3-devel SDL3_ttf-devel libX11-devel wayland-devel
+sudo dnf install golang SDL3-devel SDL3_ttf-devel libX11-devel libXext-devel wayland-devel
 git clone https://github.com/0x90shell/gamepad-osk.git
 cd gamepad-osk
 go build -o gamepad-osk .
