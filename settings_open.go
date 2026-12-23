@@ -43,7 +43,7 @@ func newSettingsLaunch(self, config, device, setsid string, verbose bool, env []
 // startSettings runs the launch; without setsid the window gets its own
 // session here and a goroutine reaps it
 func startSettings(l settingsLaunch) error {
-	cmd := exec.Command(l.argv[0], l.argv[1:]...) //nolint:gosec // G204: our own binary and setsid
+	cmd := exec.Command(l.argv[0], l.argv[1:]...) //nolint:gosec,noctx // G204: our own binary and setsid; the window outlives us
 	cmd.Env, cmd.Stdout, cmd.Stderr = l.env, os.Stderr, os.Stderr
 	if l.argv[1] != "-f" {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

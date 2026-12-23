@@ -223,7 +223,7 @@ func (r *Renderer) drawWords(font *Font, words []string, col Color, rc irect) {
 	}
 	shown := words
 	for n := len(words) - 1; width(shown) > float32(rc.W) && n > 1; n-- {
-		shown = append(words[:n:n], "+"+strconv.Itoa(len(words)-n))
+		shown = append(words[:n:n], "+"+strconv.Itoa(len(words)-n)) //nolint:gocritic // the full slice makes append copy
 	}
 	x := float32(rc.X) + (float32(rc.W)-width(shown))/2
 	for i, s := range shown {

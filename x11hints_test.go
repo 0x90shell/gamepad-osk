@@ -2,9 +2,12 @@ package main
 
 import (
 	"bufio"
+	"debug/elf"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -143,4 +146,48 @@ func TestGoneDeviceSurvives(t *testing.T) {
 			t.Fatalf("%d BadDevice errors let through, want 1", hits)
 		}
 	})
+}
+
+// The app must start on systems without libXext, so it may only be loaded, not linked
+func TestLibXextNotLinked(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := elf.Open(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	libs, err := f.ImportedLibraries()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(libs, "libX11.so.6") {
+		t.Fatalf("libX11 is not in %v: this test reads the wrong list", libs)
+	}
+	if slices.Contains(libs, "libXext.so.6") {
+		t.Errorf("libXext is linked: %v", libs)
+	}
+}
+
+// A missing library or call must read as "no SHAPE", never as a crash
+func TestLoadXShape(t *testing.T) {
+	if loadXShape("libno-such-library.so.1") {
+		t.Error("a missing library loaded")
+	}
+	if loadXShape("libm.so.6") {
+		t.Error("a library without the calls counted as loaded")
+	}
+	var found []string
+	for _, dir := range []string{"/usr/lib", "/usr/lib64", "/usr/lib/*-linux-gnu*"} {
+		m, _ := filepath.Glob(dir + "/libXext.so.6")
+		found = append(found, m...)
+	}
+	if found == nil {
+		t.Skip("no libXext here")
+	}
+	if !loadXShape(xextLib) {
+		t.Error("libXext did not load")
+	}
 }

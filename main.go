@@ -427,7 +427,7 @@ NOTES
   The pad reconnects on its own when it drops (timeout, power-off, unplug).
 
 REQUIREMENTS
-  Runtime: sdl3, sdl3_ttf, wayland, libx11; promptfont is optional (see README)
+  Runtime: sdl3, sdl3_ttf, wayland, libx11; promptfont is optional (see docs/install.md)
   Access to /dev/input and /dev/uinput: the udev rule, or the 'input' group
 `,
 		version,

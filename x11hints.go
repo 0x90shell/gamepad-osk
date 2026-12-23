@@ -1,9 +1,11 @@
 package main
 
 /*
-#cgo pkg-config: x11 xext
+#cgo pkg-config: x11
+#cgo LDFLAGS: -ldl
+#include <dlfcn.h>
 #include <X11/Xlib.h>
-#include <X11/extensions/shape.h>
+#include <X11/extensions/shapeconst.h>
 #include <X11/Xutil.h>
 #include <X11/Xatom.h>
 #include <string.h>
@@ -508,8 +510,24 @@ void set_root_windows_for_test(const char *prop, unsigned long *ids, int n) {
     XCloseDisplay(dpy);
 }
 
+// The SHAPE calls, loaded from libXext when mouse mode first needs them. Linking it would
+// stop the app from starting on systems that have libX11 but not libXext.
+static Bool (*XShapeQueryExtension)(Display *, int *, int *);
+static void (*XShapeCombineRectangles)(Display *, Window, int, int, int, XRectangle *, int, int, int);
+static void (*XShapeCombineMask)(Display *, Window, int, int, int, Pixmap, int);
+
+// Returns 0 if lib or one of the calls is missing.
+static int load_xshape(const char *lib) {
+    void *h = dlopen(lib, RTLD_NOW | RTLD_LOCAL);
+    if (!h) return 0;
+    *(void **)&XShapeQueryExtension = dlsym(h, "XShapeQueryExtension");
+    *(void **)&XShapeCombineRectangles = dlsym(h, "XShapeCombineRectangles");
+    *(void **)&XShapeCombineMask = dlsym(h, "XShapeCombineMask");
+    return XShapeQueryExtension && XShapeCombineRectangles && XShapeCombineMask;
+}
+
 // An empty input shape lets every click through the window; None restores the default.
-// Returns 0 without the SHAPE extension.
+// Returns 0 without the SHAPE extension. Call load_xshape first.
 int x11_set_click_through(unsigned long window_id, int on) {
     Display *dpy = XOpenDisplay(NULL);
     if (!dpy) return 0;
@@ -760,6 +778,15 @@ func SetNoFocusHints(window *Window) {
 	C.set_no_focus_hints(C.ulong(xwin))
 }
 
+const xextLib = "libXext.so.6"
+
+// loadXShape reports whether the SHAPE calls load from lib
+func loadXShape(lib string) bool {
+	c := C.CString(lib)
+	defer C.free(unsafe.Pointer(c))
+	return C.load_xshape(c) != 0
+}
+
 // SetClickThrough lets clicks pass through the window (mouse mode's strip).
 // False if they still stop at it.
 func SetClickThrough(window *Window, on bool) bool {
@@ -768,6 +795,9 @@ func SetClickThrough(window *Window, on bool) bool {
 	}
 	xwin := SDL3GetNumberProperty(SDL3GetWindowProperties(window), "SDL.window.x11.window")
 	if xwin == 0 {
+		return false
+	}
+	if !loadXShape(xextLib) {
 		return false
 	}
 	v := 0
