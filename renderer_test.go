@@ -780,3 +780,18 @@ func TestMarkFrame(t *testing.T) {
 		t.Errorf("%d frames due after a show, want 3", r.dirtyFrames)
 	}
 }
+
+// A part of the window that was covered needs a new frame. Other events draw nothing.
+func TestExposedDrawsAgain(t *testing.T) {
+	r := &Renderer{}
+	w := &sdlWindow{rend: r}
+	if w.onEvent(sdlEventFocusGained) || r.dirtyFrames != 0 {
+		t.Errorf("a focus event: %d frames due, want 0 and no quit", r.dirtyFrames)
+	}
+	if w.onEvent(sdlEventExposed) || r.dirtyFrames != 1 {
+		t.Errorf("exposed: %d frames due, want 1 and no quit", r.dirtyFrames)
+	}
+	if !w.onEvent(SDL_EVENT_QUIT) {
+		t.Error("a quit event does not quit")
+	}
+}

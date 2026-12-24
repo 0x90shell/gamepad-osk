@@ -153,11 +153,18 @@ func (w *sdlWindow) followFocus() {
 func (w *sdlWindow) quitRequested() bool {
 	quit := false
 	for evType, ok := SDL3PollEvent(); ok; evType, ok = SDL3PollEvent() {
-		if evType == SDL_EVENT_QUIT {
-			quit = true
-		}
+		quit = w.onEvent(evType) || quit
 	}
 	return quit
+}
+
+// onEvent handles one window event and reports a quit. X11 with no compositor keeps no
+// copy of a covered window, so what was covered must be drawn again.
+func (w *sdlWindow) onEvent(evType uint32) (quit bool) {
+	if evType == sdlEventExposed {
+		w.rend.MarkFrame()
+	}
+	return evType == SDL_EVENT_QUIT
 }
 
 func (w *sdlWindow) layerClosed() bool {
