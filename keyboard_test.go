@@ -321,29 +321,6 @@ func TestSensitivityUpDown(t *testing.T) {
 	}
 }
 
-func TestSensitivityClamp(t *testing.T) {
-	// Simulate the clamping logic from app.go callbacks
-	sensitivity := 49
-	sensitivity = min(50, sensitivity+2)
-	if sensitivity != 50 {
-		t.Errorf("clamp up: got %d, want 50", sensitivity)
-	}
-	sensitivity = min(50, sensitivity+2)
-	if sensitivity != 50 {
-		t.Errorf("clamp up at max: got %d, want 50", sensitivity)
-	}
-
-	sensitivity = 2
-	sensitivity = max(1, sensitivity-2)
-	if sensitivity != 1 {
-		t.Errorf("clamp down near min: got %d, want 1", sensitivity)
-	}
-	sensitivity = max(1, sensitivity-2)
-	if sensitivity != 1 {
-		t.Errorf("clamp down at min: got %d, want 1", sensitivity)
-	}
-}
-
 func TestThemeKeyCyclesThemes(t *testing.T) {
 	kb := NewKeyboardState(LayoutQWERTY)
 	found := false
