@@ -25,19 +25,13 @@ static SDL_Window* osk_create_normal_window(const char *title, int w, int h, boo
 typedef struct {
     Uint32 type;
     Uint32 key;
-    Uint16 mod;
-    bool repeat;
 } osk_event;
 
 static void osk_fill(SDL_Event *e, osk_event *out) {
     out->type = e->type;
     out->key = 0;
-    out->mod = 0;
-    out->repeat = false;
-    if (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) {
+    if (e->type == SDL_EVENT_KEY_DOWN) {
         out->key = e->key.key;
-        out->mod = e->key.mod;
-        out->repeat = e->key.repeat;
     }
 }
 
@@ -95,14 +89,12 @@ const (
 
 // sdlEvent is the part of an SDL event the settings window uses
 type sdlEvent struct {
-	Type   uint32
-	Key    uint32
-	Mod    uint16
-	Repeat bool
+	Type uint32
+	Key  uint32
 }
 
 func toEvent(e C.osk_event) sdlEvent {
-	return sdlEvent{Type: uint32(e._type), Key: uint32(e.key), Mod: uint16(e.mod), Repeat: bool(e.repeat)}
+	return sdlEvent{Type: uint32(e._type), Key: uint32(e.key)}
 }
 
 // SDL3WaitEvent blocks until an event comes

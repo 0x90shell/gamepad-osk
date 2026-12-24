@@ -159,10 +159,7 @@ func (t *padTest) reset() {
 }
 
 // testFooter is the page's control hints; leaveMs is the back hold
-func testFooter(back string, pad bool, leaveMs int) []footerItem {
-	if !pad {
-		return []footerItem{{places: []string{"Esc"}, text: "Back", keys: true}, {places: []string{"Tab"}, text: "Page", keys: true}}
-	}
+func testFooter(back string, leaveMs int) []footerItem {
 	return []footerItem{{places: []string{back}, text: "Hold " + holdSecs(leaveMs) + " s: Back"}, {places: []string{"lb", "rb"}, text: "Back"}}
 }
 

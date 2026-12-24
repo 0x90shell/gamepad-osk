@@ -234,9 +234,7 @@ func (w *settingsWindow) run() error {
 		for {
 			select {
 			case s := <-w.snaps:
-				for _, in := range s.ins {
-					state.apply(in)
-				}
+				state.padReport(s.open, s.ins)
 				s.ins = nil
 				snap = s
 				rend.MarkDirty()
@@ -316,6 +314,9 @@ func logSettingsChange(state *settingsState, note, dialog string) (string, strin
 	if state.dialog != nil {
 		d = state.dialog.title
 	}
+	if state.noPad {
+		d = noPadTitle // the banner covers any dialog
+	}
 	if d != dialog {
 		Debugf("Settings dialog: %s", d)
 	}
@@ -330,8 +331,10 @@ func (w *settingsWindow) handleEvent(ev sdlEvent, state *settingsState, rend *Re
 		state.requestClose()
 		rend.MarkDirty()
 	case sdlEventKeyDown:
-		state.apply(keyInput(ev.Key, ev.Mod))
-		rend.MarkDirty()
+		// the window is for the pad. Esc is the way out without one
+		if ev.Key == sdlkEscape && state.noPad {
+			state.requestClose()
+		}
 	case sdlEventFocusGained, sdlEventFocusLost:
 		Debugf("Settings: focus %v", ev.Type == sdlEventFocusGained)
 		w.focused.Store(ev.Type == sdlEventFocusGained)
@@ -396,7 +399,7 @@ func (w *settingsWindow) inputLoop() {
 	if gp.Open(w.src.device) || w.src.device != "" && !w.src.deviceFlag && gp.Open("") {
 		opened()
 	} else {
-		log.Printf("Settings: no gamepad, the keyboard and mouse still work")
+		log.Printf("Settings: no gamepad. Connect one, or press Esc to close")
 		w.send(snapshot())
 	}
 	lastTry := time.Now()
@@ -437,12 +440,12 @@ func (w *settingsWindow) inputLoop() {
 				}
 				switch a.Type { //nolint:exhaustive // raw mode: the reader sends only these two
 				case ActionNavigate:
-					ins = append(ins, settingsInput{dx: a.DX, dy: a.DY, fine: router != nil && router.fine, pad: true})
+					ins = append(ins, settingsInput{dx: a.DX, dy: a.DY, fine: router != nil && router.fine})
 				case ActionButton:
 					if router != nil {
 						leave = test.button(a.Code, a.Pressed, time.Now()) || leave
 						if c := router.button(a.Code, a.Pressed); c != ctlNone {
-							ins = append(ins, settingsInput{ctl: c, fine: router.fine, pad: true})
+							ins = append(ins, settingsInput{ctl: c, fine: router.fine})
 						}
 					}
 				}
@@ -459,7 +462,7 @@ func (w *settingsWindow) inputLoop() {
 			held, hint, next = test.tick(time.Now())
 			if leave || held {
 				// B's release and LB's or RB's must not act on the page left to
-				ins = append(ins, settingsInput{ctl: ctlLeaveTest, pad: true})
+				ins = append(ins, settingsInput{ctl: ctlLeaveTest})
 				forget()
 				test.reset()
 				hint, next = false, time.Time{}

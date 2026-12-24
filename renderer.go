@@ -146,8 +146,8 @@ type fonts struct {
 	promptPath             string
 	glyphSize              int32
 
-	// The settings window's dialog: title, message and choices; nil in the keyboard
-	fontDlgTitle, fontDlgMsg, fontDlgBtn *Font
+	// The settings window's dialog: title, message and choices, and the banner's title; nil in the keyboard
+	fontDlgTitle, fontDlgMsg, fontDlgBtn, fontBanner *Font
 }
 
 // Pad icon size range, in percent of the glyph font
@@ -223,7 +223,7 @@ func openFonts(unitSize int32) (fonts, error) {
 // error none are kept
 func (f *fonts) openDialogFonts(unit int32) error {
 	path, _ := fontPaths()
-	var out [3]*Font
+	var out [4]*Font
 	for i, pt := range dialogFontPts(unit) {
 		font, err := TTF3OpenFont(path, float32(pt))
 		if err != nil {
@@ -234,7 +234,7 @@ func (f *fonts) openDialogFonts(unit int32) error {
 		}
 		out[i] = font
 	}
-	f.fontDlgTitle, f.fontDlgMsg, f.fontDlgBtn = out[0], out[1], out[2]
+	f.fontDlgTitle, f.fontDlgMsg, f.fontDlgBtn, f.fontBanner = out[0], out[1], out[2], out[3]
 	return nil
 }
 
@@ -1241,7 +1241,7 @@ func (r *Renderer) Destroy() {
 
 func (f fonts) closeFonts() {
 	for _, font := range []*Font{f.font, f.fontSmall, f.fontGlyph, f.fontBadge, f.fontIcon, f.fontShoulder,
-		f.fontDlgTitle, f.fontDlgMsg, f.fontDlgBtn} {
+		f.fontDlgTitle, f.fontDlgMsg, f.fontDlgBtn, f.fontBanner} {
 		if font != nil {
 			TTF3CloseFont(font)
 		}

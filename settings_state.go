@@ -64,6 +64,7 @@ type settingsState struct {
 	note      string          // a line in the title bar, e.g. what Save did
 	closing   bool
 	dialog    *settingsDialog
+	noPad     bool      // no pad is connected: nothing works but closing
 	closeNext bool      // Save from the close dialog met a conflict: close once it writes
 	store     saveStore // nil: Save does nothing
 }
@@ -139,10 +140,6 @@ func (s *settingsState) control(c settingsControl, fine bool) {
 	case ctlConfirm:
 		s.change(1, fine)
 	case ctlBack:
-		if s.page == pageTest {
-			s.page = pageButtons // Esc on the pad test goes back, as the pad's leave
-			return
-		}
 		s.requestClose()
 	case ctlLeaveTest:
 		if s.page == pageTest {
@@ -158,20 +155,30 @@ func (s *settingsState) control(c settingsControl, fine bool) {
 	}
 }
 
-// settingsInput is one input for the state, from the pad or the keyboard
+// settingsInput is one input from the pad
 type settingsInput struct {
 	ctl    settingsControl
 	dx, dy int
 	fine   bool
-	pad    bool // from the pad: on the pad test only its leave acts
+}
+
+// padReport takes the pad's state, then its inputs
+func (s *settingsState) padReport(open bool, ins []settingsInput) {
+	s.noPad = !open
+	for _, in := range ins {
+		s.apply(in)
+	}
 }
 
 func (s *settingsState) apply(in settingsInput) {
+	if s.noPad {
+		return // pressed just before the pad went: the banner is up
+	}
 	if s.dialog != nil {
 		s.dialogInput(in)
 		return
 	}
-	if s.page == pageTest && in.pad && in.ctl != ctlLeaveTest {
+	if s.page == pageTest && in.ctl != ctlLeaveTest {
 		return // the buttons and sticks are being tested
 	}
 	if in.ctl != ctlNone {
@@ -181,56 +188,7 @@ func (s *settingsState) apply(in settingsInput) {
 	s.navigate(in.dx, in.dy, in.fine)
 }
 
-// SDL key codes and modifier bits the window reads
-const (
-	sdlkReturn   = 0x0d
-	sdlkEscape   = 0x1b
-	sdlkTab      = 0x09
-	sdlkSpace    = 0x20
-	sdlkS        = 0x73
-	sdlkRight    = 0x4000004f
-	sdlkLeft     = 0x40000050
-	sdlkDown     = 0x40000051
-	sdlkUp       = 0x40000052
-	sdlkPageUp   = 0x4000004b
-	sdlkPageDown = 0x4000004e
-	sdlkKPEnter  = 0x40000058
-	sdlKmodShift = 0x0003
-	sdlKmodCtrl  = 0x00c0
-)
-
-// keyInput maps a key on the computer's keyboard to a window input
-func keyInput(sym uint32, mod uint16) settingsInput {
-	shift, ctrl := mod&sdlKmodShift != 0, mod&sdlKmodCtrl != 0
-	switch sym {
-	case sdlkUp:
-		return settingsInput{dy: -1}
-	case sdlkDown:
-		return settingsInput{dy: 1}
-	case sdlkLeft:
-		return settingsInput{dx: -1, fine: shift}
-	case sdlkRight:
-		return settingsInput{dx: 1, fine: shift}
-	case sdlkReturn, sdlkKPEnter, sdlkSpace:
-		return settingsInput{ctl: ctlConfirm, fine: shift}
-	case sdlkEscape:
-		return settingsInput{ctl: ctlBack}
-	case sdlkTab:
-		if shift {
-			return settingsInput{ctl: ctlPrevPage}
-		}
-		return settingsInput{ctl: ctlNextPage}
-	case sdlkPageDown:
-		return settingsInput{ctl: ctlNextPage}
-	case sdlkPageUp:
-		return settingsInput{ctl: ctlPrevPage}
-	case sdlkS:
-		if ctrl {
-			return settingsInput{ctl: ctlSave}
-		}
-	}
-	return settingsInput{}
-}
+const sdlkEscape = 0x1b // SDL's key code
 
 // settingsGrab decides when the window grabs and lets go of the pad. It
 // grabs only with the window focused (a window under a fullscreen game must
@@ -309,14 +267,30 @@ type footerItem struct {
 	arrows bool // "+" and the d-pad's left/right after the buttons: held with them
 }
 
+// noPadFooter is the one control with no pad
+func noPadFooter() []footerItem {
+	return []footerItem{{places: []string{"Esc"}, text: "Close", keys: true}}
+}
+
+// The banner over the window while no pad is connected
+const (
+	noPadTitle   = "Gamepad Required"
+	noPadConnect = "Connect a gamepad to change settings."
+	noPadClose   = "Press Esc to close."
+	noPadLoss    = "Closing now loses your unsaved changes."
+)
+
+// noPadLines is the banner's text, with a warning when closing loses changes
+func (s *settingsState) noPadLines() []string {
+	if s.changed() {
+		return []string{noPadConnect, noPadClose, noPadLoss}
+	}
+	return []string{noPadConnect, noPadClose}
+}
+
 // settingsFooter lists the control hints, most needed first, so the draw
 // can drop from the end when the line is too narrow
-func settingsFooter(confirm, back string, pad, hasWest bool) []footerItem {
-	if !pad {
-		return []footerItem{
-			{places: []string{"Enter"}, text: "Change", keys: true}, {places: []string{"Esc"}, text: "Close", keys: true},
-			{places: []string{"Tab"}, text: "Page", keys: true}, {places: []string{"Ctrl+S"}, text: "Save", keys: true}}
-	}
+func settingsFooter(confirm, back string, hasWest bool) []footerItem {
 	items := []footerItem{
 		{places: []string{confirm}, text: "Change"}, {places: []string{back}, text: "Close"},
 		{places: []string{"lb", "rb"}, text: "Page"}, {places: []string{"start"}, text: "Save"},
