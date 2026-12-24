@@ -308,7 +308,7 @@ A button used for two actions puts every button back to its default, with a warn
 
 ### Settings window
 
-`gamepad-osk --settings` opens a settings window with four pages: Look, Pad and Typing, Buttons and Pad Test. Use the pad, keys or mouse. The keyboard stays hidden while it is open. The window uses `--config` and `--device` if you give them. It has no title bar and a fixed size, and takes the pad only while it has focus.
+`gamepad-osk --settings` opens a settings window with four pages: Look, Pad and Typing, Buttons and Pad Test. Use the pad or keys. The keyboard stays hidden while it is open. The window uses `--config` and `--device` if you give them. It has no title bar and a fixed size, and takes the pad only while it has focus.
 
 - Start or Ctrl+S saves. Only the keys you changed are written; comments and other lines stay. The running keyboard restarts on the new file. With no keyboard running, the changes apply at its next start.
 - If the file changed while the window was open, choose Keep Mine or Use File.
