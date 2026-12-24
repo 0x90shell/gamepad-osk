@@ -704,9 +704,10 @@ func userConfigValue(t *testing.T, key string) string {
 // A setting changed just before exit is still saved
 func TestExitKeepsQueuedSave(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	var cycled atomic.Bool
 	l := startThreaded(t, func(app *App) {
 		cursorOn(t, app.kb, themeKeyLabel)
-		app.kb.OnThemeCycle = func() { app.cycleTheme(1) }
+		app.kb.OnThemeCycle = func() { app.cycleTheme(1); cycled.Store(true) }
 	})
 	l.win.slowMs.Store(300) // main is in a slow frame when the save is queued
 	l.pad.send(Action{Type: ActionNavigate, DX: 0})
@@ -714,7 +715,9 @@ func TestExitKeepsQueuedSave(t *testing.T) {
 		t.Fatal("no slow draw")
 	}
 	l.pad.send(Action{Type: ActionPressStart}, Action{Type: ActionPress})
-	time.Sleep(50 * time.Millisecond) // the input side handled it; main still drawing
+	if !waitFor(cycled.Load) {
+		t.Fatal("the press did not change the theme")
+	}
 	if !l.win.inDraw.Load() {
 		t.Fatal("main finished the frame before the exit; the test proves nothing")
 	}
