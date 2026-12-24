@@ -342,6 +342,60 @@ func TestCheckGrab(t *testing.T) {
 	}
 }
 
+// Hide keeps the grab while a button is held, at most 500 ms: the game must not get the combo
+func TestHideKeepsGrabWhileHeld(t *testing.T) {
+	hide := func() *testLoop {
+		l := newTestLoop(t)
+		l.pad.held = true
+		l.app.togglePending = true
+		l.app.applyToggle()
+		l.advance(499)
+		l.app.checkGrab()
+		if l.app.visible || l.pad.ungrabs != 0 {
+			t.Fatalf("held for 499 ms: visible=%v ungrabs=%d, want hidden and grabbed", l.app.visible, l.pad.ungrabs)
+		}
+		return l
+	}
+
+	l := hide()
+	l.pad.held = false
+	l.app.checkGrab()
+	l.app.checkGrab()
+	if l.pad.ungrabs != 1 {
+		t.Errorf("buttons up: %d ungrabs, want 1", l.pad.ungrabs)
+	}
+
+	l = hide()
+	l.advance(1)
+	l.app.checkGrab()
+	if l.pad.ungrabs != 1 {
+		t.Errorf("held for 500 ms: %d ungrabs, want 1", l.pad.ungrabs)
+	}
+
+	l = hide() // shown again while waiting: the grab stays
+	l.app.togglePending = true
+	l.app.applyToggle()
+	l.pad.held = false
+	l.app.checkGrab()
+	if l.pad.ungrabs != 0 {
+		t.Errorf("shown again: %d ungrabs, want 0", l.pad.ungrabs)
+	}
+
+	// a hold needs the pad before its answer, whether it hides the keyboard or finds it hidden
+	l = hide()
+	l.app.holds = 1
+	l.app.applyHold()
+	if l.pad.ungrabs != 1 || l.app.ungrabPending {
+		t.Errorf("hold after a hide: %d ungrabs, pending %v", l.pad.ungrabs, l.app.ungrabPending)
+	}
+	l = newTestLoop(t)
+	l.pad.held, l.app.holds = true, 1
+	l.app.applyHold()
+	if l.app.visible || l.pad.ungrabs != 1 {
+		t.Errorf("hold while shown: visible=%v ungrabs=%d", l.app.visible, l.pad.ungrabs)
+	}
+}
+
 // Reconnect at most every 2 s, grab only when shown with grab on
 func TestCheckReconnect(t *testing.T) {
 	l := newTestLoop(t)

@@ -84,7 +84,7 @@ evsieve \
 
 ## Games and other pad readers
 
-While the keyboard shows, it grabs the pad, so your typing does not reach the game. Hiding it gives the pad back. `grab = false` turns this off.
+While the keyboard shows, it grabs the pad, so your typing does not reach the game. Hiding it gives the pad back once you let go of the buttons (after 500 ms at most), so the game does not see the button or combo that hid it. `grab = false` turns this off.
 
 Before it grabs, it waits up to 500 ms for you to let go of the combo, so other programs (Steam Input, AntiMicroX, evsieve) don't see a button stuck down.
 

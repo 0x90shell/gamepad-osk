@@ -320,6 +320,10 @@ func TestIdleWait(t *testing.T) {
 		{"grab pending", func(app *App, _ *fakePad) {
 			app.grabPending, app.grabPendingUntil = true, now.Add(300*time.Millisecond)
 		}, 300 * time.Millisecond},
+		{"ungrab pending", func(app *App, _ *fakePad) {
+			app.visible = false
+			app.ungrabPending, app.ungrabUntil = true, now.Add(300*time.Millisecond)
+		}, 300 * time.Millisecond},
 		{"pad lost", func(app *App, p *fakePad) {
 			p.fd, app.reconnectLast = -1, now.Add(-1500*time.Millisecond)
 		}, 500 * time.Millisecond},

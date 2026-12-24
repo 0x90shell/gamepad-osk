@@ -66,6 +66,11 @@ type App struct {
 	grabPending      bool
 	grabPendingUntil time.Time
 
+	// after a hide the grab stays until the buttons are up, at most grabWait, so the game
+	// does not get a toggle combo still held
+	ungrabPending bool
+	ungrabUntil   time.Time
+
 	// IPC hold and restart (holds, holdWait under lock)
 	holds      int             // open hold connections: no show while > 0
 	holdWait   []chan struct{} // new holds waiting for the hide

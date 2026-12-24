@@ -393,6 +393,7 @@ func (app *App) applyToggle() {
 	if app.visible {
 		app.kb.MouseMode = false // every show opens the keyboard
 		app.endModeHold()
+		app.ungrabPending = false
 		if app.config.Gamepad.Grab {
 			app.grabPending = true
 			app.grabPendingUntil = app.clock().Add(500 * time.Millisecond)
@@ -412,6 +413,9 @@ func (app *App) applyHold() {
 		app.visible = false
 		app.hideNow()
 	}
+	if app.holds > 0 && app.ungrabPending { // the settings window wants the pad now
+		app.ungrab()
+	}
 	waiting := app.holdWait
 	app.holdWait = nil
 	app.out().Later(func() {
@@ -427,9 +431,18 @@ func (app *App) hideNow() {
 	app.endModeHold()
 	// Cancel any pending grab so it can't fire after hide.
 	app.grabPending = false
-	app.pad.Ungrab()
+	if app.pad.AnyButtonHeld() {
+		app.ungrabPending, app.ungrabUntil = true, app.clock().Add(grabWait)
+	} else {
+		app.ungrab()
+	}
 	app.out().MarkDirty()
 	app.out().Later(func() { app.shown, app.rend.notice = false, ""; app.win.hide() }) // a lock notice is stale at the next show
+}
+
+func (app *App) ungrab() {
+	app.ungrabPending = false
+	app.pad.Ungrab()
 }
 
 // releaseHeld releases every modifier, key and mouse button held.
@@ -501,13 +514,16 @@ func (app *App) pollPad() {
 	}
 }
 
-// checkGrab grabs once no button is held, or when grabPendingUntil passes.
+// checkGrab grabs or lets go once no button is held, or when the wait is over.
 func (app *App) checkGrab() {
 	if app.grabPending {
 		if !app.pad.AnyButtonHeld() || app.clock().After(app.grabPendingUntil) {
 			app.grabPending = false
 			app.pad.Grab()
 		}
+	}
+	if app.ungrabPending && (!app.pad.AnyButtonHeld() || !app.clock().Before(app.ungrabUntil)) {
+		app.ungrab()
 	}
 }
 
@@ -711,6 +727,9 @@ func (app *App) idleWait() time.Duration {
 	}
 	if app.grabPending {
 		until(app.grabPendingUntil.Sub(app.clock()))
+	}
+	if app.ungrabPending {
+		until(app.ungrabUntil.Sub(app.clock()))
 	}
 	if app.pad.Fd() < 0 {
 		until(app.reconnectLast.Add(2 * time.Second).Sub(app.clock()))
