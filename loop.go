@@ -288,7 +288,7 @@ func (app *App) mainLoop() {
 		app.expireTextFlash()
 		if s := app.frameSeq.Load(); s != seen {
 			seen = s
-			app.rend.MarkDirty()
+			app.rend.MarkFrame()
 		}
 		if app.shown {
 			before := app.rend.dirtyFrames

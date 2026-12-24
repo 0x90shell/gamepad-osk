@@ -570,3 +570,20 @@ func TestStopWakesInputSide(t *testing.T) {
 		t.Errorf("stop took %v; want at once, not after hiddenIdle or maxIdleWait", d)
 	}
 }
+
+// A selector move draws the keyboard once
+func TestMoveDrawsOnce(t *testing.T) {
+	l, wp := startWaiting(t, true, func(app *App, _ *waitPad) { app.showFrom, app.showDone = time.Now(), true })
+	time.Sleep(200 * time.Millisecond)
+	_, _, before := l.win.counts()
+	col := l.win.drawnCol.Load()
+	l.pad.send(Action{Type: ActionNavigate, DX: 1})
+	notify(wp.ready)
+	if !waitFor(func() bool { return l.win.drawnCol.Load() != col }) {
+		t.Fatal("the move was not drawn")
+	}
+	time.Sleep(100 * time.Millisecond)
+	if _, _, after := l.win.counts(); after-before != 1 {
+		t.Errorf("%d frames for one move, want 1", after-before)
+	}
+}

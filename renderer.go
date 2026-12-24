@@ -407,10 +407,16 @@ func (r *Renderer) endLayer() {
 	SDL3RenderTexture(r.renderer, r.layer, nil, nil)
 }
 
-// MarkDirty signals that the display needs updating.
-// Redraws for 3 frames to cover double/triple buffering.
+// MarkDirty signals that the window itself changed: shown, resized or restyled.
+// It draws 3 frames, in case the desktop drops the first ones.
 func (r *Renderer) MarkDirty() {
 	r.dirtyFrames = 3
+}
+
+// MarkFrame asks for one frame, for a change on a window that is already up.
+// Every frame is drawn whole, so one is enough. Frames already due stay due.
+func (r *Renderer) MarkFrame() {
+	r.dirtyFrames = max(r.dirtyFrames, 1)
 }
 
 // drawModifierBar returns the x where the pills end

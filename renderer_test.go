@@ -766,3 +766,17 @@ func TestPillsFitBar(t *testing.T) {
 		}
 	}
 }
+
+// A change on a window that is up needs one frame. It never cancels a show's frames.
+func TestMarkFrame(t *testing.T) {
+	r := &Renderer{}
+	r.MarkFrame()
+	if r.dirtyFrames != 1 {
+		t.Errorf("%d frames due, want 1", r.dirtyFrames)
+	}
+	r.MarkDirty()
+	r.MarkFrame()
+	if r.dirtyFrames != 3 {
+		t.Errorf("%d frames due after a show, want 3", r.dirtyFrames)
+	}
+}
