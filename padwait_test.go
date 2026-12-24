@@ -397,14 +397,48 @@ func TestHiddenMainSleeps(t *testing.T) {
 	}
 }
 
-// Shown, main runs every 16 ms
-func TestShownMainPolls(t *testing.T) {
-	l, _ := startWaiting(t, true)
-	time.Sleep(100 * time.Millisecond)
+// Shown with nothing to draw, main pumps SDL events every shownIdle
+func TestShownMainSlowsWhenIdle(t *testing.T) {
+	l, _ := startWaiting(t, true, func(app *App, _ *waitPad) { app.showFrom, app.showDone = time.Now(), true })
+	time.Sleep(200 * time.Millisecond)
 	before := l.win.polls.Load()
 	time.Sleep(500 * time.Millisecond)
-	if n := l.win.polls.Load() - before; n < 15 {
-		t.Errorf("%d main passes in 500 ms shown; want about 31", n)
+	if n := l.win.polls.Load() - before; n < 3 || n > 7 {
+		t.Errorf("%d main passes in 500 ms shown and idle; want about 5", n)
+	}
+}
+
+func TestMainWait(t *testing.T) {
+	now := time.Unix(1000, 0)
+	const soon = 16 * time.Millisecond
+	cases := []struct {
+		name string
+		set  func(app *App)
+		want time.Duration
+	}{
+		{"idle", func(*App) {}, shownIdle},
+		{"hidden", func(app *App) { app.shown = false }, hiddenIdle},
+		{"frame due", func(app *App) { app.rend.dirtyFrames = 1 }, soon},
+		{"no frame yet", func(app *App) { app.showDone = false }, soon},
+		{"flash", func(app *App) {
+			app.rend.flashText, app.rend.flashEnd = "x", now.Add(40*time.Millisecond)
+		}, 40 * time.Millisecond},
+		{"notice", func(app *App) {
+			app.rend.notice, app.rend.noticeEnd = "x", now.Add(50*time.Millisecond)
+		}, 50 * time.Millisecond},
+		{"flash far off", func(app *App) {
+			app.rend.flashText, app.rend.flashEnd = "x", now.Add(time.Second)
+		}, shownIdle},
+		{"flash over", func(app *App) {
+			app.rend.flashText, app.rend.flashEnd = "x", now.Add(-time.Second)
+		}, soon},
+	}
+	for _, c := range cases {
+		app := &App{shown: true, showDone: true, rend: &Renderer{}, now: func() time.Time { return now }}
+		c.set(app)
+		if got := app.mainWait(); got != c.want {
+			t.Errorf("%s: mainWait %v, want %v", c.name, got, c.want)
+		}
 	}
 }
 
@@ -494,7 +528,7 @@ func TestStopWakesBothLoops(t *testing.T) {
 }
 
 // Main quits while input sleeps: input stops at once, not after maxIdleWait
-func TestWindowQuitStopsAtOnce(t *testing.T) {
+func TestWindowQuitStops(t *testing.T) {
 	l, _ := startWaiting(t, true)
 	time.Sleep(100 * time.Millisecond)
 	start := time.Now()
@@ -504,8 +538,25 @@ func TestWindowQuitStopsAtOnce(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("the app did not stop")
 	}
-	if d := time.Since(start); d > 100*time.Millisecond {
-		t.Errorf("quit took %v; want at once", d)
+	if d := time.Since(start); d > shownIdle+50*time.Millisecond {
+		t.Errorf("quit took %v; want within %v", d, shownIdle)
+	}
+}
+
+// B quits at once, not on the input side's next timer
+func TestCloseQuitsAtOnce(t *testing.T) {
+	l, wp := startWaiting(t, true, func(app *App, _ *waitPad) { app.showFrom, app.showDone = time.Now(), true })
+	time.Sleep(230 * time.Millisecond) // main has just begun a wait
+	start := time.Now()
+	l.pad.send(Action{Type: ActionClose})
+	notify(wp.ready)
+	select {
+	case <-l.stopped:
+	case <-time.After(time.Second):
+		t.Fatal("the app did not stop")
+	}
+	if d := time.Since(start); d > 50*time.Millisecond {
+		t.Errorf("close took %v; want at once, not after shownIdle", d)
 	}
 }
 

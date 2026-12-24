@@ -255,8 +255,6 @@ func (app *App) runThreaded() {
 		app.inputLoop()
 	}()
 	app.mainLoop()
-	app.running.Store(false)
-	app.wakeInput()
 	<-done         // the input side has let go of every held key before Run closes the injector
 	app.jobs.run() // config saves queued just before the exit
 }
@@ -303,15 +301,31 @@ func (app *App) mainLoop() {
 				continue
 			}
 		}
-		idle := 16 * time.Millisecond // keep the SDL event queue moving
-		if !app.shown {
-			idle = hiddenIdle
-		}
 		select {
 		case <-app.wake:
-		case <-time.After(idle):
+		case <-time.After(app.mainWait()):
 		}
 	}
+}
+
+// mainWait is how long main may wait for a wake. Frames, shows and jobs wake it at once.
+func (app *App) mainWait() time.Duration {
+	const soon = 16 * time.Millisecond
+	if !app.shown {
+		return hiddenIdle
+	}
+	rend := app.rend
+	if rend.dirtyFrames > 0 || !app.showDone {
+		return soon // a frame is due, or the compositor has not let the first one out
+	}
+	d, now := shownIdle, app.clock()
+	if rend.flashText != "" {
+		d = min(d, rend.flashEnd.Sub(now))
+	}
+	if rend.notice != "" {
+		d = min(d, rend.noticeEnd.Sub(now))
+	}
+	return max(d, soon)
 }
 
 // showWarn is how long a shown window may go without a frame before noteShown says so.
@@ -473,10 +487,10 @@ const followEvery = 250 * time.Millisecond
 // pollWindow handles SDL events and a layer surface the compositor closed.
 func (app *App) pollWindow() {
 	if app.win.quitRequested() {
-		app.running.Store(false)
+		app.stop() // the wake ends this pass's wait
 	}
 
-	// A game started while shown gets the focus back on hide (4 checks a second)
+	// A game started while shown gets the focus back on hide (checked every followEvery)
 	if now := app.clock(); app.shown && now.Sub(app.followedAt) >= followEvery {
 		app.followedAt = now
 		app.win.followFocus()
@@ -663,6 +677,9 @@ type padWaiter interface {
 
 // hiddenIdle is how often main pumps SDL events while hidden. Wakes come at once.
 const hiddenIdle = 250 * time.Millisecond
+
+// shownIdle is how often main pumps SDL events while shown with nothing to draw.
+const shownIdle = 100 * time.Millisecond
 
 // maxIdleWait is the longest input wait with no timer due.
 const maxIdleWait = time.Second

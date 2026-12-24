@@ -543,7 +543,7 @@ func (app *App) closeButton(kb *KeyboardState) {
 		return
 	}
 	app.stopRepeat()
-	app.running.Store(false)
+	app.stop()
 }
 
 // placementArea is the part of the monitor the keyboard goes in. On X11 it is the
