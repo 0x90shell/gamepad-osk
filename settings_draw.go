@@ -85,16 +85,21 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 		}
 	}
 
-	footer := settingsFooter(snap.confirm, snap.back, snap.open, snap.hasWest)
+	footer := settingsFooter(snap.confirm, snap.back, snap.hasWest)
 	if s.page == pageTest {
 		drawPadTest(r, pv, padTestArea(l), l.u, snap, s.cfg.Gamepad.Deadzone, s.cfg.Gamepad.MouseStick, s.cfg.Theme.KeyHints)
-		footer = testFooter(snap.back, snap.open, snap.leaveMs)
+		footer = testFooter(snap.back, snap.leaveMs)
 	}
 	var boxes *dialogBoxes
-	if s.dialog != nil {
+	switch {
+	case s.noPad: // over an open dialog too: it comes back with the pad
+		b := drawBanner(r, l, noPadTitle, s.noPadLines())
+		boxes = &b
+		footer = noPadFooter()
+	case s.dialog != nil:
 		b := drawDialog(r, l, s.dialog)
 		boxes = &b
-		footer = dialogFooter(snap.confirm, snap.back, snap.open)
+		footer = dialogFooter(snap.confirm, snap.back)
 	}
 	drawSettingsFooter(r, l.footer, footer, snap.profile)
 	return boxes
@@ -104,21 +109,8 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 // over the rows; the preview below stays bright
 func drawDialog(r *Renderer, l settingsLayout, d *settingsDialog) dialogBoxes {
 	t := r.theme
-	last := l.rows[len(l.rows)-1]
-	ow, _ := SDL3GetRenderOutputSize(r.renderer)
-	dim := t.Bg
-	dim.A = popupDim
-	setColor(r.renderer, dim)
-	SDL3RenderFillRect(r.renderer, FRect{W: float32(ow), H: float32(last.Y + last.H + l.pad)})
-	lineW := l.rows[0].W - 4*l.pad // as layoutDialog's lines
-	var lines []string
-	for _, ln := range d.lines {
-		lines = append(lines, wrapWords(ln, lineW, func(s string) int32 {
-			w, _ := TTF3GetStringSize(r.fontDlgMsg, r.drawable(r.fontDlgMsg, s))
-			return w
-		})...)
-	}
-	lines = capLines(lines)
+	dimRows(r, l)
+	lines := wrapDialogLines(r, r.fontDlgMsg, l, d.lines)
 	b := layoutDialog(l, len(lines), len(d.choices))
 	r.fillBorderedShape(b.panel.f(), keyRadius(l.u), t.Bg, t.HighlightBorder, 2, r.keyShadow)
 	r.renderText(r.fontDlgTitle, d.title, t.KeyText, b.title.f(), AlignCenter)
@@ -132,6 +124,42 @@ func drawDialog(r *Renderer, l settingsLayout, d *settingsDialog) dialogBoxes {
 		}
 		r.fillBorderedShape(rc.f(), keyRadius(rc.H), bg, border, 1, r.keyShadow && i != d.sel)
 		r.renderText(r.fontDlgBtn, d.choices[i], tc, rc.f(), AlignCenter)
+	}
+	return b
+}
+
+// dimRows dims the window down to the last row
+func dimRows(r *Renderer, l settingsLayout) {
+	last := l.rows[len(l.rows)-1]
+	ow, _ := SDL3GetRenderOutputSize(r.renderer)
+	dim := r.theme.Bg
+	dim.A = popupDim
+	setColor(r.renderer, dim)
+	SDL3RenderFillRect(r.renderer, FRect{W: float32(ow), H: float32(last.Y + last.H + l.pad)})
+}
+
+// wrapDialogLines wraps the lines to a dialog's or the banner's width
+func wrapDialogLines(r *Renderer, font *Font, l settingsLayout, lines []string) []string {
+	var out []string
+	for _, ln := range lines {
+		out = append(out, wrapWords(ln, l.rows[0].W-4*l.pad, func(s string) int32 {
+			w, _ := TTF3GetStringSize(font, r.drawable(font, s))
+			return w
+		})...)
+	}
+	return capLines(out)
+}
+
+// drawBanner covers the rows with a large title and the lines under it
+func drawBanner(r *Renderer, l settingsLayout, title string, lines []string) dialogBoxes {
+	t := r.theme
+	dimRows(r, l)
+	lines = wrapDialogLines(r, r.fontDlgTitle, l, lines)
+	b := layoutBanner(l, len(lines))
+	r.fillBorderedShape(b.panel.f(), keyRadius(l.u), t.Bg, t.HighlightBorder, 2, r.keyShadow)
+	r.renderText(r.fontBanner, title, t.KeyText, b.title.f(), AlignCenter)
+	for i, rc := range b.lines {
+		r.renderText(r.fontDlgTitle, lines[i], t.KeyText, rc.f(), AlignCenter)
 	}
 	return b
 }

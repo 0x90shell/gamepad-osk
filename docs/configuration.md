@@ -4,17 +4,18 @@ Your config is `~/.config/gamepad-osk/config`, created on the first run. [`confi
 
 ## Settings window
 
-Open it with `gamepad-osk --settings`, or hold the Theme key. It works with the pad, keys or mouse.
+Open it with `gamepad-osk --settings`, or hold the Theme key. It works with the pad only.
 
-| | Pad | Keys |
-|---|---|---|
-| Move | Stick or D-pad | Arrows |
-| Confirm | A | Enter or Space |
-| Back | B | Esc |
-| Change page | LB / RB or Select | Tab, PageUp / PageDown |
-| Fine slider steps | Hold X | Shift + arrow |
-| Save | Start | Ctrl+S |
+| | Pad |
+|---|---|
+| Move | Stick or D-pad |
+| Confirm | A |
+| Back | B |
+| Change page | LB / RB or Select |
+| Fine slider steps | Hold X |
+| Save | Start |
 
+- If the pad drops out, connect it again to go on, or press Esc to close the window. Closing it that way loses unsaved changes.
 - Saving writes only what you changed and restarts the running keyboard.
 - On the Pad Test page, hold B or press LB and RB together to leave.
 - If the file changed while the window was open, choose Keep Mine or Use File.

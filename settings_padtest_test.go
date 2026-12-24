@@ -235,51 +235,38 @@ func TestLiveDInput(t *testing.T) {
 func TestPadTestPageState(t *testing.T) {
 	s := newSettingsState(DefaultConfig())
 	for range pageTest {
-		s.apply(keyInput(sdlkTab, 0))
+		s.apply(settingsInput{ctl: ctlNextPage})
 	}
 	if s.page != pageTest || pageLabels[pageTest] != "Pad Test" {
-		t.Fatalf("Tab x%d: page %d", pageTest, s.page)
+		t.Fatalf("next page x%d: page %d", pageTest, s.page)
 	}
 	before := s.cfg
-	// the computer's keys: none of them changes a row, nothing panics
-	for _, k := range []uint32{sdlkUp, sdlkDown, sdlkLeft, sdlkRight, sdlkReturn, sdlkSpace} {
-		s.apply(keyInput(k, 0))
-	}
-	if s.focus[pageTest] != 0 {
-		t.Errorf("Up and Down on a page with no rows set its focus to %d", s.focus[pageTest])
-	}
 	// the pad's controls are tested, not acted on
-	for _, in := range []settingsInput{{ctl: ctlConfirm, pad: true}, {ctl: ctlBack, pad: true}, {ctl: ctlNextPage, pad: true},
-		{ctl: ctlPrevPage, pad: true}, {ctl: ctlSave, pad: true}, {dx: 1, pad: true}, {dy: 1, pad: true}} {
+	for _, in := range []settingsInput{{ctl: ctlConfirm}, {ctl: ctlBack}, {ctl: ctlNextPage},
+		{ctl: ctlPrevPage}, {ctl: ctlSave}, {dx: 1}, {dy: 1}} {
 		s.apply(in)
 		if s.page != pageTest || s.closing || s.dialog != nil {
 			t.Fatalf("pad input %+v acted: page %d closing %v dialog %v", in, s.page, s.closing, s.dialog)
 		}
 	}
+	// the page has no rows: a move or a change on it does nothing
+	s.navigate(1, 1, false)
+	s.control(ctlConfirm, false)
+	if s.focus[pageTest] != 0 {
+		t.Errorf("a move on a page with no rows set its focus to %d", s.focus[pageTest])
+	}
 	if configChanges(before, s.cfg) != nil {
 		t.Errorf("the test page changed the config")
 	}
-	s.apply(settingsInput{ctl: ctlLeaveTest, pad: true})
+	s.apply(settingsInput{ctl: ctlLeaveTest})
 	if s.page != pageButtons {
 		t.Errorf("leave: page %d, want Buttons", s.page)
 	}
 	// a stale leave elsewhere does nothing
 	s.page = pageLook
-	s.apply(settingsInput{ctl: ctlLeaveTest, pad: true})
+	s.apply(settingsInput{ctl: ctlLeaveTest})
 	if s.page != pageLook {
 		t.Errorf("a leave on Look moved to %d", s.page)
-	}
-	// Esc on the test goes back too, not to Close
-	s.page = pageTest
-	s.apply(keyInput(sdlkEscape, 0))
-	if s.page != pageButtons || s.closing || s.dialog != nil {
-		t.Errorf("Esc: page %d closing %v", s.page, s.closing)
-	}
-	// Tab wraps past the test
-	s.page = pageTest
-	s.apply(keyInput(sdlkTab, 0))
-	if s.page != pageLook {
-		t.Errorf("Tab from the test: page %d", s.page)
 	}
 	// a dialog over the test takes the pad as before
 	s.page = pageTest
@@ -288,24 +275,21 @@ func TestPadTestPageState(t *testing.T) {
 	if s.dialog == nil {
 		t.Fatal("no Unsaved dialog")
 	}
-	s.apply(settingsInput{ctl: ctlBack, pad: true})
+	s.apply(settingsInput{ctl: ctlBack})
 	if s.dialog != nil {
 		t.Error("the pad's back did not answer the dialog")
 	}
 }
 
 func TestTestFooterAndHint(t *testing.T) {
-	f := testFooter("b", true, 2000)
+	f := testFooter("b", 2000)
 	if len(f) != 2 || f[0].places[0] != "b" || f[0].text != "Hold 2 s: Back" || !slices.Equal(f[1].places, []string{"lb", "rb"}) {
 		t.Errorf("pad footer %+v", f)
 	}
 	for ms, want := range map[int]string{2500: "Hold 2.5 s: Back", 5000: "Hold 5 s: Back", 3250: "Hold 3.3 s: Back"} {
-		if got := testFooter("b", true, ms)[0].text; got != want {
+		if got := testFooter("b", ms)[0].text; got != want {
 			t.Errorf("mode_hold_ms %d: footer %q, want %q", ms, got, want)
 		}
-	}
-	if f := testFooter("a", false, 2000); len(f) != 2 || !f[0].keys || f[0].places[0] != "Esc" {
-		t.Errorf("keys footer %+v", f)
 	}
 	if h := testHintText(GetControllerProfile(ProfilePS4), "b"); h != "Keep Holding ○: Leave the Test" {
 		t.Errorf("hint %q", h)

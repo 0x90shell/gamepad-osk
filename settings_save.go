@@ -106,6 +106,10 @@ func (s *settingsState) showError(err error) {
 
 // requestClose closes, or asks first when there is something to save
 func (s *settingsState) requestClose() {
+	if s.noPad {
+		s.closing = true // with no pad nothing could answer the question
+		return
+	}
 	if s.dialog != nil && s.dialog.kind == dialogUnsaved {
 		return
 	}
@@ -191,11 +195,7 @@ func (s *settingsState) takeFile(disk Config) {
 }
 
 // dialogFooter is the dialog's control hints
-func dialogFooter(confirm, back string, pad bool) []footerItem {
-	if !pad {
-		return []footerItem{{places: []string{"Enter"}, text: dialogPickText, keys: true},
-			{places: []string{"Esc"}, text: dialogBackText, keys: true}}
-	}
+func dialogFooter(confirm, back string) []footerItem {
 	return []footerItem{{places: []string{confirm}, text: dialogPickText}, {places: []string{back}, text: dialogBackText}}
 }
 

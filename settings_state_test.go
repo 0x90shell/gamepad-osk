@@ -1,6 +1,7 @@
 package main
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -91,30 +92,108 @@ func TestSettingsStateMoved(t *testing.T) {
 	}
 }
 
-func TestKeyInput(t *testing.T) {
-	for _, tc := range []struct {
-		sym  uint32
-		mod  uint16
-		want settingsInput
-	}{
-		{sdlkUp, 0, settingsInput{dy: -1}},
-		{sdlkDown, 0, settingsInput{dy: 1}},
-		{sdlkLeft, 0, settingsInput{dx: -1}},
-		{sdlkRight, sdlKmodShift, settingsInput{dx: 1, fine: true}},
-		{sdlkReturn, 0, settingsInput{ctl: ctlConfirm}},
-		{sdlkKPEnter, 0, settingsInput{ctl: ctlConfirm}},
-		{sdlkSpace, 0, settingsInput{ctl: ctlConfirm}},
-		{sdlkEscape, 0, settingsInput{ctl: ctlBack}},
-		{sdlkTab, 0, settingsInput{ctl: ctlNextPage}},
-		{sdlkTab, sdlKmodShift, settingsInput{ctl: ctlPrevPage}},
-		{sdlkPageDown, 0, settingsInput{ctl: ctlNextPage}},
-		{sdlkPageUp, 0, settingsInput{ctl: ctlPrevPage}},
-		{sdlkS, sdlKmodCtrl, settingsInput{ctl: ctlSave}},
-		{sdlkS, 0, settingsInput{}},
-		{'q', 0, settingsInput{}},
-	} {
-		if got := keyInput(tc.sym, tc.mod); got != tc.want {
-			t.Errorf("key %#x mod %#x: %+v, want %+v", tc.sym, tc.mod, got, tc.want)
+// Only Esc acts, and only with no pad. It closes at once: no pad, nobody to ask.
+func TestSettingsKeys(t *testing.T) {
+	w, rend := newSettingsWindow(DefaultConfig(), settingsSources{}), &Renderer{}
+	press := func(noPad bool, key uint32) *settingsState {
+		s := newSettingsState(DefaultConfig())
+		s.noPad, s.page = noPad, pageLook
+		s.cfg.Theme.Name = "nord" // unsaved
+		s.dialog = &settingsDialog{kind: dialogUnsaved, choices: []string{saveChoice, backChoice}}
+		w.handleEvent(sdlEvent{Type: sdlEventKeyDown, Key: key}, s, rend)
+		return s
+	}
+	if s := press(true, sdlkEscape); !s.closing {
+		t.Error("no pad: Esc did not close")
+	}
+	if s := press(false, sdlkEscape); s.closing || s.dialog == nil {
+		t.Error("with a pad: Esc acted")
+	}
+	s := newSettingsState(DefaultConfig()) // nothing to save, no dialog: a close would close
+	w.handleEvent(sdlEvent{Type: sdlEventKeyDown, Key: sdlkEscape}, s, rend)
+	if s.closing {
+		t.Error("with a pad: Esc closed the window")
+	}
+	for _, key := range []uint32{'\r', ' ', '\t', 's', 0x40000051} { // the last is Down
+		for _, noPad := range []bool{true, false} {
+			if s := press(noPad, key); s.closing || s.dialog == nil || s.page != pageLook || s.focus[pageLook] != 0 {
+				t.Errorf("key %#x acted (no pad %v)", key, noPad)
+			}
+		}
+	}
+}
+
+// A press read together with the pad's loss does nothing: B would close and
+// lose the changes, Start would save. The first press after it is back acts
+func TestPadReport(t *testing.T) {
+	for _, in := range []settingsInput{{ctl: ctlBack}, {ctl: ctlSave}, {ctl: ctlConfirm}, {ctl: ctlNextPage}, {dx: 1}, {dy: 1}} {
+		for _, dialog := range []bool{false, true} {
+			s := newSettingsState(DefaultConfig())
+			s.cfg.Theme.Name = "nord" // unsaved
+			if dialog {
+				s.requestClose()
+			}
+			want, page, focus := s.cfg, s.page, slices.Clone(s.focus)
+			var d settingsDialog
+			if dialog {
+				d = *s.dialog
+			}
+			s.padReport(false, []settingsInput{in})
+			if s.closing || s.note != "" || (s.dialog != nil) != dialog || dialog && !reflect.DeepEqual(*s.dialog, d) ||
+				s.page != page || !slices.Equal(s.focus, focus) || !reflect.DeepEqual(s.cfg, want) {
+				t.Errorf("no pad: %+v acted (dialog %v)", in, dialog)
+			}
+		}
+	}
+	s := newSettingsState(DefaultConfig())
+	s.padReport(false, nil)
+	s.padReport(true, []settingsInput{{ctl: ctlBack}})
+	if s.noPad || !s.closing {
+		t.Error("the pad is back: B did not close")
+	}
+}
+
+// The banner says how to go on and how to close, and warns of a loss. The log
+// names it, over an open dialog too
+func TestNoPadBanner(t *testing.T) {
+	s := newSettingsState(DefaultConfig())
+	if got := s.noPadLines(); !slices.Equal(got, []string{noPadConnect, noPadClose}) {
+		t.Errorf("lines %q", got)
+	}
+	s.cfg.Theme.Name = "nord"
+	if got := s.noPadLines(); !slices.Equal(got, []string{noPadConnect, noPadClose, noPadLoss}) {
+		t.Errorf("unsaved changes: lines %q", got)
+	}
+	s.requestClose()
+	if _, d := logSettingsChange(s, "", ""); d != s.dialog.title {
+		t.Errorf("with a pad: dialog %q", d)
+	}
+	s.noPad = true
+	if _, d := logSettingsChange(s, "", ""); d != noPadTitle {
+		t.Errorf("no pad: dialog %q", d)
+	}
+	if f := noPadFooter(); len(f) != 1 || f[0].places[0] != "Esc" || !f[0].keys {
+		t.Errorf("footer %+v", f)
+	}
+}
+
+// The banner covers every row, its parts inside it from top to bottom
+func TestLayoutBanner(t *testing.T) {
+	for sh := int32(480); sh <= 4320; sh += 60 {
+		u, w, h := settingsSize(sh*16/9, sh)
+		l := layoutSettings(w, h, u, len(pageLabels))
+		for _, n := range []int{2, 6, 20} {
+			b := layoutBanner(l, n)
+			if !b.panel.contains(l.rows[0]) || !b.panel.contains(l.rows[len(l.rows)-1]) || len(b.lines) != min(n, dialogMaxLines) {
+				t.Errorf("u %d, %d lines: panel %v, %d lines", u, n, b.panel, len(b.lines))
+			}
+			y := b.panel.Y
+			for i, rc := range append([]irect{b.title}, b.lines...) {
+				if !b.panel.contains(rc) || rc.Y < y {
+					t.Errorf("u %d, %d lines: part %d %v in %v", u, n, i, rc, b.panel)
+				}
+				y = rc.Y + rc.H
+			}
 		}
 	}
 }
@@ -184,18 +263,15 @@ func TestSettingsFooter(t *testing.T) {
 		}
 		return out
 	}
-	if got := settingsFooter("a", "b", true, true); got[0].text != "Change" || got[len(got)-1].text != "Fine" ||
+	if got := settingsFooter("a", "b", true); got[0].text != "Change" || got[len(got)-1].text != "Fine" ||
 		!got[len(got)-1].arrows || got[len(got)-1].places[0] != "x" || slices.ContainsFunc(got[:len(got)-1], func(it footerItem) bool { return it.arrows }) {
 		t.Errorf("pad with west: %+v, want X with the arrows for Fine last", got)
 	}
-	if got := names(settingsFooter("a", "b", true, false)); slices.Contains(got, "Fine") {
+	if got := names(settingsFooter("a", "b", false)); slices.Contains(got, "Fine") {
 		t.Errorf("pad without west: %v", got)
 	}
-	if it := settingsFooter("b", "a", true, true); it[0].places[0] != "b" || it[1].places[0] != "a" {
+	if it := settingsFooter("b", "a", true); it[0].places[0] != "b" || it[1].places[0] != "a" {
 		t.Errorf("Type on b: %+v", it[:2])
-	}
-	if it := settingsFooter("a", "b", false, false); it[0].places[0] != "Enter" {
-		t.Errorf("no pad: %+v", it)
 	}
 }
 
@@ -264,7 +340,7 @@ func TestSettingsStateApply(t *testing.T) {
 }
 
 // Focus events reach the input side, which grabs only with focus; a close
-// request ends the window; keys act
+// request ends the window
 func TestSettingsWindowEvents(t *testing.T) {
 	w := newSettingsWindow(DefaultConfig(), settingsSources{})
 	s := newSettingsState(DefaultConfig())
@@ -286,10 +362,6 @@ func TestSettingsWindowEvents(t *testing.T) {
 	case <-w.focusCh:
 	default:
 		t.Error("focus lost: the input side was not woken")
-	}
-	w.handleEvent(sdlEvent{Type: sdlEventKeyDown, Key: sdlkDown}, s, rend)
-	if s.focus[pageLook] != 1 || rend.dirtyFrames == 0 {
-		t.Errorf("key down: focus %d, redraw %d", s.focus[pageLook], rend.dirtyFrames)
 	}
 	w.handleEvent(sdlEvent{Type: sdlEventCloseRequested}, s, rend)
 	if !s.closing {
@@ -383,8 +455,8 @@ func TestDialogFontPts(t *testing.T) {
 			t.Errorf("u %d: title %d, message %d, choices %d (rows %d, small %d)", u, title, msg, btn, row, small)
 		}
 	}
-	if p := dialogFontPts(34); p != [3]int32{16, 13, 14} {
-		t.Errorf("u 34: %v, want the chosen look [16 13 14]", p)
+	if p := dialogFontPts(34); p != [4]int32{16, 13, 14, 37} {
+		t.Errorf("u 34: %v, want the chosen look [16 13 14 37]", p)
 	}
 }
 
