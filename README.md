@@ -227,7 +227,7 @@ X and Y are places, like the other buttons, so they follow `swap_xy`. Middle cli
 
 A hide or a lost pad ends mouse mode, and showing the keyboard always opens the keys. With the mouse on, B acts when you let go of it. With `enabled = false` under `[mouse]` there is no mouse mode, and B closes as soon as you press it.
 
-Clicks pass through the line on X11 and on Wayland desktops with layer shell (Sway, Hyprland, KDE). Without layer shell (GNOME on Wayland) the line still takes clicks.
+Clicks pass through the line on X11 and on Wayland desktops with layer shell, such as Sway, Hyprland and KDE. Without layer shell (GNOME on Wayland) the line still takes clicks.
 
 ## Show and hide
 
@@ -313,7 +313,7 @@ A button used for two actions puts every button back to its default, with a warn
 - Start saves. Only the keys you changed are written; comments and other lines stay. The running keyboard restarts on the new file. With no keyboard running, the changes apply at its next start.
 - If the file changed while the window was open, choose Keep Mine or Use File.
 - B closes the window. On the Pad Test page, hold B for 2 s (`mode_hold_ms`) or press LB and RB together to go back to Buttons. With unsaved changes it asks Save, Discard or Back first.
-- Pad: stick or D-pad moves; Type (A) confirms; Close (B) goes back (held on Pad Test); LB/RB or Select change page; Start saves; hold X for fine slider steps.
+- Pad: stick or D-pad moves; Type (A) confirms; LB/RB or Select change page; Start saves; hold X for fine slider steps.
 - If the pad drops out, connect it again to go on. Closing without it loses unsaved changes.
 
 `--settings` ignores `--toggle`, `--setup`, `--install`, `--daemon` and `--theme`. The window does not show margin, panel_avoid, unit_size, padding, device, grab, swap_xy, swap_ab or combo_period_ms; edit the file for those. For toggle_combo it offers five presets (off, select+start, guide+start, guide+select, l3+r3); a hand-set value is kept.
