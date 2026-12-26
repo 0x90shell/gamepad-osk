@@ -321,7 +321,6 @@ func runDiagnose(configPath string) int {
 	if cfgPath := configSource.Path; cfgPath != "" {
 		problems := checkConfigFile(cfgPath)
 		problems = append(problems, checkConfig(cfg)...)
-		problems = append(problems, themeFileNotes...)
 		if len(problems) > 0 {
 			fmt.Printf("  %-14s %s %s\n", "config", colorYellow("[!]"), cfgPath)
 			for _, issue := range problems {
@@ -335,6 +334,15 @@ func runDiagnose(configPath string) int {
 		}
 	} else {
 		fmt.Printf("  %-14s %s %s (will be created on first run)\n", "config", colorDim("[~]"), UserConfigPath())
+	}
+
+	if len(themeFileNotes) > 0 {
+		fmt.Printf("  %-14s %s %s\n", "themes", colorYellow("[!]"), themesDir(savePath()))
+		for _, n := range themeFileNotes {
+			fmt.Printf("  %-14s   %s\n", "", colorYellow(n))
+		}
+		configIssues++
+		issues++
 	}
 
 	// 6. systemd service: check both system-wide and user-local paths
@@ -360,7 +368,7 @@ func runDiagnose(configPath string) int {
 			fmt.Println(colorYellow("  Permission issues found. Run: sudo gamepad-osk --setup --install"))
 		}
 		if configIssues > 0 {
-			fmt.Println(colorYellow("  Config issues found. Edit the config file to fix, then re-run --setup to verify."))
+			fmt.Println(colorYellow("  Config issues found. Fix the files named above, then re-run --setup to verify."))
 		}
 		return 1
 	}

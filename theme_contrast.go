@@ -62,8 +62,10 @@ func unusableTheme(t Theme) string {
 			return "The text is too close to the keys or the background."
 		}
 	}
-	if contrastRatio(t.HighlightBg, t.KeyBg) < minThemeCursor {
-		return "The cursor is too close to the keys."
+	for _, fill := range []Color{t.KeyBg, t.FnKeyBg, t.ModifierBg} {
+		if contrastRatio(t.HighlightBg, fill) < minThemeCursor {
+			return "The cursor is too close to the keys."
+		}
 	}
 	return ""
 }

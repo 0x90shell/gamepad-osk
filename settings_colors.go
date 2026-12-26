@@ -141,6 +141,17 @@ func (e *themeEditor) keep(name string) {
 	}
 }
 
+// undo drops the unsaved edits of a theme; a new one is gone
+func (e *themeEditor) undo(name string) {
+	if ct, ok := e.saved[name]; ok {
+		setCustomTheme(name, ct)
+	} else if _, ok := customThemes[name]; ok {
+		delete(customThemes, name)
+		delete(Themes, name)
+	}
+	sortThemes()
+}
+
 // unusable says which edited theme nobody could type with, "" for none
 func (e *themeEditor) unusable() string {
 	for _, name := range e.edited() {

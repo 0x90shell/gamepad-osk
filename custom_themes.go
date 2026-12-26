@@ -18,6 +18,8 @@ import (
 
 const themeFileExt = ".theme"
 
+const maxThemeFile = 64 << 10 // bytes
+
 // themePart is a color a theme file can set. One color stands for every
 // field of Theme that should match it.
 type themePart struct {
@@ -196,6 +198,8 @@ func readTheme(path, name string) (customTheme, []string, error) {
 		return customTheme{}, nil, err
 	} else if !st.Mode().IsRegular() {
 		return customTheme{}, nil, errors.New("it is not a file")
+	} else if st.Size() > maxThemeFile {
+		return customTheme{}, nil, errors.New("it is too large for a theme file")
 	}
 	data, err := os.ReadFile(path) //nolint:gosec // G304: a file in the user's config folder
 	if err != nil {

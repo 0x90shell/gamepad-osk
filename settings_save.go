@@ -197,6 +197,9 @@ func keepMine(orig, cfg, disk Config) []configChange {
 // do not conflict; nothing is written
 func (s *settingsState) takeFile(disk Config) {
 	orig, cfg, taken := useFile(s.orig, s.cfg, disk, fileChanges(s.orig, disk, s.cfg))
+	if taken["theme.name"] {
+		s.colors.undo(s.cfg.Theme.Name)
+	}
 	s.reset(orig, cfg)
 	for k := range s.moved {
 		if taken["gamepad.buttons."+k] {

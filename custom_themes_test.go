@@ -45,6 +45,7 @@ func TestLoadCustomThemes(t *testing.T) {
 		"Bad Name.theme": "base = nord\n",
 		"notes.txt":      "base = nord\n",
 		".x.theme":       "base = nord\n",
+		"big.theme":      "base = nord\n" + strings.Repeat("#", maxThemeFile),
 	})
 	if err := os.Mkdir(filepath.Join(dir, "folder.theme"), 0o700); err != nil {
 		t.Fatal(err)
@@ -69,7 +70,7 @@ func TestLoadCustomThemes(t *testing.T) {
 	}
 	for _, s := range []string{`half.theme line 2: keys = "blue"`, `half.theme line 3: unknown key "colour"`,
 		`half.theme line 4: "nonsense"`, `half.theme line 5: text`, "nobase.theme not used", "dark.theme not used: dark is a built-in",
-		"Bad Name.theme not used", "folder.theme not used: it is not a file"} {
+		"Bad Name.theme not used", "folder.theme not used: it is not a file", "big.theme not used: it is too large"} {
 		if !strings.Contains(notes, s) {
 			t.Errorf("no note has %q in:\n%s", s, notes)
 		}
@@ -168,6 +169,14 @@ func TestBuiltinThemesUsable(t *testing.T) {
 	bad.HighlightBg = bad.KeyBg
 	if unusableTheme(bad) == "" {
 		t.Error("a cursor in the keys' color passes")
+	}
+	for _, fill := range []func(*Theme) *Color{func(t *Theme) *Color { return &t.FnKeyBg }, func(t *Theme) *Color { return &t.ModifierBg }} {
+		white := c(255, 255, 255)
+		bad = Theme{KeyText: c(0, 0, 0), Bg: white, KeyBg: white, FnKeyBg: white, ModifierBg: white, HighlightBg: c(200, 120, 0)}
+		*fill(&bad) = bad.HighlightBg
+		if !strings.Contains(unusableTheme(bad), "cursor") {
+			t.Error("a cursor in the color of Shift or the F keys passes")
+		}
 	}
 	bad = Themes["dark"]
 	bad.Bg = bad.KeyText
@@ -378,6 +387,44 @@ func TestColorsPageSaveErrors(t *testing.T) {
 	s.colors.setColor(&s.cfg, Themes["custom_1"].KeyBg)
 	if s.save() || s.dialog == nil || len(st.log) != 0 || !strings.Contains(s.dialog.lines[0], "Custom 1: The text") {
 		t.Errorf("text in the keys' color was saved: %v %v", st.log, s.dialog)
+	}
+}
+
+// Use File takes the file's theme: the edits of the window's theme go, those of the others stay
+func TestColorsPageUseFile(t *testing.T) {
+	s, st := colorsState(t)
+	press(t, s, "lightness", settingsInput{dx: 1})
+	st.file.cfg.Theme.Name = "dracula"
+	s.save()
+	s.pick(useFileChoice)
+	if _, ok := Themes["custom_1"]; ok || s.cfg.Theme.Name != "dracula" || s.changed() || slices.Contains(themeOrder, "custom_1") {
+		t.Errorf("a new theme: %q, unsaved %v, custom themes %v", s.cfg.Theme.Name, s.changed(), customThemes)
+	}
+
+	press(t, s, "lightness", settingsInput{dx: 1})
+	s.save()
+	was := customThemes["custom_1"]
+	s.cfg.Theme.Name = "nord"
+	s.save()
+	s.cfg.Theme.Name = "custom_1"
+	press(t, s, "lightness", settingsInput{dx: 1})
+	st.file.cfg.Theme.Name = "dracula"
+	s.save()
+	s.pick(useFileChoice)
+	if got := customThemes["custom_1"]; !got.equal(was) || s.cfg.Theme.Name != "dracula" || s.changed() {
+		t.Errorf("a saved theme: %v, want %v; theme %q, unsaved %v", got, was, s.cfg.Theme.Name, s.changed())
+	}
+
+	press(t, s, "lightness", settingsInput{dx: 1})
+	name := s.cfg.Theme.Name
+	st.file.cfg.Theme.Legend = !s.orig.Theme.Legend
+	s.cfg.Theme.KeyStyle, st.file.cfg.Theme.KeyStyle = "rounded", "flat"
+	s.takeFile(st.file.cfg)
+	if s.cfg.Theme.Name != name || !s.changed() {
+		t.Errorf("a conflict elsewhere: theme %q, want %q; unsaved %v", s.cfg.Theme.Name, name, s.changed())
+	}
+	if _, ok := customThemes[name]; !ok {
+		t.Error("a conflict elsewhere dropped the new theme")
 	}
 }
 

@@ -1687,6 +1687,17 @@ func TestSetupDiagnoseConfig(t *testing.T) {
 	if _, err := os.Stat(user); !os.IsNotExist(err) {
 		t.Error("--setup created the user config")
 	}
+
+	// a bad theme file shows with no config file too
+	if err := os.Rename(system, filepath.Join(dir, "gone2")); err != nil {
+		t.Fatal(err)
+	}
+	noCustomThemes(t)
+	writeThemes(t, themesDir(user), map[string]string{"mine.theme": "keys = #102030\n"})
+	out = run("")
+	if !strings.Contains(out, "will be created") || !strings.Contains(out, "mine.theme not used") || !strings.Contains(out, "Config issues found") {
+		t.Errorf("--setup says nothing about a bad theme file:\n%s", out)
+	}
 }
 
 // A file named config in the working directory is never read
