@@ -22,7 +22,7 @@ This installs everything: dependencies, service, udev rule and Promptfont. `/usr
 
 ## Pre-built binary (x86_64)
 
-Install SDL3, SDL3_ttf, wayland and libX11 from your distro. Ubuntu 24.04 and Debian 12 have no SDL3, so the binary does not start there. Download the binary from the [releases page](https://github.com/0x90shell/gamepad-osk/releases), then:
+Install SDL3, SDL3_ttf, wayland and libX11 from your distro. Download the binary from the [releases page](https://github.com/0x90shell/gamepad-osk/releases), then:
 
 ```bash
 chmod +x gamepad-osk
@@ -39,11 +39,9 @@ You need Go 1.26.1 or newer. If your distro has an older one, get it from [go.de
 sudo pacman -S go sdl3 sdl3_ttf libx11 wayland
 # Fedora / Nobara
 sudo dnf install golang SDL3-devel SDL3_ttf-devel libX11-devel wayland-devel
-# Debian 13+ / Ubuntu 25.04+
+# Debian / Ubuntu
 sudo apt install golang-go libsdl3-dev libsdl3-ttf-dev libx11-dev libwayland-dev
 ```
-
-Ubuntu 24.04 and Debian 12 have no SDL3. Use a newer release or build SDL3 yourself.
 
 ```bash
 git clone https://github.com/0x90shell/gamepad-osk.git
