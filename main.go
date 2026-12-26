@@ -216,18 +216,16 @@ func main() {
 	}
 
 	config := LoadConfig(configPath)
+	startHidden := takeStartHidden()
 
 	// Flags override config
 	if devicePath != "" {
 		config.Gamepad.Device = devicePath
 	}
-	if themeName != "" {
-		if _, ok := Themes[themeName]; !ok {
-			fmt.Fprintf(os.Stderr, "Error: unknown theme %q\n", themeName)
-			fmt.Fprintf(os.Stderr, "Available: %s\n", availableThemes())
-			os.Exit(1)
-		}
-		config.Theme.Name = themeName
+	if err := applyThemeFlag(&config, themeName, startHidden); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Available: %s\n", availableThemes())
+		os.Exit(1)
 	}
 
 	// Check for existing instance before starting
@@ -249,7 +247,6 @@ func main() {
 	// A restart reruns this binary with these args and environment. Run sets
 	// SDL variables the next start must choose again.
 	self, selfErr := selfPath(os.Args[0])
-	startHidden := takeStartHidden()
 	startEnv := os.Environ()
 
 	app := NewApp(config)
@@ -305,6 +302,23 @@ func selfPath(arg0 string) (string, error) {
 		return "", err
 	}
 	return filepath.Abs(path)
+}
+
+// applyThemeFlag puts the --theme name in the config. A restart keeps the config's theme if that one is gone:
+// the settings window may have just deleted it.
+func applyThemeFlag(cfg *Config, name string, restarted bool) error {
+	if name == "" {
+		return nil
+	}
+	if _, ok := Themes[name]; !ok {
+		if restarted {
+			log.Printf("Warning: theme %q is gone, using %s", name, cfg.Theme.Name)
+			return nil
+		}
+		return fmt.Errorf("unknown theme %q", name)
+	}
+	cfg.Theme.Name = name
+	return nil
 }
 
 // restartArgs returns the arguments as given and the environment with the keyboard hidden.
@@ -367,12 +381,13 @@ USAGE
 OPTIONS
   --device, -d PATH    Input device (overrides config, overrides auto-detect)
   --theme, -t NAME     Color theme (overrides config)
-  --config, -c PATH    Use only this config file (nothing else read or created)
+  --config, -c PATH    Use only this config file and the themes folder beside it
   --toggle             Toggle the running instance (starts one if none runs)
   --daemon             Start hidden; show with the toggle combo or --toggle.
                        The close button hides instead of exiting
   --settings           Open the settings window
-  --setup              Check device access, udev, input group, config, service
+  --setup              Check device access, udev, input group, config, themes,
+                       service, and accents on GNOME
   --setup --install    As a user: create your config and a user service, and
                        turn on accents on GNOME.
                        With sudo: the udev rule and a user service for all users

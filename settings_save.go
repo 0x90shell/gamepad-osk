@@ -59,9 +59,12 @@ func (s *settingsState) write(f saveFile, changes []configChange) bool {
 	}
 	s.reset(saved, saved)
 	clear(s.moved)
-	s.deleteThemes()
+	err = s.deleteThemes()
 	s.colors.markSaved()
-	if s.closeNext {
+	if err != nil {
+		s.showError(err)
+		s.dialog.title = notDeletedTitle
+	} else if s.closeNext {
 		s.closing = true
 	}
 	if s.store.keyboard() {

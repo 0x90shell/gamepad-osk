@@ -38,7 +38,7 @@ func TestLoadCustomThemes(t *testing.T) {
 	noCustomThemes(t)
 	dir := t.TempDir()
 	writeThemes(t, dir, map[string]string{
-		"my_blue.theme":  "\ufeff# mine\nbase = Nord # a comment\nkeys=#102030\ncursor = #FFcc00  # yellow\n\n",
+		"my_blue.theme":  "\ufeff# mine\nbase = Nord # a comment\nkeys=#102030\ncursor = #FFcc00\t# yellow\n\n",
 		"half.theme":     "base = dark\nkeys = blue\ncolour = #ffffff\nnonsense\ntext = #12345\nicons = #aabbcc\n",
 		"nobase.theme":   "keys = #102030\n",
 		"dark.theme":     "base = nord\n",
@@ -372,6 +372,24 @@ func TestColorsPageDeleteInUse(t *testing.T) {
 	s.save()
 	if len(st.themes) != 1 || s.cfg.Theme.Name != "custom_1" || !slices.Contains(themeOrder, "custom_1") {
 		t.Errorf("log %v, files %v, theme %q", st.log, st.themes, s.cfg.Theme.Name)
+	}
+}
+
+// The rest is saved, the theme comes back to the list and the window stays open to say so
+func TestColorsPageDeleteFails(t *testing.T) {
+	s, st := colorsState(t)
+	st.kb = true
+	press(t, s, "lightness", settingsInput{dx: 1})
+	s.save()
+	press(t, s, "delete_theme", settingsInput{ctl: ctlConfirm})
+	st.themeErr = errors.New("read-only folder")
+	s.closeNext = true
+	s.save()
+	if s.dialog == nil || s.dialog.title != notDeletedTitle || s.closing || s.changed() || st.restarts != 2 {
+		t.Errorf("dialog %+v, closing %v, changed %v, %d restarts", s.dialog, s.closing, s.changed(), st.restarts)
+	}
+	if !slices.Contains(themeOrder, "custom_1") {
+		t.Error("the theme is not in the list")
 	}
 }
 

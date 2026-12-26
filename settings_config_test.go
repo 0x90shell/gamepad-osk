@@ -455,7 +455,7 @@ func TestOnScreenNamesTitleCase(t *testing.T) {
 		names = append(names, it.text)
 	}
 	names = append(names, noPadTitle, buttonText("dpad_up"), unsavedNote, noChangesNote, restartingNote, savedNote, nextStartNote,
-		noRestartNote, notBackNote, tookFileNote, movedTag, conflictTitle, notSavedTitle, keepMineChoice, useFileChoice,
+		noRestartNote, notBackNote, tookFileNote, movedTag, conflictTitle, notSavedTitle, notDeletedTitle, keepMineChoice, useFileChoice,
 		saveChoice, discardChoice, backChoice, dialogPickText, dialogBackText)
 	names = append(names, BuildSuperHint(cfg.Gamepad, "pad", p)[0].Label)
 	for _, n := range names {

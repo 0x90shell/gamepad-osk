@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -332,6 +333,61 @@ func TestRestartArgs(t *testing.T) {
 	}
 	if env[1] != startHiddenEnv+"=0" {
 		t.Errorf("restartArgs changed its input: %v", env)
+	}
+}
+
+// --theme with a theme that is gone stops a start, but not a restart: the settings window may have deleted it
+func TestApplyThemeFlag(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		restarted bool
+		want      string
+		fails     bool
+	}{
+		{"", false, "nord", false}, {"dracula", false, "dracula", false}, {"dracula", true, "dracula", false},
+		{"custom_9", false, "nord", true}, {"custom_9", true, "nord", false},
+	} {
+		cfg := DefaultConfig()
+		cfg.Theme.Name = "nord"
+		err := applyThemeFlag(&cfg, c.name, c.restarted)
+		if cfg.Theme.Name != c.want || (err != nil) != c.fails {
+			t.Errorf("%+v: theme %q, %v", c, cfg.Theme.Name, err)
+		}
+	}
+}
+
+// main itself, in a child, up to its check for a running keyboard: a listener stands in for one, so nothing opens
+func TestMainThemeGone(t *testing.T) {
+	if os.Getenv("OSK_MAIN_CHILD") == "1" {
+		ln, err := net.Listen("unix", sockPath) //nolint:noctx // a test
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			for {
+				if conn, err := ln.Accept(); err == nil {
+					_ = conn.Close()
+				}
+			}
+		}()
+		if !IPCSend("ping") {
+			t.Fatal("no stand-in keyboard")
+		}
+		os.Args = []string{"gamepad-osk", "--theme", "custom_9"}
+		main()
+		return
+	}
+	tmp, err := os.MkdirTemp("", "osk") // main exits before TestMain cleans up; short, for the socket path
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(tmp) })
+	for hidden, want := range map[string]string{"0": "unknown theme", "1": "already running"} {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestMainThemeGone$") //nolint:gosec,noctx // the test binary itself
+		cmd.Env = append(os.Environ(), "OSK_MAIN_CHILD=1", startHiddenEnv+"="+hidden, "TMPDIR="+tmp, "DISPLAY=", "WAYLAND_DISPLAY=")
+		if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), want) {
+			t.Errorf("%s=%s: %v, want %q in:\n%s", startHiddenEnv, hidden, err, want, out)
+		}
 	}
 }
 

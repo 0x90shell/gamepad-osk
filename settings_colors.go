@@ -233,16 +233,19 @@ func (s *settingsState) saveThemes() error {
 }
 
 // deleteThemes removes the files of deleted themes. reset has brought back one the config still names.
-func (s *settingsState) deleteThemes() {
+func (s *settingsState) deleteThemes() error {
+	var failed error
 	for _, name := range s.colors.removed() {
 		if err := s.store.removeTheme(name); err != nil {
 			log.Printf("Warning: cannot delete theme %s: %v", name, err)
+			failed = err
 			setCustomTheme(name, s.colors.saved[name])
 			sortThemes()
 			continue
 		}
 		delete(Themes, name)
 	}
+	return failed
 }
 
 // editedPart is the theme part the preview must show in use: Shift on or the blink.

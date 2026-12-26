@@ -117,7 +117,7 @@ func parseTheme(data string) (customTheme, []string, error) {
 		}
 		key, val, ok := strings.Cut(line, "=")
 		key, val = strings.ToLower(strings.TrimSpace(key)), strings.TrimSpace(val)
-		if i := strings.Index(val, " #"); i > 0 {
+		if i := strings.Index(strings.ReplaceAll(val, "\t", " "), " #"); i > 0 {
 			val = strings.TrimSpace(val[:i]) // a comment
 		}
 		col, isColor := parseHexColor(val)
