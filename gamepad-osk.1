@@ -1,0 +1,169 @@
+.TH GAMEPAD-OSK 1 2026-12-26 "gamepad-osk 3.0.0" "User Commands"
+.SH NAME
+gamepad-osk \- on-screen keyboard driven by a gamepad
+.SH SYNOPSIS
+.B gamepad-osk
+.RI [ options ]
+.RI [ /dev/input/device ]
+.SH DESCRIPTION
+.B gamepad-osk
+shows a keyboard that you drive with a gamepad.
+It types into the focused app and never takes the focus.
+It also moves the mouse.
+It works on X11 and Wayland.
+.PP
+The pad reconnects on its own when it drops.
+.SH OPTIONS
+.TP
+.BR \-\-device ", " \-d " \fIPATH\fR"
+Use this input device.
+Without it the app takes
+.B device
+from the config, then the first gamepad it finds.
+.TP
+.BR \-\-theme ", " \-t " \fINAME\fR"
+Use this color theme.
+.B \-\-help
+lists them.
+.TP
+.BR \-\-config ", " \-c " \fIPATH\fR"
+Read and write only this config file.
+It must exist.
+.TP
+.B \-\-toggle
+Show or hide the running keyboard.
+Starts one if none runs.
+.TP
+.B \-\-daemon
+Start hidden.
+The close button then hides the keyboard instead of quitting.
+.TP
+.B \-\-settings
+Open the settings window.
+It works with the pad only.
+.TP
+.B \-\-setup
+Check device access, the udev rule, the input group, the config and the service.
+.TP
+.B \-\-setup \-\-install
+As a user: create your config and a user service, and turn on accents on GNOME.
+With sudo: write the udev rule and a user service for all users.
+Files that a package installed are left alone.
+.TP
+.BR \-\-verbose ", " \-v
+Log pad events, typed keys and the config.
+.TP
+.BR \-\-version ", " \-V
+Print the version and exit.
+.TP
+.BR \-\-help ", " \-h
+Show the options, themes and controls, with the buttons from your config.
+.SH CONTROLS
+These are the defaults.
+.TP
+.B Left stick, D-pad
+Choose a key.
+.TP
+.B A
+Press the key.
+Hold to repeat.
+.TP
+.B B
+Tap: close.
+Hold for 2 seconds: mouse mode.
+.TP
+.B X, Y, RT
+Backspace, Space, Enter.
+.TP
+.B LT
+Hold for Shift.
+With A held on a vowel, N, C or S: accents.
+.TP
+.B Left stick click
+Caps Lock, letters only.
+.TP
+.B Right stick
+Move the mouse.
+.TP
+.B RB, LB
+Left and right mouse click.
+.TP
+.B Start
+Move the keyboard to the top or bottom.
+.TP
+.B Theme key
+Tap: next theme.
+Hold for 2 seconds: settings window.
+.SS Mouse mode
+The keyboard shrinks to one line.
+The right stick moves the pointer and the left stick scrolls.
+RB is left click, LB right click and the left stick click is middle click.
+X is Back, Y is Forward and the D-pad sends arrow keys.
+Hold B to return to the keyboard, or tap it to close.
+.SS Toggle combo
+To show and hide the keyboard from the pad, set 2 to 4 buttons in the config:
+.PP
+.RS
+.nf
+[gamepad]
+toggle_combo = guide+a
+.fi
+.RE
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+An error, or
+.B \-\-setup
+found a problem.
+.SH ENVIRONMENT
+.TP
+.B XDG_CONFIG_HOME
+Where the config folder is, instead of
+.IR ~/.config .
+.SH FILES
+The first config found is used.
+.TP
+.I ~/.config/gamepad-osk/config
+Your config, created on the first run.
+.TP
+.I /etc/gamepad-osk/config
+Config for all users.
+On the first run, yours starts as a copy of it.
+.TP
+.I ~/.config/gamepad-osk/themes/*.theme
+Themes you made on the Colors page of the settings window.
+.TP
+.I /usr/share/gamepad-osk/config
+In the Arch packages: an example that explains every option.
+The app does not read it.
+.SH EXAMPLES
+Start the keyboard hidden at every login:
+.PP
+.RS
+.nf
+systemctl \-\-user enable \-\-now gamepad-osk
+.fi
+.RE
+.PP
+Show or hide it from a hotkey:
+.PP
+.RS
+.nf
+gamepad-osk \-\-toggle
+.fi
+.RE
+.SH NOTES
+If the pad does nothing or no keys arrive, run
+.BR "gamepad-osk \-\-setup" .
+.PP
+On GNOME, run
+.B gamepad-osk \-\-setup \-\-install
+without sudo, then log out and in.
+Without it, some apps show accents as codes.
+.PP
+Full guides: https://github.com/0x90shell/gamepad-osk/tree/main/docs
+.SH BUGS
+https://github.com/0x90shell/gamepad-osk/issues

@@ -87,7 +87,7 @@ Install the Fedora build dependencies there, build as in [From source](#from-sou
 
 NixOS: [gamepad-osk-flake](https://github.com/Furrociuos/gamepad-osk-flake) has a NixOS module. It is community maintained; this project does not review or test it.
 
-Packagers: set the Promptfont path with `go build -ldflags "-X main.promptFontPath=/path/to/promptfont.ttf"`. If the file is missing, the usual [font search](#promptfont) runs. Release notes mention any change to the default path.
+Packagers: set the Promptfont path with `go build -ldflags "-X main.promptFontPath=/path/to/promptfont.ttf"`. If the file is missing, the usual [font search](#promptfont) runs. Release notes mention any change to the default path. The man page is `gamepad-osk.1`.
 
 ## Promptfont
 
