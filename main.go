@@ -17,7 +17,7 @@ import (
 
 // releaseVersion is the last release. A git build adds the commit (withRevision).
 // -ldflags "-X main.version=..." replaces it.
-const releaseVersion = "2.1.1"
+const releaseVersion = "3.0.0"
 
 var version = releaseVersion
 
@@ -41,7 +41,7 @@ func init() {
 }
 
 // withRevision adds the git commit as semver build metadata, so a dev build isn't taken
-// for the release. The result is 2.1.1+git.0d08c62, or .modified with uncommitted changes.
+// for the release. The result is 3.0.0+git.0d08c62, or .modified with uncommitted changes.
 func withRevision(v, rev string, modified bool) string {
 	if rev == "" {
 		return v
