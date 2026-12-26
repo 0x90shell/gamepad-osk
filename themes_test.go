@@ -21,12 +21,8 @@ var retuned = map[string][]string{
 	"solarized_light": {"armed", "blink"},
 }
 
-// Each new theme meets the contrast floors with its own colors: labels 7:1 on every key fill and on
-// the background (status bar), Shift marks 4.5:1 and glyphs 3:1 on every key fill (so the renderer's
-// glyph nudge leaves them as set); the cursor 3:1 from the keys with a 4.5:1 label, also on the
-// popup's selected accent; armed pills 4.5:1; the blink 2:1 from the keys with its label 4.5:1; the
-// key shadow 1.3:1 from the background. The older themes are not held to these;
-// TestRetunedThemesReadable checks the parts retuned in some of them.
+// Each new theme meets the contrast floors (contrastChecks) with its own colors. The older themes are not
+// held to these; TestRetunedThemesReadable checks the parts retuned in some of them.
 func TestNewThemesReadable(t *testing.T) {
 	for _, name := range newThemes {
 		th, ok := Themes[name]
@@ -34,27 +30,11 @@ func TestNewThemesReadable(t *testing.T) {
 			t.Errorf("%s: missing", name)
 			continue
 		}
-		floor := func(what string, a, b Color, want float64) {
-			if got := contrastRatio(a, b); got < want {
-				t.Errorf("%s: %s %.2f:1, want %.1f", name, what, got, want)
+		for _, ch := range contrastChecks(th) {
+			if ch.low() {
+				t.Errorf("%s: %s %.2f:1, want %.1f", name, ch.what, ch.got, ch.want)
 			}
 		}
-		for _, fill := range []Color{th.KeyBg, th.FnKeyBg, th.ModifierBg} {
-			floor("key text", th.KeyText, fill, 7)
-			floor("Shift mark", th.ModifierText, fill, 4.5)
-			floor("glyph", th.GlyphColor, fill, 3)
-		}
-		floor("status bar text", th.KeyText, th.Bg, 7)
-		floor("key shadow", shadowColor(th), th.Bg, 1.3)
-		floor("cursor on the keys", th.HighlightBg, th.KeyBg, 3)
-		cursorText := readableText(c(255, 255, 255), th.HighlightBg)
-		floor("cursor label", cursorText, th.HighlightBg, 4.5)
-		floor("popup selected accent", readableText(c(255, 255, 255), th.AccentHighlightBg), th.AccentHighlightBg, 4.5)
-		floor("armed pill", th.ModifierActiveText, th.ModifierActiveBg, 4.5)
-		blink := flashColor(th)
-		floor("blink on the keys", blink, th.KeyBg, 2)
-		floor("blink label", readableText(cursorText, blink), blink, 4.5)
-		floor("popup text", th.AccentPopupText, th.AccentPopupBg, 7)
 	}
 }
 

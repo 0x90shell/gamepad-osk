@@ -73,7 +73,7 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 			return w
 		}
 		tagW, _ := TTF3GetStringSize(r.fontSmall, movedTag)
-		room := valueRoom(rc.W-2*in, width(rowLabels[row.key]), vr.W, tagW, in, s.moved[row.key])
+		room := valueRoom(rc.W-2*in, width(rowLabels[row.key]), vr.W, tagW, in, s.moved[row.key] || row.swatch != nil)
 		value = fitText(value, room, width)
 		r.renderText(r.font, value, tc, vr.f(), AlignRight)
 		if s.moved[row.key] {
@@ -82,6 +82,20 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 				mc = tc // readable on the cursor color
 			}
 			r.renderText(r.fontSmall, movedTag, mc, vr.f(), AlignLeft)
+		}
+		if row.swatch != nil {
+			h := rc.H * 6 / 10
+			sw := irect{vr.X, rc.Y + (rc.H-h)/2, h * 2, h}
+			r.fillBorderedShape(sw.f(), keyRadius(h), row.swatch(&s.cfg), tc, 1, false)
+		}
+	}
+	if s.page == pageColors {
+		// in the first free row but one, away from the cells
+		if rc, warn := l.rows[len(s.pageRows())+1], s.colors.warning(&s.cfg); warn != "" {
+			r.renderText(r.font, fitText(warn, rc.W, func(s string) int32 {
+				w, _ := TTF3GetStringSize(r.font, s)
+				return w
+			}), t.KeyText, rc.f(), AlignCenter)
 		}
 	}
 

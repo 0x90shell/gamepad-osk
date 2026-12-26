@@ -16,9 +16,14 @@ func TestSettingsStatePages(t *testing.T) {
 	s.navigate(0, 1, false)
 	s.navigate(0, 1, false)
 	s.control(ctlNextPage, false)
+	if s.page != pageColors || s.focused().key != "theme" {
+		t.Fatalf("next page: page %d focus %q, want Colors on its first row", s.page, s.focused().key)
+	}
+	s.control(ctlNextPage, false)
 	if s.page != pagePad || s.focused().key != "controller" {
 		t.Errorf("next page: %d, focus %s", s.page, s.focused().key)
 	}
+	s.control(ctlPrevPage, false)
 	s.control(ctlPrevPage, false)
 	if s.focused().key != "key_shadow" {
 		t.Errorf("back on Look, focus %s, want the row left there (key_shadow)", s.focused().key)
@@ -330,8 +335,8 @@ func TestSettingsStateApply(t *testing.T) {
 		t.Errorf("down: focus %d", s.focus[pageLook])
 	}
 	s.apply(settingsInput{ctl: ctlNextPage, dy: 1})
-	if s.page != pagePad || s.focus[pagePad] != 0 {
-		t.Errorf("next page with a move: page %d focus %d, want the page only", s.page, s.focus[pagePad])
+	if s.page != pageColors || s.focus[pageColors] != 0 {
+		t.Errorf("next page with a move: page %d focus %d, want the page only", s.page, s.focus[pageColors])
 	}
 	s.apply(settingsInput{ctl: ctlBack})
 	if !s.closing {

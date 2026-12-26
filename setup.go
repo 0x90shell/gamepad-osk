@@ -321,6 +321,7 @@ func runDiagnose(configPath string) int {
 	if cfgPath := configSource.Path; cfgPath != "" {
 		problems := checkConfigFile(cfgPath)
 		problems = append(problems, checkConfig(cfg)...)
+		problems = append(problems, themeFileNotes...)
 		if len(problems) > 0 {
 			fmt.Printf("  %-14s %s %s\n", "config", colorYellow("[!]"), cfgPath)
 			for _, issue := range problems {

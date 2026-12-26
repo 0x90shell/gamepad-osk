@@ -69,6 +69,9 @@ func runSettings(configFlag, deviceFlag string) int {
 	if src.load == "" {
 		src.load = configFile() // no keyboard told us: the file it would read
 	}
+	for _, n := range loadCustomThemes(themesDir(src.save)) {
+		log.Printf("Warning: %s", n)
+	}
 	// the file Save will edit, read once (else the load file, else the
 	// defaults); nothing is created or migrated by opening the window
 	file, err := readSaveFile(src.save, src.load)
@@ -110,6 +113,14 @@ func (w *settingsWindow) write(f saveFile, changes []configChange) error {
 
 func (w *settingsWindow) keyboard() bool {
 	return w.hold != nil && w.src.keyboardFile && (w.hold.Held() || w.hold.Restarting())
+}
+
+func (w *settingsWindow) writeTheme(name string, ct customTheme) error {
+	return writeThemeFile(themesDir(w.src.save), name, ct)
+}
+
+func (w *settingsWindow) removeTheme(name string) error {
+	return removeThemeFile(themesDir(w.src.save), name)
 }
 
 func (w *settingsWindow) restart() { w.hold.Restart(w.note) }
@@ -171,8 +182,8 @@ func (w *settingsWindow) run() error {
 		return err
 	}
 	pad := settingsPad(u)
-	look := windowLook(w.cfg)
-	rend := NewRenderer(renderer, GetTheme(look.theme), u, pad, fnt)
+	look, lookTheme := windowLook(w.cfg), GetTheme(w.cfg.Theme.Name)
+	rend := NewRenderer(renderer, lookTheme, u, pad, fnt)
 	defer rend.Destroy()
 	rend.keyShadow, rend.roundKeys = look.shadow, look.round
 	monW := w.src.monW
@@ -258,10 +269,10 @@ func (w *settingsWindow) run() error {
 			Debugf("Settings pad test: %s", s) // what a test can see lit
 			lastTest = s
 		}
-		if l := windowLook(state.orig); l != look {
+		if l, th := windowLook(state.orig), state.colors.savedTheme(state.orig.Theme.Name); l != look || th != lookTheme {
 			// a Save or Use File took a new look: the window wears it, as the keyboard will
-			look = l
-			rend.theme = GetTheme(l.theme)
+			look, lookTheme = l, th
+			rend.theme = th
 			rend.setTextColors()
 			rend.flushTexCache()
 			rend.keyShadow, rend.roundKeys = l.shadow, l.round
@@ -284,7 +295,7 @@ func (w *settingsWindow) run() error {
 			rend.dirtyFrames--
 			// the preview renders to its own target first, then the window's frame
 			if state.page != pageTest {
-				prev.update(previewKey{cfg: pictureConfig(state.cfg), pad: snap.pad, monW: monW,
+				prev.update(previewKey{cfg: pictureConfig(state.cfg), theme: GetTheme(state.cfg.Theme.Name), part: state.editedPart(), pad: snap.pad, monW: monW,
 					daemon: w.src.daemon, boxW: l.preview.W, boxH: l.preview.H})
 			}
 			if b := drawSettings(rend, l, state, snap, padView); b != nil {
