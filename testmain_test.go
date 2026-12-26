@@ -28,7 +28,10 @@ func TestMain(m *testing.M) {
 	for _, v := range []string{"SUDO_USER", "SUDO_UID", "SUDO_GID"} {
 		_ = os.Unsetenv(v)
 	}
-	sockPath = initSockPath() // computed at package init, from the real XDG_RUNTIME_DIR
+	sockPath = initSockPath()                                          // computed at package init, from the real XDG_RUNTIME_DIR
+	x11KeyFor = func(_ string, _ rune, usual int) int { return usual } // not the layout of this desktop
+	waylandKeymap = func() string { return "" }
+	kwinLayout = func() int { return -1 }
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)

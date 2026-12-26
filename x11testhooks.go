@@ -162,6 +162,17 @@ static void test_set_caps(int on) {
     XSync(tdisplay(), False);
 }
 
+static void test_set_key(int keycode, unsigned long sym) {
+    KeySym s = sym;
+    XChangeKeyboardMapping(tdisplay(), keycode, 1, &s, 1);
+    XSync(tdisplay(), False);
+}
+
+static void test_set_group(int group) {
+    XkbLockGroup(tdisplay(), XkbUseCoreKbd, (unsigned)group);
+    XSync(tdisplay(), False);
+}
+
 static int test_caps(void) {
     XkbStateRec state;
     XkbGetState(tdisplay(), XkbUseCoreKbd, &state);
@@ -211,9 +222,11 @@ func testKeysyms(keycode int) (plain, shifted uint) {
 	C.test_keysyms_changed()
 	return uint(C.test_keysym(C.int(keycode), 0)), uint(C.test_keysym(C.int(keycode), 1))
 }
-func testFillKeycodes()  { C.test_fill_keycodes() }
-func testSetCaps(on int) { C.test_set_caps(C.int(on)) }
-func testCaps() bool     { return C.test_caps() != 0 }
+func testFillKeycodes()                { C.test_fill_keycodes() }
+func testSetCaps(on int)               { C.test_set_caps(C.int(on)) }
+func testSetKey(keycode int, sym uint) { C.test_set_key(C.int(keycode), C.ulong(sym)) }
+func testSetGroup(g int)               { C.test_set_group(C.int(g)) }
+func testCaps() bool                   { return C.test_caps() != 0 }
 
 func testXError(keys x11Keymap)        { C.test_x_error(keys.(*x11Display).d) }
 func testErrorHandler() unsafe.Pointer { return C.test_error_handler() }

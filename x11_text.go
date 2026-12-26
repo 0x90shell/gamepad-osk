@@ -22,7 +22,7 @@ typedef struct {
     void **classes;
 } xa_device;
 
-// xa_reads_device reports whether X takes keys from the input device called name.
+// xa_reads_device returns the id of the input device called name if X takes keys from it. 0: it does not.
 static int xa_reads_device(Display *d, const char *name) {
     static int (*version)(Display *, int *, int *);
     static xa_device *(*query)(Display *, int, int *);
@@ -43,7 +43,7 @@ static int xa_reads_device(Display *d, const char *name) {
     xa_device *devices = query(d, XA_ALL_DEVICES, &n);
     if (!devices) return 0;
     for (int i = 0; i < n; i++)
-        if (devices[i].use == XA_SLAVE_KEYBOARD && devices[i].enabled && strcmp(devices[i].name, name) == 0) found = 1;
+        if (devices[i].use == XA_SLAVE_KEYBOARD && devices[i].enabled && strcmp(devices[i].name, name) == 0) found = devices[i].deviceid;
     release(devices);
     return found;
 }
@@ -119,6 +119,30 @@ static void xa_set_caps(Display *d, int on) {
     XkbLockModifiers(d, XkbUseCoreKbd, LockMask, on ? LockMask : 0);
     XSync(d, False);
 }
+
+static int xa_gives(XkbDescPtr map, int keycode, int group, KeySym sym) {
+    int groups = XkbKeyNumGroups(map, keycode);
+    return groups > 0 && XkbKeySymEntry(map, keycode, 0, group % groups) == sym;
+}
+
+// xa_key_for finds the key that gives sym without Shift on the keyboard called device: usual if it does.
+// The layout in use comes first, then the others: with a Russian one in use, apps read Ctrl+Z from a Latin one.
+// 0: no key does.
+static int xa_key_for(Display *d, int device, unsigned long sym, int usual) {
+    XkbStateRec state;
+    if (XkbGetState(d, XkbUseCoreKbd, &state) != Success) return 0;
+    XkbDescPtr map = XkbGetMap(d, XkbKeyTypesMask | XkbKeySymsMask, (unsigned)device);
+    if (!map) return 0;
+    int found = 0;
+    for (int i = -1; i < XkbNumKbdGroups && !found; i++) {
+        int group = i < 0 ? state.group : i;
+        if (xa_gives(map, usual, group, sym)) found = usual;
+        for (int kc = map->min_key_code; kc <= map->max_key_code && !found; kc++)
+            if (xa_gives(map, kc, group, sym)) found = kc;
+    }
+    XkbFreeKeyboard(map, 0, True);
+    return found;
+}
 */
 import "C"
 
@@ -176,23 +200,52 @@ func x11Keysym(codepoint int) uint {
 // Variables so tests can fake them.
 var (
 	openX11Keymap = func() x11Keymap { return connectX11(uinputName) }
+	x11KeyFor     = findX11Key
 	x11KeyHold    = 30 * time.Millisecond // a busy app reads the key late, and must still find the character
 	x11KeyAfter   = 50 * time.Millisecond
 )
 
-// connectX11 returns nil unless a real X server reads the keyboard called device: XWayland does not.
-func connectX11(device string) x11Keymap {
-	d := C.xa_open()
-	if d == nil {
-		return nil
+// openX11 returns nil unless a real X server reads the keyboard called device: XWayland does not.
+func openX11(device string) (d *C.Display, id C.int) {
+	if d = C.xa_open(); d == nil {
+		return nil, 0
 	}
 	name := C.CString(device)
 	defer C.free(unsafe.Pointer(name))
-	if C.xa_is_xwayland(d) != 0 || C.xa_reads_device(d, name) == 0 {
+	if C.xa_is_xwayland(d) == 0 {
+		id = C.xa_reads_device(d, name)
+	}
+	if id == 0 {
 		C.xa_close(d)
+		return nil, 0
+	}
+	return d, id
+}
+
+func connectX11(device string) x11Keymap {
+	d, _ := openX11(device)
+	if d == nil {
 		return nil
 	}
 	return &x11Display{d: d}
+}
+
+func onX11() bool {
+	return os.Getenv("WAYLAND_DISPLAY") == "" && os.Getenv("DISPLAY") != ""
+}
+
+// findX11Key returns the key that types char on the keyboard called device, or usual if it can't tell.
+func findX11Key(device string, char rune, usual int) int {
+	d, id := openX11(device)
+	if d == nil {
+		return usual
+	}
+	defer C.xa_close(d)
+	key := C.xa_key_for(d, id, C.ulong(char), C.int(usual+8))
+	if key == 0 || C.xa_has_failed(d) != 0 {
+		return usual
+	}
+	return int(key) - 8
 }
 
 // usesInputMethod reports IBus, Fcitx or another input method: they get the keys first, and what they make of a
@@ -208,7 +261,7 @@ func usesInputMethod() bool {
 
 // typeX11 types through a spare key of the X keyboard map, which holds the character for a moment.
 func (inj *Injector) typeX11(codepoint int) bool {
-	if os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("DISPLAY") == "" || usesInputMethod() {
+	if !onX11() || usesInputMethod() {
 		return false
 	}
 	keys := openX11Keymap()

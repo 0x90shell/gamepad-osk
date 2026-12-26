@@ -52,49 +52,68 @@ static void (*ei_ping_send)(void *);
 static void *(*ei_ping_free)(void *);
 static void *(*ei_free)(void *);
 
-static int load_symbols(void) {
-    static int state = 0; // 1 loaded, -1 missing
-    if (state) return state > 0;
-    state = -1;
-    void *bus = dlopen("libsystemd.so.0", RTLD_NOW | RTLD_LOCAL);
-    if (!bus) bus = dlopen("libelogind.so.0", RTLD_NOW | RTLD_LOCAL);
-    void *ei = dlopen("libei.so.1", RTLD_NOW | RTLD_LOCAL);
-    if (!bus || !ei) return 0;
-    struct { void *lib; const char *name; void *fn; } syms[] = {
-        {bus, "sd_bus_open_user", &bus_open_user},
-        {bus, "sd_bus_set_method_call_timeout", &bus_set_timeout},
-        {bus, "sd_bus_call_method", &bus_call},
-        {bus, "sd_bus_message_read", &bus_read},
-        {bus, "sd_bus_message_unref", &bus_message_unref},
-        {bus, "sd_bus_close_unref", &bus_close_unref},
-        {ei, "ei_new_sender", &ei_new},
-        {ei, "ei_configure_name", &ei_name},
-        {ei, "ei_setup_backend_fd", &ei_setup_fd},
-        {ei, "ei_get_fd", &ei_fd},
-        {ei, "ei_dispatch", &ei_dispatch_},
-        {ei, "ei_get_event", &ei_event},
-        {ei, "ei_event_get_type", &ei_event_type},
-        {ei, "ei_event_get_seat", &ei_event_seat},
-        {ei, "ei_event_get_device", &ei_event_device},
-        {ei, "ei_event_unref", &ei_event_free},
-        {ei, "ei_seat_has_capability", &ei_seat_has},
-        {ei, "ei_seat_bind_capabilities", &ei_seat_bind},
-        {ei, "ei_device_has_capability", &ei_device_has},
-        {ei, "ei_device_start_emulating", &ei_start},
-        {ei, "ei_device_text_utf8", &ei_text}, // libei 1.6
-        {ei, "ei_device_frame", &ei_frame},
-        {ei, "ei_device_stop_emulating", &ei_stop},
-        {ei, "ei_now", &ei_clock},
-        {ei, "ei_new_ping", &ei_ping_new},
-        {ei, "ei_ping", &ei_ping_send},
-        {ei, "ei_ping_unref", &ei_ping_free},
-        {ei, "ei_unref", &ei_free},
-    };
-    for (size_t i = 0; i < sizeof syms / sizeof *syms; i++) {
-        void *p = dlsym(syms[i].lib, syms[i].name);
+typedef struct { const char *name; void *fn; } symbol;
+
+static int find_symbols(void *lib, const symbol *syms, size_t n) {
+    for (size_t i = 0; i < n; i++) {
+        void *p = dlsym(lib, syms[i].name);
         if (!p) return 0;
         memcpy(syms[i].fn, &p, sizeof p);
     }
+    return 1;
+}
+
+static int load_bus(void) {
+    static int state = 0; // 1 loaded, -1 missing
+    if (state) return state > 0;
+    state = -1;
+    void *lib = dlopen("libsystemd.so.0", RTLD_NOW | RTLD_LOCAL);
+    if (!lib) lib = dlopen("libelogind.so.0", RTLD_NOW | RTLD_LOCAL);
+    if (!lib) return 0;
+    const symbol syms[] = {
+        {"sd_bus_open_user", &bus_open_user},
+        {"sd_bus_set_method_call_timeout", &bus_set_timeout},
+        {"sd_bus_call_method", &bus_call},
+        {"sd_bus_message_read", &bus_read},
+        {"sd_bus_message_unref", &bus_message_unref},
+        {"sd_bus_close_unref", &bus_close_unref},
+    };
+    if (!find_symbols(lib, syms, sizeof syms / sizeof *syms)) return 0;
+    state = 1;
+    return 1;
+}
+
+static int load_symbols(void) {
+    static int state = 0; // as in load_bus
+    if (state) return state > 0;
+    state = -1;
+    void *lib = load_bus() ? dlopen("libei.so.1", RTLD_NOW | RTLD_LOCAL) : NULL;
+    if (!lib) return 0;
+    const symbol syms[] = {
+        {"ei_new_sender", &ei_new},
+        {"ei_configure_name", &ei_name},
+        {"ei_setup_backend_fd", &ei_setup_fd},
+        {"ei_get_fd", &ei_fd},
+        {"ei_dispatch", &ei_dispatch_},
+        {"ei_get_event", &ei_event},
+        {"ei_event_get_type", &ei_event_type},
+        {"ei_event_get_seat", &ei_event_seat},
+        {"ei_event_get_device", &ei_event_device},
+        {"ei_event_unref", &ei_event_free},
+        {"ei_seat_has_capability", &ei_seat_has},
+        {"ei_seat_bind_capabilities", &ei_seat_bind},
+        {"ei_device_has_capability", &ei_device_has},
+        {"ei_device_start_emulating", &ei_start},
+        {"ei_device_text_utf8", &ei_text}, // libei 1.6
+        {"ei_device_frame", &ei_frame},
+        {"ei_device_stop_emulating", &ei_stop},
+        {"ei_now", &ei_clock},
+        {"ei_new_ping", &ei_ping_new},
+        {"ei_ping", &ei_ping_send},
+        {"ei_ping_unref", &ei_ping_free},
+        {"ei_unref", &ei_free},
+    };
+    if (!find_symbols(lib, syms, sizeof syms / sizeof *syms)) return 0;
     state = 1;
     return 1;
 }
@@ -192,6 +211,21 @@ static int kwin_text_send(kwin_text *k, const char *utf8) {
     }
     return 1;
 }
+
+// kwin_layout returns the place of the keyboard layout in use, -1 if KWin does not answer.
+static int kwin_layout(void) {
+    void *bus = NULL, *reply = NULL;
+    uint32_t layout;
+    int found = -1;
+    if (!load_bus() || bus_open_user(&bus) < 0) return -1;
+    bus_set_timeout(bus, KWIN_CALL_MS * 1000);
+    if (bus_call(bus, "org.kde.keyboard", "/Layouts", "org.kde.KeyboardLayouts", "getLayout", NULL, &reply, "") >= 0) {
+        if (bus_read(reply, "u", &layout) > 0 && layout < 32) found = (int)layout;
+        bus_message_unref(reply);
+    }
+    bus_close_unref(bus);
+    return found;
+}
 */
 import "C"
 
@@ -222,6 +256,7 @@ var (
 		return nil
 	}
 	waylandFocused = readWaylandFocused
+	kwinLayout     = func() int { return int(C.kwin_layout()) }
 )
 
 // typeKWin types through KWin. The text reaches Wayland windows only, and KWin does not report a loss, so any
