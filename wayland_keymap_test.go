@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"slices"
 	"testing"
+	"time"
 )
 
 // usualKeys are the US places of the shortcut row's letters, changed by moved.
@@ -42,6 +43,7 @@ xkb_compat "x" { interpret Shift_L { action= SetMods(modifiers=Shift); }; };
 		{"on two keys, one the usual", `key <AD06> { [ z ] }; key <AB01> { [ z ] };`, KEY_Z},
 		{"on two keys", `key <AD06> { [ z ] }; key <AE01> { [ z ] };`, KEY_1},
 		{"a key with fewer layouts", `key <AD06> { [ z ] }; key <AE01> { symbols[1]= [ a ], symbols[2]= [ b ] };`, KEY_Y},
+		{"one layout, then a later key", `key <AD06> { [ z ] }; key <CAPS> { symbols[1]= [ a ], symbols[2]= [ z ] };`, KEY_Y},
 		{"unknown key", `key <AC99> { [ z ] };`, KEY_Z},
 		{"empty", ``, KEY_Z},
 	} {
@@ -100,6 +102,8 @@ func TestPressShortcutWayland(t *testing.T) {
 	}
 	defer func() { _ = r.Close() }()
 	waylandKeymap = func() string {
+		_ = r.SetReadDeadline(time.Now().Add(time.Second))
+		defer func() { _ = r.SetReadDeadline(time.Time{}) }()
 		var b [48]byte // Ctrl and its sync
 		if _, err := io.ReadFull(r, b[:]); err != nil {
 			t.Fatal(err)
