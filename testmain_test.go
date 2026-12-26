@@ -29,6 +29,7 @@ func TestMain(m *testing.M) {
 		_ = os.Unsetenv(v)
 	}
 	sockPath = initSockPath() // computed at package init, from the real XDG_RUNTIME_DIR
+	x11KeyFor = func(_ string, _ rune, usual int) int { return usual } // not the layout of this desktop
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)

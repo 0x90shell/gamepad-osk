@@ -189,13 +189,13 @@ func (kb *KeyboardState) PressCurrent(inj *Injector) {
 	if key.Label == "Paste" {
 		if kb.ShiftActive {
 			if inj != nil {
-				inj.PressKey(KEY_C, []int{KEY_LEFTCTRL})
+				inj.PressShortcut(KEY_C, []int{KEY_LEFTCTRL})
 			}
 			if !kb.ShiftHeld { // a held trigger keeps Shift on
 				kb.ShiftActive = false
 			}
 		} else if inj != nil {
-			inj.PressKey(KEY_V, []int{KEY_LEFTCTRL})
+			inj.PressShortcut(KEY_V, []int{KEY_LEFTCTRL})
 		}
 		kb.clearArmed()
 		return
@@ -262,7 +262,7 @@ func (kb *KeyboardState) PressCurrent(inj *Injector) {
 			mods = kb.armedMods()
 		}
 		if !kb.blockRisky(code) && inj != nil {
-			inj.PressKey(code, mods)
+			inj.PressShortcut(code, mods)
 		}
 		if !kb.ShiftHeld {
 			kb.ShiftActive = false

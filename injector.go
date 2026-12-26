@@ -158,6 +158,18 @@ func (inj *Injector) PressKey(code int, modifiers []int) {
 	inj.syn()
 }
 
+// shortcutChars are the letters of the shortcut row: on a French keyboard the key at Z's place types w.
+var shortcutChars = map[int]rune{KEY_Z: 'z', KEY_Y: 'y', KEY_X: 'x', KEY_A: 'a', KEY_C: 'c', KEY_V: 'v'}
+
+// PressShortcut is PressKey for a shortcut such as Undo: on X11 it presses the key that has the letter in the
+// keyboard layout in use.
+func (inj *Injector) PressShortcut(code int, modifiers []int) {
+	if char, ok := shortcutChars[code]; ok && onX11() {
+		code = x11KeyFor(uinputName, char, code)
+	}
+	inj.PressKey(code, modifiers)
+}
+
 func (inj *Injector) TypeUnicode(codepoint int) {
 	for _, m := range inj.accents {
 		if m(codepoint) {
