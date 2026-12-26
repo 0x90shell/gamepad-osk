@@ -175,6 +175,7 @@ func (inj *Injector) PressShortcut(code int, modifiers []int) {
 			inj.writeEvent(evKey, uint16(m), 1) //nolint:gosec // G115: evdev key codes fit in uint16
 		}
 		inj.syn()
+		time.Sleep(keyHoldDuration) // the compositor must see them before the request
 		code = keymapKeyFor(waylandKeymap(), char, code)
 	}
 	inj.PressKey(code, modifiers)

@@ -44,6 +44,8 @@ xkb_compat "x" { interpret Shift_L { action= SetMods(modifiers=Shift); }; };
 		{"on two keys", `key <AD06> { [ z ] }; key <AE01> { [ z ] };`, KEY_1},
 		{"a key with fewer layouts", `key <AD06> { [ z ] }; key <AE01> { symbols[1]= [ a ], symbols[2]= [ b ] };`, KEY_Y},
 		{"one layout, then a later key", `key <AD06> { [ z ] }; key <CAPS> { symbols[1]= [ a ], symbols[2]= [ z ] };`, KEY_Y},
+		{"hex", `key <AD06> {	[ 0x7a, 0x5a ] }; key <AB01> { [ 0x79, 0x59 ] };`, KEY_Y},
+		{"hex Unicode", `key <AD06> { symbols[1]= [ 0x100007a ], symbols[2]= [ 0x6d9 ] };`, KEY_Y},
 		{"unknown key", `key <AC99> { [ z ] };`, KEY_Z},
 		{"empty", ``, KEY_Z},
 	} {
@@ -58,7 +60,7 @@ xkb_compat "x" { interpret Shift_L { action= SetMods(modifiers=Shift); }; };
 	}
 }
 
-// The keymaps a compositor sends: libxkbcommon writes both.
+// Compositors send the form without --pretty: hex keysyms in newer versions of libxkbcommon.
 func TestRealKeymaps(t *testing.T) {
 	xkbcli, err := exec.LookPath("xkbcli")
 	if err != nil {
@@ -77,13 +79,17 @@ func TestRealKeymaps(t *testing.T) {
 		{layout: "us,fr", variant: ","},
 	} {
 		t.Run(tc.layout+tc.variant, func(t *testing.T) {
-			keymap, err := exec.Command(xkbcli, "compile-keymap", "--layout", tc.layout, "--variant", tc.variant).Output() //nolint:gosec,noctx // a test tool
-			if err != nil {
-				t.Skipf("xkbcli: %v", err)
-			}
-			for char, want := range usualKeys(tc.want) {
-				if got := keymapKeyFor(string(keymap), char, usualKeys(nil)[char]); got != want {
-					t.Errorf("%c on %d, want %d", char, got, want)
+			args := []string{"compile-keymap", "--layout", tc.layout, "--variant", tc.variant}
+			for _, form := range [][]string{args, append(slices.Clone(args), "--no-pretty")} {
+				keymap, err := exec.Command(xkbcli, form...).Output() //nolint:gosec,noctx // a test tool
+				if err != nil {
+					t.Logf("xkbcli %v: %v", form, err) // older versions have no --no-pretty
+					continue
+				}
+				for char, want := range usualKeys(tc.want) {
+					if got := keymapKeyFor(string(keymap), char, usualKeys(nil)[char]); got != want {
+						t.Errorf("%v: %c on %d, want %d", form, char, got, want)
+					}
 				}
 			}
 		})
