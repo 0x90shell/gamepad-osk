@@ -1,6 +1,6 @@
 # Themes and key style
 
-Set the theme with the Theme key, the settings window, `--theme` or the config. The [gallery](#gallery) shows all 90.
+Set the theme with the Theme key, the settings window, `--theme` or the config. The [gallery](#gallery) shows the 90 that come with it. You can also [make your own](#your-own-theme).
 
 ## Key style
 
@@ -23,6 +23,24 @@ legend = false       # true: lines under the keys saying what the other buttons 
 ![Each key_hints mode on an Xbox pad and a PlayStation pad](../assets/pad-looks.png)
 
 If your pad gets the generic icons, set `controller` in `[gamepad]`. Without [Promptfont](install.md#promptfont), every icon mode shows names.
+
+## Your own theme
+
+Open the settings window and go to the Colors page. Pick the theme to start from and a part of the keyboard, then set its hue, saturation and lightness. Hold X for small steps. The preview below shows the change.
+
+Built-in themes never change. Your first change to one makes a copy named `custom_1`, and Save keeps it. From then on it is in the theme list like any other.
+
+A line under the rows tells you when something gets hard to see. You can save it anyway, unless the text or the cursor is so close to the keys that you couldn't type.
+
+Each theme is a small file in the `themes` folder beside your config, usually `~/.config/gamepad-osk/themes/custom_1.theme`:
+
+```ini
+base = nord          # the built-in theme it starts from
+keys = #2b2440       # the parts you changed
+cursor = #ffcc00
+```
+
+The parts are `background`, `keys`, `special_keys`, `borders`, `text`, `small_text`, `cursor`, `shift_on`, `blink`, `icons` and `shadow`. You can write such a file by hand or share it. To rename a theme, rename the file (use `a-z`, `0-9` and `_`) and pick it again. `gamepad-osk --setup` lists any mistakes in these files.
 
 ## Gallery
 

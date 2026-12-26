@@ -16,12 +16,14 @@ const (
 	rowChoice rowKind = iota
 	rowToggle
 	rowSlider
+	rowAction // no value: confirm runs it
 )
 
-// Settings pages: the look, the pad and typing, the button mapping, the pad
-// test (no rows)
+// Settings pages: the look, the theme's colors, the pad and typing, the button
+// mapping, the pad test (no rows)
 const (
 	pageLook = iota
+	pageColors
 	pagePad
 	pageButtons
 	pageTest
@@ -38,6 +40,9 @@ type settingsRow struct {
 	set func(c *Config, v int)
 	// slider range and step
 	min, max, step int
+	run            func(c *Config)        // action: what confirm does
+	text           func(c *Config) string // action: a word where the others show a value
+	swatch         func(c *Config) Color  // a color shown by the value, or nil
 }
 
 // comboChoices: show/hide combos to pick from, empty = off
@@ -147,12 +152,20 @@ func mappingRow(orig *Config, a buttonAction) settingsRow {
 	return r
 }
 
-// settingsRows lists every row, in page order, for a window opened on orig
+// themeRow picks a theme. A name that is no theme, or a deleted one, cannot be picked again.
+func themeRow(page int) settingsRow {
+	choices := func(c *Config) []string { return withCurrent(themeOrder, c.Theme.Name) }
+	return settingsRow{key: "theme", page: page, kind: rowChoice, choices: choices,
+		get: func(c *Config) int { return slices.Index(choices(c), c.Theme.Name) },
+		set: func(c *Config, v int) { c.Theme.Name = choices(c)[v] },
+	}
+}
+
+// settingsRows lists every row but the Colors page's (themeEditor.rows), in page order, for a window opened on orig
 func settingsRows(orig Config) []settingsRow {
 	o := &orig
 	rows := []settingsRow{
-		choiceRow(o, "theme", pageLook, func(*Config) []string { return themeOrder },
-			func(c *Config) *string { return &c.Theme.Name }),
+		themeRow(pageLook),
 		choiceRow(o, "key_style", pageLook, fixed([]string{"square", "rounded"}),
 			func(c *Config) *string { return &c.Theme.KeyStyle }),
 		toggleRow("key_shadow", pageLook, func(c *Config) *bool { return &c.Theme.KeyShadow }),
@@ -220,8 +233,8 @@ func changeRow(r settingsRow, c *Config, dir int) {
 		r.set(c, 1-r.get(c))
 	case rowChoice:
 		// a choice refused (by assignButton or as invalid) changes nothing: step over it
-		before := *c
-		for i := 1; i < len(r.choices(c)) && *c == before; i++ {
+		was := r.get(c)
+		for i := 1; i < len(r.choices(c)) && r.get(c) == was; i++ {
 			n := len(r.choices(c))
 			r.set(c, ((r.get(c)+i*dir)%n+n)%n)
 		}
@@ -236,6 +249,7 @@ func changeRow(r settingsRow, c *Config, dir int) {
 			v -= r.step
 		}
 		r.set(c, min(r.max, max(r.min, v)))
+	case rowAction:
 	}
 }
 

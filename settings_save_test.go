@@ -222,10 +222,13 @@ type fakeStore struct {
 	wroteOn           []byte // the base text of the last write
 	kb                bool
 	restarts          int
+	themes            map[string]customTheme // the theme files
+	themeErr          error
+	log               []string // the writes in order
 }
 
 func newFakeStore(cfg Config) *fakeStore {
-	return &fakeStore{file: saveFile{path: "/fake/config", data: []byte("# mine\n"), cfg: cfg}}
+	return &fakeStore{file: saveFile{path: "/fake/config", data: []byte("# mine\n"), cfg: cfg}, themes: map[string]customTheme{}}
 }
 
 func (f *fakeStore) read() (saveFile, error) {
@@ -242,6 +245,7 @@ func (f *fakeStore) write(sf saveFile, changes []configChange) error {
 	if f.writeErr != nil {
 		return f.writeErr
 	}
+	f.log = append(f.log, "config")
 	f.writes++
 	f.wroteOn = sf.data
 	var b strings.Builder
@@ -254,6 +258,24 @@ func (f *fakeStore) write(sf saveFile, changes []configChange) error {
 
 func (f *fakeStore) keyboard() bool { return f.kb }
 func (f *fakeStore) restart()       { f.restarts++ }
+
+func (f *fakeStore) writeTheme(name string, ct customTheme) error {
+	if f.themeErr != nil {
+		return f.themeErr
+	}
+	f.log = append(f.log, "write "+name)
+	f.themes[name] = ct.clone()
+	return nil
+}
+
+func (f *fakeStore) removeTheme(name string) error {
+	if f.themeErr != nil {
+		return f.themeErr
+	}
+	f.log = append(f.log, "remove "+name)
+	delete(f.themes, name)
+	return nil
+}
 
 func savingState(t *testing.T) (*settingsState, *fakeStore) {
 	t.Helper()

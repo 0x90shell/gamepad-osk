@@ -384,7 +384,7 @@ func TestSettingsPages(t *testing.T) {
 			t.Errorf("page %d: %d rows, the layout draws %d", p, len(keys), settingsMaxRows)
 		}
 	}
-	if len(pageLabels) != len(want)+1 || pageLabels[pageTest] != "Pad Test" {
+	if len(pageLabels) != len(want)+2 || pageLabels[pageTest] != "Pad Test" {
 		t.Errorf("page labels %q for %d pages of rows and the pad test", pageLabels, len(want))
 	}
 }

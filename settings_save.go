@@ -3,6 +3,7 @@ package main
 // Save, its dialogs and closing with unsaved changes. No SDL here.
 
 import (
+	"errors"
 	"log"
 	"slices"
 	"strings"
@@ -20,6 +21,10 @@ func (s *settingsState) save() bool {
 		}
 		return true
 	}
+	if why := s.colors.unusable(); why != "" {
+		s.showError(errors.New(why))
+		return false
+	}
 	f, err := s.store.read()
 	if err != nil {
 		s.showError(err)
@@ -35,9 +40,14 @@ func (s *settingsState) save() bool {
 }
 
 // write saves the changes into f, then takes the file as written as the new
-// original and restarts the keyboard on it
+// original and restarts the keyboard on it. The config never names a theme
+// with no file: new themes are written before it, deleted ones go after it
 func (s *settingsState) write(f saveFile, changes []configChange) bool {
-	if err := s.store.write(f, changes); err != nil {
+	err := s.saveThemes()
+	if err == nil && len(changes) > 0 {
+		err = s.store.write(f, changes)
+	}
+	if err != nil {
 		s.showError(err)
 		return false
 	}
@@ -49,6 +59,8 @@ func (s *settingsState) write(f saveFile, changes []configChange) bool {
 	}
 	s.reset(saved, saved)
 	clear(s.moved)
+	s.deleteThemes()
+	s.colors.markSaved()
 	if s.closeNext {
 		s.closing = true
 	}
@@ -185,6 +197,9 @@ func keepMine(orig, cfg, disk Config) []configChange {
 // do not conflict; nothing is written
 func (s *settingsState) takeFile(disk Config) {
 	orig, cfg, taken := useFile(s.orig, s.cfg, disk, fileChanges(s.orig, disk, s.cfg))
+	if taken["theme.name"] {
+		s.colors.undo(s.cfg.Theme.Name)
+	}
 	s.reset(orig, cfg)
 	for k := range s.moved {
 		if taken["gamepad.buttons."+k] {

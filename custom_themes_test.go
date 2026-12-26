@@ -1,0 +1,501 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// noCustomThemes leaves the built-in themes alone after a test
+func noCustomThemes(t *testing.T) {
+	t.Helper()
+	reset := func() { loadCustomThemes(filepath.Join(t.TempDir(), "none")) }
+	reset()
+	t.Cleanup(func() {
+		loadCustomThemes("/nonexistent")
+		if len(Themes) != len(builtinThemes) || len(themeOrder) != len(builtinThemes) {
+			t.Errorf("custom themes left behind: %d themes, %d in order", len(Themes), len(themeOrder))
+		}
+	})
+}
+
+func writeThemes(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestLoadCustomThemes(t *testing.T) {
+	noCustomThemes(t)
+	dir := t.TempDir()
+	writeThemes(t, dir, map[string]string{
+		"my_blue.theme":  "\ufeff# mine\nbase = Nord # a comment\nkeys=#102030\ncursor = #FFcc00  # yellow\n\n",
+		"half.theme":     "base = dark\nkeys = blue\ncolour = #ffffff\nnonsense\ntext = #12345\nicons = #aabbcc\n",
+		"nobase.theme":   "keys = #102030\n",
+		"dark.theme":     "base = nord\n",
+		"Bad Name.theme": "base = nord\n",
+		"notes.txt":      "base = nord\n",
+		".x.theme":       "base = nord\n",
+		"big.theme":      "base = nord\n" + strings.Repeat("#", maxThemeFile),
+	})
+	if err := os.Mkdir(filepath.Join(dir, "folder.theme"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	notes := strings.Join(loadCustomThemes(dir), "\n")
+
+	got := Themes["my_blue"]
+	want := Themes["nord"]
+	want.Name, want.KeyBg, want.AccentPopupBg = "my_blue", c(16, 32, 48), c(16, 32, 48)
+	want.HighlightBg, want.HighlightBorder, want.AccentHighlightBg = c(255, 204, 0), c(255, 204, 0), c(255, 204, 0)
+	if got != want {
+		t.Errorf("my_blue = %+v\nwant %+v", got, want)
+	}
+	if h := Themes["half"]; h.GlyphColor != c(0xaa, 0xbb, 0xcc) || h.KeyBg != Themes["dark"].KeyBg {
+		t.Errorf("half: a bad line must not stop the good ones: %+v", h)
+	}
+	if len(customThemes) != 2 || Themes["dark"].Name != "dark" || Themes["dark"].Bg != builtinThemes["dark"].Bg {
+		t.Errorf("custom themes %v, want my_blue and half", customThemes)
+	}
+	if !slices.IsSorted(themeOrder) || !slices.Contains(themeOrder, "my_blue") || len(themeOrder) != len(builtinThemes)+2 {
+		t.Errorf("themeOrder: %d names, sorted %v", len(themeOrder), slices.IsSorted(themeOrder))
+	}
+	for _, s := range []string{`half.theme line 2: keys = "blue"`, `half.theme line 3: unknown key "colour"`,
+		`half.theme line 4: "nonsense"`, `half.theme line 5: text`, "nobase.theme not used", "dark.theme not used: dark is a built-in",
+		"Bad Name.theme not used", "folder.theme not used: it is not a file", "big.theme not used: it is too large"} {
+		if !strings.Contains(notes, s) {
+			t.Errorf("no note has %q in:\n%s", s, notes)
+		}
+	}
+	if strings.Contains(notes, "my_blue") || strings.Contains(notes, "notes.txt") || strings.Contains(notes, ".x.") {
+		t.Errorf("a note on a good or other file:\n%s", notes)
+	}
+	if n := loadCustomThemes(filepath.Join(dir, "none")); len(n) != 0 || len(Themes) != len(builtinThemes) {
+		t.Errorf("no folder: notes %v, %d themes", n, len(Themes))
+	}
+}
+
+// Every part reads back what it set, in a file and in the theme
+func TestThemePartsRoundTrip(t *testing.T) {
+	ct := customTheme{base: "light", parts: map[string]Color{}}
+	for i, p := range themeParts {
+		ct.parts[p.key] = c(uint8(10*i+1), 2, 3)
+	}
+	got, notes, err := parseTheme(string(formatTheme(ct)))
+	if err != nil || len(notes) > 0 || !got.equal(ct) {
+		t.Errorf("read back %+v, notes %v, error %v; want %+v", got, notes, err, ct)
+	}
+	th := got.theme("x")
+	for _, p := range themeParts {
+		if p.get(th) != ct.parts[p.key] {
+			t.Errorf("%s = %v, want %v", p.key, p.get(th), ct.parts[p.key])
+		}
+	}
+	if th.Borderless || contrastRatio(th.ModifierActiveText, th.ModifierActiveBg) < minTextContrast {
+		t.Errorf("a border color shows the borders, and Shift's text stays readable: %+v", th)
+	}
+}
+
+func TestThemeFiles(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "gamepad-osk", "themes")
+	ct := customTheme{base: "nord", parts: map[string]Color{"keys": c(1, 2, 3)}}
+	if err := writeThemeFile(dir, "custom_1", ct); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "custom_1.theme")); string(b) != "base = nord\nkeys = #010203\n" { //nolint:gosec // G304: test file
+		t.Errorf("file: %q", b)
+	}
+	for range 2 { // a file already gone is no error
+		if err := removeThemeFile(dir, "custom_1"); err != nil {
+			t.Error(err)
+		}
+	}
+	if f, _ := os.ReadDir(dir); len(f) != 0 {
+		t.Errorf("left in the folder: %v", f)
+	}
+}
+
+func TestHSL(t *testing.T) {
+	for _, tc := range []struct {
+		col Color
+		hsl [3]int
+	}{
+		{c(255, 0, 0), [3]int{0, 100, 50}}, {c(0, 255, 0), [3]int{120, 100, 50}}, {c(0, 0, 255), [3]int{240, 100, 50}},
+		{c(255, 255, 0), [3]int{60, 100, 50}}, {c(255, 0, 255), [3]int{300, 100, 50}},
+		{c(0, 0, 0), [3]int{0, 0, 0}}, {c(255, 255, 255), [3]int{0, 0, 100}},
+	} {
+		if got := toHSL(tc.col); got != tc.hsl {
+			t.Errorf("toHSL(%v) = %v, want %v", tc.col, got, tc.hsl)
+		}
+		if got := fromHSL(tc.hsl); got != tc.col {
+			t.Errorf("fromHSL(%v) = %v, want %v", tc.hsl, got, tc.col)
+		}
+	}
+	near := func(a, b uint8) bool { return max(a, b)-min(a, b) <= 4 }
+	for name, th := range Themes {
+		for _, p := range themeParts {
+			a := p.get(th)
+			if b := fromHSL(toHSL(a)); !near(a.R, b.R) || !near(a.G, b.G) || !near(a.B, b.B) {
+				t.Errorf("%s %s: %v comes back as %v", name, p.key, a, b)
+			}
+		}
+	}
+}
+
+// Save never refuses a color change because of the theme it started from
+func TestBuiltinThemesUsable(t *testing.T) {
+	for name, th := range builtinThemes {
+		if why := unusableTheme(th); why != "" {
+			t.Errorf("%s: %s", name, why)
+		}
+		if th.Name != name {
+			t.Errorf("%s is named %q", name, th.Name)
+		}
+	}
+	bad := Themes["dark"]
+	bad.KeyText = bad.KeyBg
+	if unusableTheme(bad) == "" {
+		t.Error("text in the keys' color passes")
+	}
+	bad = Themes["dark"]
+	bad.HighlightBg = bad.KeyBg
+	if unusableTheme(bad) == "" {
+		t.Error("a cursor in the keys' color passes")
+	}
+	for _, fill := range []func(*Theme) *Color{func(t *Theme) *Color { return &t.FnKeyBg }, func(t *Theme) *Color { return &t.ModifierBg }} {
+		white := c(255, 255, 255)
+		bad = Theme{KeyText: c(0, 0, 0), Bg: white, KeyBg: white, FnKeyBg: white, ModifierBg: white, HighlightBg: c(200, 120, 0)}
+		*fill(&bad) = bad.HighlightBg
+		if !strings.Contains(unusableTheme(bad), "cursor") {
+			t.Error("a cursor in the color of Shift or the F keys passes")
+		}
+	}
+	bad = Themes["dark"]
+	bad.Bg = bad.KeyText
+	if unusableTheme(bad) == "" {
+		t.Error("text in the background's color passes")
+	}
+}
+
+// The config may name a theme from the folder beside it
+func TestConfigNamesCustomTheme(t *testing.T) {
+	isolateConfig(t)
+	noCustomThemes(t)
+	writeThemes(t, themesDir(UserConfigPath()), map[string]string{"mine.theme": "base = nord\nbad\n"})
+	writeThemes(t, filepath.Dir(UserConfigPath()), map[string]string{"config": "[theme]\nname = mine\n"})
+	cfg := ReadConfig("")
+	if cfg.Theme.Name != "mine" || GetTheme("mine").Name != "mine" || len(checkConfig(cfg)) != 0 {
+		t.Errorf("theme %q: %v", cfg.Theme.Name, checkConfig(cfg))
+	}
+	if len(themeFileNotes) != 1 {
+		t.Errorf("notes for --setup: %v", themeFileNotes)
+	}
+
+	other := filepath.Join(t.TempDir(), "other")
+	writeThemes(t, filepath.Dir(other), map[string]string{"other": "[theme]\nname = couch\n"})
+	writeThemes(t, themesDir(other), map[string]string{"couch.theme": "base = nord\n"})
+	if cfg := ReadConfig(other); len(checkConfig(cfg)) != 0 {
+		t.Errorf("--config: %v", checkConfig(cfg))
+	}
+	if _, ok := Themes["mine"]; ok {
+		t.Error("--config: the user config's themes are still there")
+	}
+}
+
+// colorsState is a window on the Colors page
+func colorsState(t *testing.T) (*settingsState, *fakeStore) {
+	t.Helper()
+	noCustomThemes(t)
+	s, st := savingState(t)
+	s.page = pageColors
+	return s, st
+}
+
+func focusRow(t *testing.T, s *settingsState, key string) {
+	t.Helper()
+	i := slices.IndexFunc(s.pageRows(), func(r settingsRow) bool { return r.key == key })
+	if i < 0 {
+		t.Fatalf("no row %q on page %d", key, s.page)
+	}
+	s.focus[s.page] = i
+}
+
+func press(t *testing.T, s *settingsState, key string, in settingsInput) {
+	t.Helper()
+	focusRow(t, s, key)
+	s.apply(in)
+}
+
+func TestColorsPageEditsBuiltin(t *testing.T) {
+	s, st := colorsState(t)
+	base := s.cfg.Theme.Name
+	if s.changed() {
+		t.Fatal("changed before any input")
+	}
+	press(t, s, "part", settingsInput{dx: 1})
+	if themeParts[s.colors.part].key != "keys" || s.changed() {
+		t.Fatalf("part right: %s, changed %v", themeParts[s.colors.part].key, s.changed())
+	}
+	old := Themes[base].KeyBg
+	press(t, s, "lightness", settingsInput{dx: 1, fine: true})
+	got := Themes["custom_1"]
+	if s.cfg.Theme.Name != "custom_1" || got.KeyBg == old || got.AccentPopupBg != got.KeyBg {
+		t.Fatalf("theme %q, keys %v (was %v)", s.cfg.Theme.Name, got.KeyBg, old)
+	}
+	if Themes[base].KeyBg != old || got.Bg != Themes[base].Bg {
+		t.Error("the built-in theme or another part changed")
+	}
+	if !s.changed() || s.titleNote() != unsavedNote {
+		t.Error("an edit is not shown as unsaved")
+	}
+	press(t, s, "lightness", settingsInput{dx: 1})
+	if len(customThemes) != 1 {
+		t.Errorf("a second change made another theme: %v", customThemes)
+	}
+	if !s.save() || strings.Join(st.log, ", ") != "write custom_1, config" || st.file.cfg.Theme.Name != "custom_1" {
+		t.Errorf("save: %v, config names %q", st.log, st.file.cfg.Theme.Name)
+	}
+	if s.changed() {
+		t.Error("still changed after Save")
+	}
+
+	// a change of colors only: the config is left alone, the keyboard restarts
+	st.log, st.kb = nil, true
+	press(t, s, "hue", settingsInput{dx: 1})
+	press(t, s, "saturation", settingsInput{dx: 1})
+	if s.colors.savedTheme("custom_1") == Themes["custom_1"] {
+		t.Error("the window would wear the edit before Save")
+	}
+	if !s.save() || strings.Join(st.log, ", ") != "write custom_1" || st.restarts != 1 {
+		t.Errorf("colors only: %v, %d restarts", st.log, st.restarts)
+	}
+	if s.colors.savedTheme("custom_1") != Themes["custom_1"] {
+		t.Error("the window keeps the old colors after Save")
+	}
+}
+
+// A gray keeps the hue the slider was set to, and the slider shows it
+func TestColorsPageGrayHue(t *testing.T) {
+	s, _ := colorsState(t)
+	s.cfg.Theme.Name = "dark"
+	s.colors.setSlider(&s.cfg, 1, 0)
+	name := s.cfg.Theme.Name
+	press(t, s, "hue", settingsInput{dx: 1})
+	h := s.colors.sliders(&s.cfg)[0]
+	press(t, s, "hue", settingsInput{dx: 1})
+	if got := s.colors.sliders(&s.cfg)[0]; got <= h || s.cfg.Theme.Name != name {
+		t.Errorf("hue of a gray: %d then %d", h, got)
+	}
+	want := s.colors.sliders(&s.cfg)[0]
+	press(t, s, "saturation", settingsInput{dx: 1})
+	if got := s.colors.sliders(&s.cfg)[0]; got != want {
+		t.Errorf("hue %d after adding saturation, want %d", got, want)
+	}
+}
+
+func TestColorsPageResetPart(t *testing.T) {
+	s, _ := colorsState(t)
+	base := s.cfg.Theme.Name
+	press(t, s, "reset_part", settingsInput{ctl: ctlConfirm})
+	if s.changed() {
+		t.Error("Reset Part on a built-in theme changed something")
+	}
+	press(t, s, "lightness", settingsInput{dx: 1})
+	press(t, s, "part", settingsInput{dx: 1})
+	press(t, s, "lightness", settingsInput{dx: 1})
+	press(t, s, "reset_part", settingsInput{dx: 1})
+	if len(customThemes["custom_1"].parts) != 2 {
+		t.Fatalf("parts %v; right on Reset Part must do nothing", customThemes["custom_1"].parts)
+	}
+	press(t, s, "reset_part", settingsInput{ctl: ctlConfirm})
+	if th := Themes["custom_1"]; th.KeyBg != Themes[base].KeyBg || th.Bg == Themes[base].Bg {
+		t.Errorf("after Reset Part: keys %v background %v", th.KeyBg, th.Bg)
+	}
+}
+
+func TestColorsPageDelete(t *testing.T) {
+	s, st := colorsState(t)
+	base := s.cfg.Theme.Name
+	press(t, s, "delete_theme", settingsInput{ctl: ctlConfirm})
+	if s.changed() {
+		t.Fatal("deleted a built-in theme")
+	}
+	press(t, s, "lightness", settingsInput{dx: 1})
+	press(t, s, "delete_theme", settingsInput{ctl: ctlConfirm})
+	if s.changed() || s.cfg.Theme.Name != base {
+		t.Fatalf("a new theme deleted before Save leaves %v, theme %q", customThemes, s.cfg.Theme.Name)
+	}
+	press(t, s, "lightness", settingsInput{dx: 1})
+	s.save()
+	st.log = nil
+	press(t, s, "delete_theme", settingsInput{ctl: ctlConfirm})
+	if len(st.log) != 0 || !s.changed() || slices.Contains(themeOrder, "custom_1") {
+		t.Errorf("before Save: wrote %v, changed %v", st.log, s.changed())
+	}
+	for _, r := range s.rows {
+		if r.key == "theme" && slices.Contains(r.choices(&s.cfg), "custom_1") {
+			t.Errorf("page %d still offers the deleted theme", r.page)
+		}
+	}
+	press(t, s, "lightness", settingsInput{dx: 1})
+	if s.cfg.Theme.Name != "custom_2" {
+		t.Errorf("a new theme took the name %q", s.cfg.Theme.Name)
+	}
+	if !s.save() || strings.Join(st.log, ", ") != "write custom_2, config, remove custom_1" {
+		t.Errorf("save: %v", st.log)
+	}
+	if _, ok := Themes["custom_1"]; ok || s.changed() || len(st.themes) != 1 {
+		t.Errorf("after Save: custom_1 there %v, changed %v, files %v", ok, s.changed(), st.themes)
+	}
+}
+
+// The file was changed by hand to use the theme deleted here: it stays
+func TestColorsPageDeleteInUse(t *testing.T) {
+	s, st := colorsState(t)
+	press(t, s, "lightness", settingsInput{dx: 1})
+	s.save()
+	s.cfg.Theme.Name = "nord"
+	s.save()
+	s.cfg.Theme.Name = "custom_1"
+	s.colors.deleteTheme(&s.cfg)
+	s.cfg.Theme.Name = "nord"
+	st.file.cfg.Theme.Name = "custom_1"
+	st.log = nil
+	s.save()
+	if len(st.themes) != 1 || s.cfg.Theme.Name != "custom_1" || !slices.Contains(themeOrder, "custom_1") {
+		t.Errorf("log %v, files %v, theme %q", st.log, st.themes, s.cfg.Theme.Name)
+	}
+}
+
+func TestColorsPageSaveErrors(t *testing.T) {
+	s, st := colorsState(t)
+	press(t, s, "lightness", settingsInput{dx: 1})
+	st.themeErr = errors.New("disk full")
+	if s.save() || s.dialog == nil || st.writes != 0 || !s.changed() {
+		t.Errorf("theme not written: dialog %v, config writes %d", s.dialog, st.writes)
+	}
+	st.themeErr, s.dialog = nil, nil
+	s.colors.part = themePartIndex("text")
+	s.colors.setColor(&s.cfg, Themes["custom_1"].KeyBg)
+	if s.save() || s.dialog == nil || len(st.log) != 0 || !strings.Contains(s.dialog.lines[0], "Custom 1: The text") {
+		t.Errorf("text in the keys' color was saved: %v %v", st.log, s.dialog)
+	}
+}
+
+// Use File takes the file's theme: the edits of the window's theme go, those of the others stay
+func TestColorsPageUseFile(t *testing.T) {
+	s, st := colorsState(t)
+	press(t, s, "lightness", settingsInput{dx: 1})
+	st.file.cfg.Theme.Name = "dracula"
+	s.save()
+	s.pick(useFileChoice)
+	if _, ok := Themes["custom_1"]; ok || s.cfg.Theme.Name != "dracula" || s.changed() || slices.Contains(themeOrder, "custom_1") {
+		t.Errorf("a new theme: %q, unsaved %v, custom themes %v", s.cfg.Theme.Name, s.changed(), customThemes)
+	}
+
+	press(t, s, "lightness", settingsInput{dx: 1})
+	s.save()
+	was := customThemes["custom_1"]
+	s.cfg.Theme.Name = "nord"
+	s.save()
+	s.cfg.Theme.Name = "custom_1"
+	press(t, s, "lightness", settingsInput{dx: 1})
+	st.file.cfg.Theme.Name = "dracula"
+	s.save()
+	s.pick(useFileChoice)
+	if got := customThemes["custom_1"]; !got.equal(was) || s.cfg.Theme.Name != "dracula" || s.changed() {
+		t.Errorf("a saved theme: %v, want %v; theme %q, unsaved %v", got, was, s.cfg.Theme.Name, s.changed())
+	}
+
+	press(t, s, "lightness", settingsInput{dx: 1})
+	name := s.cfg.Theme.Name
+	st.file.cfg.Theme.Legend = !s.orig.Theme.Legend
+	s.cfg.Theme.KeyStyle, st.file.cfg.Theme.KeyStyle = "rounded", "flat"
+	s.takeFile(st.file.cfg)
+	if s.cfg.Theme.Name != name || !s.changed() {
+		t.Errorf("a conflict elsewhere: theme %q, want %q; unsaved %v", s.cfg.Theme.Name, name, s.changed())
+	}
+	if _, ok := customThemes[name]; !ok {
+		t.Error("a conflict elsewhere dropped the new theme")
+	}
+}
+
+func TestContrastWarning(t *testing.T) {
+	s, _ := colorsState(t)
+	s.cfg.Theme.Name = "github_dark"
+	if w := s.colors.warning(&s.cfg); w != "" {
+		t.Errorf("a built-in theme: %q", w)
+	}
+	s.colors.part = themePartIndex("icons")
+	s.colors.setColor(&s.cfg, Themes["github_dark"].KeyBg)
+	if w := s.colors.warning(&s.cfg); w != "Hard to see: icons on the keys." {
+		t.Errorf("icons in the keys' color: %q", w)
+	}
+	s.colors.part = themePartIndex("text")
+	s.colors.setColor(&s.cfg, Themes["github_dark"].KeyBg)
+	if w := s.colors.warning(&s.cfg); w != unusableTheme(Themes["custom_1"]) || w == "" {
+		t.Errorf("text too: %q, want what Save would say", w)
+	}
+	// two parts
+	s.cfg.Theme.Name = "github_dark"
+	s.colors.part = themePartIndex("small_text")
+	s.colors.setColor(&s.cfg, Themes["github_dark"].KeyBg)
+	s.colors.part = themePartIndex("icons")
+	s.colors.setColor(&s.cfg, Themes["github_dark"].KeyBg)
+	if w := s.colors.warning(&s.cfg); w != "Hard to see: small text on the keys and 1 more." {
+		t.Errorf("small text and icons: %q", w)
+	}
+	// a weak spot the base has is not the user's doing
+	dark := Themes["light"]
+	if n := contrastWarnings(dark, dark); len(n) != 0 {
+		t.Errorf("a theme against itself: %v", n)
+	}
+}
+
+// A file that could not be read is not overwritten by a new theme
+func TestNewThemeName(t *testing.T) {
+	noCustomThemes(t)
+	dir := t.TempDir()
+	writeThemes(t, dir, map[string]string{"custom_1.theme": "base = nord\n", "custom_2.theme": "broken\n"})
+	loadCustomThemes(dir)
+	if n := newThemeEditor().newName(); n != "custom_3" {
+		t.Errorf("new name %q, want custom_3", n)
+	}
+}
+
+func TestColorsPageTexts(t *testing.T) {
+	s, _ := colorsState(t)
+	for i := range themeParts {
+		s.colors.part = i
+		for _, r := range s.pageRows() {
+			if rowLabels[r.key] == "" {
+				t.Errorf("%s: no label", r.key)
+			}
+			if v := valueText(r, &s.cfg); v == "" || strings.Contains(v, "_") || v == "?" {
+				t.Errorf("%s: value %q", r.key, v)
+			}
+			if r.swatch != nil && r.swatch(&s.cfg) != themeParts[i].get(GetTheme(s.cfg.Theme.Name)) {
+				t.Errorf("%s: wrong swatch", themeParts[i].key)
+			}
+		}
+		key := themeParts[i].key
+		if want := key == "shift_on" || key == "blink"; (s.editedPart() == key) != want {
+			t.Errorf("%s: preview shows %q", key, s.editedPart())
+		}
+	}
+	s.page = pageLook
+	if s.editedPart() != "" {
+		t.Error("the Look page's preview shows a part in use")
+	}
+	if n := len(s.colors.rows()); n+2 > settingsMaxRows {
+		t.Errorf("%d rows leave no room for the warning", n)
+	}
+}

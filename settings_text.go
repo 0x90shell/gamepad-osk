@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 )
 
-var pageLabels = []string{pageLook: "Look", pagePad: "Pad and Typing", pageButtons: "Buttons", pageTest: "Pad Test"}
+var pageLabels = []string{pageLook: "Look", pageColors: "Colors", pagePad: "Pad and Typing", pageButtons: "Buttons", pageTest: "Pad Test"}
 
 var rowLabels = map[string]string{
 	"theme":            "Theme",
@@ -42,6 +42,12 @@ var rowLabels = map[string]string{
 	"left_click":       "Left Click",
 	"right_click":      "Right Click",
 	"position_toggle":  textFlip,
+	"part":             "Part",
+	"hue":              "Hue",
+	"saturation":       "Saturation",
+	"lightness":        "Lightness",
+	"reset_part":       "Reset Part",
+	"delete_theme":     "Delete Theme",
 }
 
 // choiceTexts: words for config values, where the value itself is not one
@@ -55,7 +61,7 @@ var choiceTexts = map[string]map[string]string{
 
 // sliderUnits: what a slider's number counts
 var sliderUnits = map[string]string{
-	"opacity": "%", "scale": "%", "deadzone": "%",
+	"opacity": "%", "scale": "%", "deadzone": "%", "saturation": "%", "lightness": "%",
 	"long_press_ms": "ms", "mode_hold_ms": "ms", "repeat_delay_ms": "ms", "repeat_rate_ms": "ms",
 }
 
@@ -72,6 +78,8 @@ func valueText(r settingsRow, c *Config) string {
 			return fmt.Sprintf("%d %s", r.get(c), u)
 		}
 		return strconv.Itoa(r.get(c))
+	case rowAction:
+		return r.text(c)
 	case rowChoice:
 	}
 	i := r.get(c)
@@ -88,7 +96,7 @@ func choiceText(key string, page int, v string) string {
 	switch {
 	case v == "":
 		return "Off"
-	case key == "theme":
+	case key == "theme" || key == "part":
 		return themeTitle(v)
 	case key == "controller":
 		if p, ok := ControllerProfiles[v]; ok {

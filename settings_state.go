@@ -36,6 +36,8 @@ type saveStore interface {
 	write(f saveFile, changes []configChange) error
 	keyboard() bool // a running keyboard reads this file and can restart
 	restart()       // restarts it; the result comes back through restarted
+	writeTheme(name string, ct customTheme) error
+	removeTheme(name string) error
 }
 
 type dialogKind int
@@ -58,6 +60,7 @@ type settingsDialog struct {
 type settingsState struct {
 	orig, cfg Config
 	rows      []settingsRow
+	colors    *themeEditor
 	page      int
 	focus     []int           // the focused row on each page, kept across page changes
 	moved     map[string]bool // actions a swap moved since the window opened, shown until Save
@@ -70,7 +73,7 @@ type settingsState struct {
 }
 
 func newSettingsState(orig Config) *settingsState {
-	s := &settingsState{focus: make([]int, len(pageLabels)), moved: map[string]bool{}}
+	s := &settingsState{focus: make([]int, len(pageLabels)), moved: map[string]bool{}, colors: newThemeEditor()}
 	s.reset(orig, orig)
 	return s
 }
@@ -78,7 +81,8 @@ func newSettingsState(orig Config) *settingsState {
 // reset takes a new original and edit, as after a Save; the rows are built
 // again (a custom value joins the choices) and each page keeps its focus
 func (s *settingsState) reset(orig, cfg Config) {
-	s.orig, s.cfg, s.rows = orig, cfg, settingsRows(orig)
+	s.orig, s.cfg, s.rows = orig, cfg, append(settingsRows(orig), s.colors.rows()...)
+	s.colors.keep(cfg.Theme.Name)
 	shown := s.page
 	for p := range s.focus {
 		s.page = p
@@ -101,7 +105,9 @@ func (s *settingsState) pageRows() []settingsRow {
 func (s *settingsState) focused() settingsRow { return s.pageRows()[s.focus[s.page]] }
 
 // changed says whether Save would write anything
-func (s *settingsState) changed() bool { return len(configChanges(s.orig, s.cfg)) > 0 }
+func (s *settingsState) changed() bool {
+	return len(configChanges(s.orig, s.cfg)) > 0 || s.colors.changed()
+}
 
 // change steps the focused row; fine steps sliders by one grid unit
 func (s *settingsState) change(dir int, fine bool) {
@@ -138,6 +144,11 @@ func (s *settingsState) control(c settingsControl, fine bool) {
 	n := len(pageLabels)
 	switch c {
 	case ctlConfirm:
+		if rows := s.pageRows(); len(rows) > 0 && s.focused().kind == rowAction {
+			s.focused().run(&s.cfg)
+			s.note = ""
+			return
+		}
 		s.change(1, fine)
 	case ctlBack:
 		s.requestClose()

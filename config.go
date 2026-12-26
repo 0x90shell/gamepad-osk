@@ -610,6 +610,10 @@ func loadConfig(overridePath string, create bool) Config {
 
 	// Saves go to the --config file even if reading it fails
 	configSource.Path, configSource.FromFlag = overridePath, overridePath != ""
+	themeFileNotes = loadCustomThemes(themesDir(savePath()))
+	for _, n := range themeFileNotes {
+		log.Printf("Warning: %s", n) //nolint:gosec // G706: a file in the user's config folder
+	}
 	for _, p := range paths {
 		if _, err := os.Stat(p); err == nil { //nolint:gosec // G703: config paths are trusted
 			f, err := os.Open(p) //nolint:gosec // G304: config paths are trusted

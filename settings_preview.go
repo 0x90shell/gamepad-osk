@@ -17,6 +17,8 @@ type previewPad struct {
 // previewKey is everything that changes the preview's picture
 type previewKey struct {
 	cfg        Config
+	theme      Theme  // cfg's, with the edits
+	part       string // the theme part shown in use, see editedPart
 	pad        previewPad
 	monW       int32
 	daemon     bool
@@ -120,7 +122,7 @@ func (p *preview) update(k previewKey) bool {
 			return false
 		}
 		if p.rend == nil {
-			p.rend = NewRenderer(p.sdl, GetTheme(cfg.Theme.Name), unit, pad, f)
+			p.rend = NewRenderer(p.sdl, k.theme, unit, pad, f)
 		} else {
 			p.rend.flushTexCache() // text is cached by font pointer: a new font may reuse an old address
 			p.rend.closeFonts()
@@ -131,7 +133,7 @@ func (p *preview) update(k previewKey) bool {
 	rows, legendH := r.fitLegend(cfg, k.daemon, w, unit, pad)
 	h += legendH
 	r.unit, r.pad, r.statusH, r.legendRows = unit, pad, statusHeight(unit), rows
-	r.theme = GetTheme(cfg.Theme.Name)
+	r.theme = k.theme
 	r.keyShadow = cfg.Theme.KeyShadow
 	r.roundKeys = cfg.Theme.KeyStyle == "rounded"
 	r.layerOpacity = 0 // no see-through layer: opacity is shown when drawn
@@ -140,6 +142,12 @@ func (p *preview) update(k previewKey) bool {
 
 	kb := NewKeyboardState(p.layout)
 	padMarks(kb, cfg, prof, k.pad.sticks, k.daemon)
+	switch k.part {
+	case "shift_on":
+		kb.ShiftActive = true
+	case "blink":
+		kb.FlashKey(KEY_LEFTSHIFT)
+	}
 
 	if p.full == nil || p.w != w || p.h != h {
 		p.destroyTextures()
