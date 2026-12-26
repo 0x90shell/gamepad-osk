@@ -176,7 +176,7 @@ func (inj *Injector) PressShortcut(code int, modifiers []int) {
 		}
 		inj.syn()
 		time.Sleep(keyHoldDuration) // the compositor must see them before the request
-		code = keymapKeyFor(waylandKeymap(), char, code)
+		code = keymapKeyFor(waylandKeymap(), char, code, kwinLayout)
 	}
 	inj.PressKey(code, modifiers)
 }

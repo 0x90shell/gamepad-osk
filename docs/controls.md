@@ -34,7 +34,7 @@ These are blocked, because from the couch you'd have no way back. The status bar
 - Ctrl+Alt+Esc: on KDE, the next click kills the window it lands on.
 - Ctrl+Alt+Backspace: can end the whole X session.
 
-The labels are US. Undo, Redo, Cut, Select All, Copy and Paste still work with other layouts, such as French or German. On Wayland, if you switch between layouts that have a letter in different places, that shortcut presses the US key.
+The labels are US. Undo, Redo, Cut, Select All, Copy and Paste still work with other layouts, such as French or German. If you switch between layouts that have a letter in different places, this works on X11 and KDE Plasma. Other Wayland desktops don't say which layout is in use, so there that shortcut presses the US key.
 
 ## Mouse mode
 

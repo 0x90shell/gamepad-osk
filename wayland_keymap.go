@@ -54,9 +54,10 @@ func keymapSymbols(keymap string) map[int][]rune {
 	return keys
 }
 
-// keymapKeyFor returns the key that types char. Wayland does not tell which layout is in use, so if two layouts
-// have char on different keys, or none has it, it returns usual.
-func keymapKeyFor(keymap string, char rune, usual int) int {
+// keymapKeyFor returns the key that types char. The keymap does not tell which layout is in use, so if two layouts
+// have char on different keys, it asks inUse, which returns -1 if it can't tell. The answer is then usual, as it is
+// if no layout has char.
+func keymapKeyFor(keymap string, char rune, usual int, inUse func() int) int {
 	keys := keymapSymbols(keymap)
 	codes, layouts := []int{}, 0
 	for code, symbols := range keys {
@@ -64,27 +65,42 @@ func keymapKeyFor(keymap string, char rune, usual int) int {
 		layouts = max(layouts, len(symbols))
 	}
 	slices.Sort(codes)
-	gives := func(code, layout int) bool { // a key with fewer layouts starts over
-		s := keys[code]
-		return len(s) > 0 && s[layout%len(s)] == char
-	}
-	found := 0
-	for layout := range layouts {
-		key := usual
-		if !gives(usual, layout) {
-			i := slices.IndexFunc(codes, func(code int) bool { return gives(code, layout) })
-			if i < 0 { // such as Russian: apps then look in the other layouts
-				continue
-			}
-			key = codes[i]
+	keyIn := func(layout int) int { // 0 if the layout does not have char, such as Russian
+		gives := func(code int) bool { // a key with fewer layouts starts over
+			s := keys[code]
+			return len(s) > 0 && s[layout%len(s)] == char
 		}
-		if found != 0 && found != key {
+		if gives(usual) {
 			return usual
 		}
-		found = key
+		if i := slices.IndexFunc(codes, gives); i >= 0 {
+			return codes[i]
+		}
+		return 0
 	}
-	if found == 0 {
+	found, differ := 0, false
+	for layout := range layouts {
+		key := keyIn(layout)
+		if key == 0 { // apps then look in the other layouts
+			continue
+		}
+		if found == 0 {
+			found = key
+		}
+		differ = differ || key != found
+	}
+	switch {
+	case found == 0:
 		return usual
+	case !differ:
+		return found
+	}
+	layout := inUse()
+	if layout < 0 || layout >= layouts {
+		return usual
+	}
+	if key := keyIn(layout); key != 0 {
+		return key
 	}
 	return found
 }

@@ -21,6 +21,8 @@ func usualKeys(moved map[rune]int) map[rune]int {
 	return keys
 }
 
+func noLayout() int { return -1 }
+
 func TestKeymapKeyFor(t *testing.T) {
 	const codes = `xkb_keycodes "x" { minimum = 8; <AD06> = 29; <AB01> = 52; <AE01> = 10; <CAPS> = 66; alias <LatZ> = <AB01>; };
 xkb_compat "x" { interpret Shift_L { action= SetMods(modifiers=Shift); }; };
@@ -50,13 +52,44 @@ xkb_compat "x" { interpret Shift_L { action= SetMods(modifiers=Shift); }; };
 		{"empty", ``, KEY_Z},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := keymapKeyFor(codes+`xkb_symbols "x" { `+tc.symbols+" };", 'z', KEY_Z); got != tc.want {
+			if got := keymapKeyFor(codes+`xkb_symbols "x" { `+tc.symbols+" };", 'z', KEY_Z, noLayout); got != tc.want {
 				t.Errorf("z on %d, want %d", got, tc.want)
 			}
 		})
 	}
-	if got := keymapKeyFor("", 'z', KEY_Z); got != KEY_Z {
+	if got := keymapKeyFor("", 'z', KEY_Z, noLayout); got != KEY_Z {
 		t.Errorf("no keymap: %d, want %d", got, KEY_Z)
+	}
+}
+
+// The desktop is asked only when the layouts differ, and its answer decides.
+func TestKeymapLayoutInUse(t *testing.T) {
+	const codes = `<AD06> = 29; <AB01> = 52; <AE01> = 10; `
+	const german = codes + `key <AD06> { symbols[1]= [ y ], symbols[2]= [ Cyrillic_en ], symbols[3]= [ z ] };
+		key <AB01> { symbols[1]= [ z ], symbols[2]= [ Cyrillic_ya ], symbols[3]= [ y ] };`
+	const germanFirst = codes + `key <AD06> { symbols[1]= [ z ], symbols[2]= [ Cyrillic_en ], symbols[3]= [ y ] };
+		key <AB01> { symbols[1]= [ y ], symbols[2]= [ Cyrillic_ya ], symbols[3]= [ z ] };`
+	const alike = codes + `key <AD06> { symbols[1]= [ z ], symbols[2]= [ z ] };`
+	for _, tc := range []struct {
+		name, keymap       string
+		layout, want, asks int
+	}{
+		{"US in use", german, 0, KEY_Z, 1},
+		{"German in use", german, 2, KEY_Y, 1},
+		{"Russian in use", german, 1, KEY_Z, 1},
+		{"no answer", german, -1, KEY_Z, 1},
+		{"no such layout", germanFirst, 3, KEY_Z, 1},
+		{"Russian in use, German first", germanFirst, 1, KEY_Y, 1},
+		{"layouts agree", alike, 0, KEY_Y, 0},
+		{"no keymap", "", 0, KEY_Z, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			asks := 0
+			got := keymapKeyFor(tc.keymap, 'z', KEY_Z, func() int { asks++; return tc.layout })
+			if got != tc.want || asks != tc.asks {
+				t.Errorf("z on %d after %d questions, want %d after %d", got, asks, tc.want, tc.asks)
+			}
+		})
 	}
 }
 
@@ -87,7 +120,7 @@ func TestRealKeymaps(t *testing.T) {
 					continue
 				}
 				for char, want := range usualKeys(tc.want) {
-					if got := keymapKeyFor(string(keymap), char, usualKeys(nil)[char]); got != want {
+					if got := keymapKeyFor(string(keymap), char, usualKeys(nil)[char], noLayout); got != want {
 						t.Errorf("%v: %c on %d, want %d", form, char, got, want)
 					}
 				}
