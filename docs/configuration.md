@@ -19,7 +19,7 @@ Open it with `gamepad-osk --settings`, or hold the Theme key. It works with the 
 - Saving writes only what you changed and restarts the running keyboard.
 - On the Pad Test page, hold B or press LB and RB together to leave.
 - If the file changed while the window was open, choose Keep Mine or Use File.
-- Not in the window, so edit the file: `margin`, `panel_avoid`, `unit_size`, `padding`, `device`, `grab`, `swap_xy`, `swap_ab`, `accents`, `combo_period_ms`, and any toggle combo beyond the five it offers.
+- Not in the window, so edit the file: `margin`, `panel_avoid`, `unit_size`, `padding`, `device`, `grab`, `swap_xy`, `swap_ab`, `accents`, `combo_period_ms`, and any toggle combo beyond the four it offers.
 
 ## Which file is used
 
