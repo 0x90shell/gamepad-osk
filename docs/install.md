@@ -22,7 +22,7 @@ This installs everything: dependencies, service, udev rule and Promptfont. `/usr
 
 ## Pre-built binary (x86_64)
 
-Install SDL3, SDL3_ttf, wayland and libX11 from your distro. Ubuntu 24.04 and Debian 12 have no SDL3, so the binary does not start there. Download the binary from the [releases page](https://github.com/0x90shell/gamepad-osk/releases), then:
+Install SDL3, SDL3_ttf, wayland and libX11 from your distro. SDL3 is in the repos from Ubuntu 25.04 and Debian 13. The binary does not start without it. Download the binary from the [releases page](https://github.com/0x90shell/gamepad-osk/releases), then:
 
 ```bash
 chmod +x gamepad-osk
