@@ -161,11 +161,21 @@ func (inj *Injector) PressKey(code int, modifiers []int) {
 // shortcutChars are the letters of the shortcut row: on a French keyboard the key at Z's place types w.
 var shortcutChars = map[int]rune{KEY_Z: 'z', KEY_Y: 'y', KEY_X: 'x', KEY_A: 'a', KEY_C: 'c', KEY_V: 'v'}
 
-// PressShortcut is PressKey for a shortcut such as Undo: on X11 it presses the key that has the letter in the
-// keyboard layout in use.
+// PressShortcut is PressKey for a shortcut such as Undo: it presses the key that has the letter in the
+// desktop's keyboard layout.
 func (inj *Injector) PressShortcut(code int, modifiers []int) {
-	if char, ok := shortcutChars[code]; ok && onX11() {
+	char, ok := shortcutChars[code]
+	switch {
+	case ok && onX11():
 		code = x11KeyFor(uinputName, char, code)
+	case ok && os.Getenv("WAYLAND_DISPLAY") != "":
+		// Sway and others give the keymap of the keyboard used last: these presses make it ours.
+		// PressKey repeats them, which the kernel drops.
+		for _, m := range modifiers {
+			inj.writeEvent(evKey, uint16(m), 1) //nolint:gosec // G115: evdev key codes fit in uint16
+		}
+		inj.syn()
+		code = keymapKeyFor(waylandKeymap(), char, code)
 	}
 	inj.PressKey(code, modifiers)
 }

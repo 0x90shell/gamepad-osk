@@ -114,6 +114,61 @@ out:
     wl_display_disconnect(d);
     return sent;
 }
+
+static void vk_capabilities(void *data, struct wl_seat *s, uint32_t caps) { (void)s; *(uint32_t *)data = caps; }
+
+static const struct wl_seat_listener vk_seat = {.capabilities = vk_capabilities};
+
+// vk_keymap keeps a copy of the newest keymap in *data.
+static void vk_keymap(void *data, struct wl_keyboard *k, uint32_t format, int fd, uint32_t size) {
+    char **text = data;
+    (void)k;
+    void *p = format == WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1 && size ? mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0) : MAP_FAILED;
+    close(fd);
+    free(*text);
+    *text = p == MAP_FAILED ? NULL : strndup(p, size);
+    if (p != MAP_FAILED) munmap(p, size);
+}
+
+// These only come with the focus, which this connection never has.
+static void vk_enter(void *data, struct wl_keyboard *k, uint32_t n, struct wl_surface *s, struct wl_array *keys) {
+    (void)data; (void)k; (void)n; (void)s; (void)keys;
+}
+static void vk_leave(void *data, struct wl_keyboard *k, uint32_t n, struct wl_surface *s) { (void)data; (void)k; (void)n; (void)s; }
+static void vk_key(void *data, struct wl_keyboard *k, uint32_t n, uint32_t t, uint32_t key, uint32_t state) {
+    (void)data; (void)k; (void)n; (void)t; (void)key; (void)state;
+}
+static void vk_mods(void *data, struct wl_keyboard *k, uint32_t n, uint32_t down, uint32_t latched, uint32_t locked, uint32_t group) {
+    (void)data; (void)k; (void)n; (void)down; (void)latched; (void)locked; (void)group;
+}
+
+static const struct wl_keyboard_listener vk_keyboard = {
+    .keymap = vk_keymap, .enter = vk_enter, .leave = vk_leave, .key = vk_key, .modifiers = vk_mods};
+
+// vk_read_keymap returns the seat's keymap as text, which the caller frees, or NULL.
+static char *vk_read_keymap(void) {
+    struct wl_display *d = wl_display_connect(NULL);
+    if (!d) return NULL;
+    char *text = NULL;
+    uint32_t caps = 0;
+    vk_globals g = {0};
+    struct wl_registry *r = wl_display_get_registry(d);
+    wl_registry_add_listener(r, &vk_registry, &g);
+    if (vk_sync(d) && g.seat) {
+        wl_seat_add_listener(g.seat, &vk_seat, &caps);
+        if (vk_sync(d) && (caps & WL_SEAT_CAPABILITY_KEYBOARD)) {
+            struct wl_keyboard *k = wl_seat_get_keyboard(g.seat);
+            wl_keyboard_add_listener(k, &vk_keyboard, &text);
+            vk_sync(d);
+            wl_keyboard_destroy(k);
+        }
+    }
+    if (g.manager) zwp_virtual_keyboard_manager_v1_destroy(g.manager);
+    if (g.seat) wl_seat_destroy(g.seat);
+    wl_registry_destroy(r);
+    wl_display_disconnect(d);
+    return text;
+}
 */
 import "C"
 
@@ -153,4 +208,14 @@ func typeVirtualKeyboard(codepoint int) bool {
 		return false
 	}
 	return pressVirtualKey(accentKeymap(codepoint), accentKey)
+}
+
+// waylandKeymap returns the desktop's keymap as XKB text, empty if it can't tell. Variable so tests can fake it.
+var waylandKeymap = func() string {
+	s := C.vk_read_keymap()
+	if s == nil {
+		return ""
+	}
+	defer C.free(unsafe.Pointer(s))
+	return C.GoString(s)
 }

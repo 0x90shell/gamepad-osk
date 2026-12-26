@@ -176,7 +176,6 @@ func TestPressShortcut(t *testing.T) {
 		{"copy", ":0", "", KEY_C, true},
 		{"paste", ":0", "", KEY_V, true},
 		{"not a letter", ":0", "", KEY_TAB, false},
-		{"wayland", ":0", "wayland-0", KEY_Z, false},
 		{"no display", "", "", KEY_Z, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
