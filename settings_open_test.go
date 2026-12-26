@@ -90,6 +90,18 @@ func TestThemeHoldOpensSettings(t *testing.T) {
 	}
 }
 
+// Let go late but before the hold ends: still a tap
+func TestThemeHoldLetGoEarly(t *testing.T) {
+	app, now, started, cycles := themeHoldApp(t, 2000)
+	app.handleAction(Action{Type: ActionPressStart}, app.kb, nil, app.out())
+	*now = now.Add(1200 * time.Millisecond)
+	app.checkTimers()
+	app.handleAction(Action{Type: ActionPress}, app.kb, nil, app.out())
+	if *cycles != 1 || len(*started) != 0 {
+		t.Errorf("%d theme changes and %d starts, want 1 and 0", *cycles, len(*started))
+	}
+}
+
 // Off the Theme key before the hold ends: nothing opens
 func TestThemeHoldMovedOff(t *testing.T) {
 	app, now, started, _ := themeHoldApp(t, 500)

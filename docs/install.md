@@ -113,7 +113,7 @@ gamepad-osk runs without sudo. It reads the pad from `/dev/input` and types thro
 sudo usermod -aG input $USER
 ```
 
-`gamepad-osk --setup` checks device access, the udev rule, the group, the config and the service. It exits 1 if something is wrong.
+`gamepad-osk --setup` checks device access, the udev rule, the group, the config, your theme files, the service, and accents on GNOME. It exits 1 if it finds a problem with device access, the config or a theme file.
 
 ## What --setup --install does
 

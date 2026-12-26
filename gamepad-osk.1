@@ -27,7 +27,7 @@ Use this color theme.
 lists them.
 .TP
 .BR \-\-config ", " \-c " \fIPATH\fR"
-Read and write only this config file.
+Use only this config file and the themes folder beside it.
 It must exist.
 .TP
 .B \-\-toggle
@@ -43,7 +43,7 @@ Open the settings window.
 It works with the pad only.
 .TP
 .B \-\-setup
-Check device access, the udev rule, the input group, the config and the service.
+Check device access, the udev rule, the input group, the config, your theme files, the service, and accents on GNOME.
 .TP
 .B \-\-setup \-\-install
 As a user: create your config and a user service, and turn on accents on GNOME.
@@ -133,8 +133,16 @@ Your config, created on the first run.
 Config for all users.
 On the first run, yours starts as a copy of it.
 .TP
+.I config
+In the same folder as the program, for a portable setup.
+On the first run, yours starts as a copy of it if there is none in
+.IR /etc .
+.TP
 .I ~/.config/gamepad-osk/themes/*.theme
 Themes you made on the Colors page of the settings window.
+With
+.BR \-\-config ,
+the themes folder is beside that file.
 .TP
 .I /usr/share/gamepad-osk/config
 In the Arch packages: an example that explains every option.

@@ -22,7 +22,9 @@ These are the defaults. Change the buttons in the settings window or under `[gam
 | Theme key | Tap: next theme (with LT: previous). Hold: settings window |
 | [Toggle combo](#show-and-hide) | Show or hide |
 
-Holding B or the Theme key takes 2 s. `mode_hold_ms` can make it longer, up to 5000. If you let go after half a second but before that, nothing happens.
+Holding B or the Theme key takes 2 s. `mode_hold_ms` can make it longer, up to 5000. If you let go of B after half a second but before that, nothing happens. Letting go of the Theme key early changes the theme.
+
+The top row holds shortcuts. With LT they become F1 to F11, and Paste becomes Copy.
 
 ## Ctrl, Alt and Super
 
@@ -53,7 +55,7 @@ Hold B and the keyboard shrinks to one line of hints at the screen edge.
 | B | Hold: back to the keyboard. Tap: close |
 
 - Clicks pass through the line to the window under it, except on GNOME Wayland.
-- If your config already puts a click on X, Y or the nav stick, that click stays.
+- If your config puts Enter, Shift, Close, Flip View or a click on X, Y or the nav stick click, that button keeps its action.
 - `enabled = false` under `[mouse]` turns the mouse and mouse mode off. B then closes as soon as you press it.
 
 ## Show and hide

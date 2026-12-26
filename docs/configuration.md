@@ -15,6 +15,7 @@ Open it with `gamepad-osk --settings`, or hold the Theme key. It works with the 
 | Fine slider steps | Hold X |
 | Save | Start |
 
+- If you put Type on B, Confirm and Back trade places.
 - If the pad drops out, connect it again to go on, or press Esc to close the window. Closing it that way loses unsaved changes.
 - Saving writes only what you changed and restarts the running keyboard.
 - On the Pad Test page, hold B or press LB and RB together to leave.
@@ -32,12 +33,12 @@ The first one found:
 
 `gamepad-osk --help` shows the one in use. On the first run, your config starts as a copy of 3 or 4 if one exists.
 
-With `--config`, only that file is read and written, and it must exist. For a portable setup, keep a `config` next to the binary and run `./gamepad-osk -c config`.
+With `--config`, the app uses only that file and the `themes` folder beside it. The file must exist. For a portable setup, keep a `config` next to the binary and run `./gamepad-osk -c config`.
 
 ## Editing the file
 
 - Changes made on the keyboard, such as the theme, edit only their own line. Your comments stay.
-- A bad value, unknown key or repeated key prints a warning with its line number, and the app starts with the default or the nearest allowed value.
+- A bad value, unknown key or repeated key prints a warning, and the app starts with the default or the nearest allowed value. `gamepad-osk --setup` lists them all.
 - To use one pad for a single run: `gamepad-osk --device /dev/input/eventX`.
 - One button on two actions puts every button back to its default until you fix the line.
 
