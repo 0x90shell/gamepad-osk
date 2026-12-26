@@ -14,7 +14,7 @@ An on-screen keyboard for Linux that you drive with a gamepad. Made for the couc
 
 **Arch:** `yay -S gamepad-osk-bin`, or `gamepad-osk-git` to build the latest source.
 
-**Other distros:** install SDL3, SDL3_ttf, wayland and libX11, download the binary from the [releases page](https://github.com/0x90shell/gamepad-osk/releases), then:
+**Other distros:** install SDL3, SDL3_ttf, wayland and libX11 (Ubuntu 24.04 and Debian 12 have no SDL3), download the x86_64 binary from the [releases page](https://github.com/0x90shell/gamepad-osk/releases), then:
 
 ```bash
 sudo install -Dm755 gamepad-osk /usr/local/bin/gamepad-osk

@@ -3,7 +3,7 @@
 | Desktop | How it runs |
 |---|---|
 | X11, any EWMH window manager | Always on top, without taking focus |
-| Sway, Wayfire, river, labwc, dwl, Hyprland, COSMIC, KDE Plasma 6 | Native Wayland overlay (wlr-layer-shell) |
+| Sway, Wayfire, river, labwc, dwl, niri, Hyprland, COSMIC, KDE Plasma 6 | Native Wayland overlay (wlr-layer-shell) |
 | GNOME on Wayland | Overlay through XWayland. Without XWayland, a normal window that GNOME places |
 
 ## Troubleshooting
