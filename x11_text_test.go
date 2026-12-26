@@ -256,6 +256,8 @@ func TestFindX11Key(t *testing.T) {
 			{layout: "us", variant: "dvorak", want: map[rune]int{'z': KEY_SLASH, 'y': KEY_T, 'x': KEY_B, 'c': KEY_I, 'v': KEY_DOT}},
 			{layout: "us,fr", variant: ",", want: map[rune]int{}},
 			{layout: "us,fr", variant: ",", group: 1, want: map[rune]int{'z': KEY_W, 'a': KEY_Q}},
+			// a has moved, and Tab has one group: reading a second one gives the a of fr from the next key
+			{layout: "fr,tr", variant: ",f", group: 1, want: map[rune]int{'z': KEY_N, 'y': KEY_SEMICOLON, 'x': KEY_BACKSLASH, 'a': KEY_F, 'c': KEY_V, 'v': KEY_C}},
 			{layout: "ru"},
 			{layout: "ru,fr", variant: ",", want: map[rune]int{'z': KEY_W, 'a': KEY_Q}},
 		} {

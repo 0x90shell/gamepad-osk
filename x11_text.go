@@ -140,7 +140,7 @@ static int xa_key_for(Display *d, int device, unsigned long sym, int usual) {
         for (int kc = map->min_key_code; kc <= map->max_key_code && !found; kc++)
             if (xa_gives(map, kc, group, sym)) found = kc;
     }
-    XkbFreeClientMap(map, 0, True);
+    XkbFreeKeyboard(map, 0, True);
     return found;
 }
 */
