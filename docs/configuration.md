@@ -15,7 +15,7 @@ Open it with `gamepad-osk --settings`, or hold the Theme key. It works with the 
 | Fine slider steps | Hold X |
 | Save | Start |
 
-- If you put Type on B, Confirm and Back trade places.
+- If you put Type (`press`) on B, Confirm and Back trade places.
 - If the pad drops out, connect it again to go on, or press Esc to close the window. Closing it that way loses unsaved changes.
 - Saving writes only what you changed and restarts the running keyboard.
 - On the Pad Test page, hold B or press LB and RB together to leave.
