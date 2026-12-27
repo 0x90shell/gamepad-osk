@@ -672,6 +672,123 @@ func TestContrastWarning(t *testing.T) {
 	}
 }
 
+// Fix Contrast changes only the parts that are hard to see, no more than it takes, and keeps their hue
+func TestFixContrast(t *testing.T) {
+	noCustomThemes(t)
+	hex := func(s string) Color {
+		col, ok := parseHexColor(s)
+		if !ok {
+			t.Fatal(s)
+		}
+		return col
+	}
+	for _, ch := range contrastChecks(Themes["dark"]) {
+		if themePartIndex(ch.part) < 0 {
+			t.Errorf("%q belongs to no part", ch.what)
+		}
+	}
+	for name, base := range builtinThemes {
+		ct := customTheme{base: name, parts: map[string]Color{}}
+		if got := fixContrast(ct); !got.equal(ct) {
+			t.Errorf("%s as it comes: changed %v", name, got.parts)
+		}
+		// each part in the color it must stand out from
+		for p, col := range map[string]Color{"text": base.KeyBg, "small_text": base.KeyBg, "cursor": base.KeyBg, "icons": base.KeyBg,
+			"blink": base.KeyBg, "shadow": base.Bg} {
+			ct := customTheme{base: name, parts: map[string]Color{p: col}}
+			fixed := fixContrast(ct)
+			if w := contrastWarnings(fixed.theme(""), base); len(w) > 0 || unusableTheme(fixed.theme("")) != "" {
+				t.Errorf("%s, %s as the keys: still %v %q", name, p, w, unusableTheme(fixed.theme("")))
+			}
+			if again := fixContrast(fixed); !again.equal(fixed) {
+				t.Errorf("%s, %s: a second time changed %v to %v", name, p, fixed.parts, again.parts)
+			}
+		}
+		// Shift in every gray: its text is only black or white
+		for l := 0; l <= 100; l += 4 {
+			fixed := fixContrast(customTheme{base: name, parts: map[string]Color{"shift_on": fromHSL([3]int{0, 0, l})}})
+			if w := contrastWarnings(fixed.theme(""), base); len(w) > 0 {
+				t.Errorf("%s, Shift in gray %d: still %v", name, l, w)
+			}
+		}
+		// other backgrounds: what was easy to see stays so, unless that makes the keyboard usable
+		for _, bg := range []string{"#ffffff", "#000000", "#a1e8ac", "#18d71e", "#600fa3"} {
+			was := customTheme{base: name, parts: map[string]Color{"background": hex(bg)}}
+			fixed := fixContrast(was)
+			if unusableTheme(was.theme("")) != "" && unusableTheme(fixed.theme("")) == "" {
+				continue
+			}
+			before := contrastWarnings(was.theme(""), base)
+			for _, w := range contrastWarnings(fixed.theme(""), base) {
+				if !slices.Contains(before, w) {
+					t.Errorf("%s on %s: %s got hard to see, %v", name, bg, w, fixed.parts)
+				}
+			}
+		}
+	}
+
+	// dark keys on white: the text gives up some contrast on the keys to be seen on both
+	white := fixContrast(customTheme{base: "github_dark", parts: map[string]Color{"background": hex("#ffffff")}})
+	if why := unusableTheme(white.theme("")); why != "" {
+		t.Errorf("github_dark on white: %s %v", why, white.parts)
+	}
+
+	ct := customTheme{base: "github_dark", parts: map[string]Color{"icons": hex("#204020"), "keys": Themes["github_dark"].KeyBg}}
+	fixed := fixContrast(ct)
+	if len(fixed.parts) != 2 || fixed.parts["keys"] != ct.parts["keys"] || ct.parts["icons"] != hex("#204020") {
+		t.Errorf("from %v to %v: want only the icons changed, in the copy", ct.parts, fixed.parts)
+	}
+	was, now := toHSL(ct.parts["icons"]), toHSL(fixed.parts["icons"])
+	if d := now[0] - was[0]; d > 2 && d < 358 || d < -2 && d > -358 || now[2] <= was[2] || now[1] < was[1]-3 || now[1] > was[1]+3 {
+		t.Errorf("icons went from %v to %v, want only lighter", was, now)
+	}
+	less := fixed.clone()
+	less.parts["icons"] = fromHSL([3]int{was[0], was[1], now[2] - 2})
+	if w := contrastWarnings(less.theme(""), builtinThemes["github_dark"]); len(w) != 1 {
+		t.Errorf("icons 2 darker: %v, want still hard to see", w)
+	}
+
+	// the cursor must also stand out from the special keys
+	ct = customTheme{base: "github_dark", parts: map[string]Color{"special_keys": Themes["github_dark"].HighlightBg}}
+	if got := fixContrast(ct).theme(""); contrastRatio(got.HighlightBg, got.ModifierBg) < minThemeCursor {
+		t.Errorf("special keys in the cursor's color: still too close, %v on %v", got.HighlightBg, got.ModifierBg)
+	}
+}
+
+func TestFixContrastRow(t *testing.T) {
+	s, _ := colorsState(t)
+	text := func() string {
+		focusRow(t, s, "fix_contrast")
+		return valueText(s.focused(), &s.cfg)
+	}
+	s.cfg.Theme.Name = "github_dark"
+	press(t, s, "fix_contrast", settingsInput{ctl: ctlConfirm})
+	if got := text(); got != "Built In" || s.cfg.Theme.Name != "github_dark" || s.changed() && s.colors.changed() {
+		t.Errorf("a built-in theme: %q, theme %q", got, s.cfg.Theme.Name)
+	}
+	s.colors.part = themePartIndex("text")
+	s.colors.setColor(&s.cfg, Themes["github_dark"].KeyBg)
+	if got := text(); got != "" {
+		t.Errorf("text in the keys' color: %q", got)
+	}
+	press(t, s, "fix_contrast", settingsInput{ctl: ctlConfirm})
+	if w, got := s.colors.warning(&s.cfg), text(); w != "" || got != "Nothing to Fix" {
+		t.Errorf("fixed: warning %q, row %q", w, got)
+	}
+	if got := s.colors.sliders(&s.cfg); got != toHSL(Themes["custom_1"].KeyText) {
+		t.Errorf("the sliders show %v, the text is %v", got, toHSL(Themes["custom_1"].KeyText))
+	}
+	// black keys on a white background: no text color is good on both
+	for p, col := range map[string]Color{"keys": c(0, 0, 0), "special_keys": c(0, 0, 0), "background": c(255, 255, 255)} {
+		s.colors.part = themePartIndex(p)
+		s.colors.setColor(&s.cfg, col)
+	}
+	press(t, s, "fix_contrast", settingsInput{ctl: ctlConfirm})
+	if w, got := s.colors.warning(&s.cfg), text(); w == "" || got != "Change the Keys or Background" {
+		t.Errorf("black on white: warning %q, row %q", w, got)
+	}
+}
+
 // Slots: a new theme takes the picked or the first free one, never one whose file could not be read
 func TestThemeSlots(t *testing.T) {
 	s, _ := colorsState(t)
@@ -733,7 +850,12 @@ func TestThemeSlots(t *testing.T) {
 	s.colors.slot = 0
 	s.cfg.Theme.Name = "gold"
 	want("full", "gold", "None")
-	if w := s.colors.warning(&s.cfg); !strings.Contains(w, "All 5 custom slots are used") {
+	if w := s.colors.warning(&s.cfg); w != "No free slot. Delete a theme or fix the broken file." {
+		t.Errorf("full, with a broken file: warning %q", w)
+	}
+	delete(badThemeFiles, "custom_2")
+	setCustomTheme("custom_2", customTheme{base: "nord", parts: map[string]Color{}})
+	if w := s.colors.warning(&s.cfg); w != "All 5 custom slots are used. Delete a theme first." {
 		t.Errorf("full: warning %q", w)
 	}
 	before, hsl := len(customThemes), s.colors.sliders(&s.cfg)
@@ -808,7 +930,7 @@ func TestColorsPageTexts(t *testing.T) {
 	if s.editedPart() != "" {
 		t.Error("the Look page's preview shows a part in use")
 	}
-	if n := len(s.colors.rows()); n+2 > settingsMaxRows {
+	if n := len(s.colors.rows()); n+1 > settingsMaxRows {
 		t.Errorf("%d rows leave no room for the warning", n)
 	}
 }

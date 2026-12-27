@@ -30,7 +30,7 @@ Open the settings window and go to the Colors page. Pick the theme to start from
 
 Built-in themes never change. Your first change to one makes a copy in a custom slot, and Save keeps it. There are five slots. When all are used, delete a theme to make room. Your themes come first in the theme list, with the theme they started from: Custom 1 (from Nord). Custom Slot goes straight to one of them, or picks the empty slot for your next one. Reset Part undoes one part, and Delete Theme removes a theme you made.
 
-A line under the rows tells you when something gets hard to see. You can save it anyway, unless the text or the cursor is so close to the keys that you couldn't type.
+A line under the rows tells you when something gets hard to see. You can save it anyway, unless the text or the cursor is so close to the keys that you couldn't type. Fix Contrast makes those parts lighter or darker. It never changes the keys or the background, so it can't help when no color stands out from both.
 
 Each theme is a small file in the `themes` folder beside your config, usually `~/.config/gamepad-osk/themes/custom_1.theme`:
 

@@ -90,8 +90,8 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 		}
 	}
 	if s.page == pageColors {
-		// in the first free row but one, away from the cells
-		if rc, warn := l.rows[len(s.pageRows())+1], s.colors.warning(&s.cfg); warn != "" {
+		// in the last row, which the page leaves free
+		if rc, warn := l.rows[settingsMaxRows-1], s.colors.warning(&s.cfg); warn != "" {
 			r.renderText(r.font, fitText(warn, rc.W, func(s string) int32 {
 				w, _ := TTF3GetStringSize(r.font, s)
 				return w

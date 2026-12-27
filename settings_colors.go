@@ -70,6 +70,8 @@ func (e *themeEditor) savedTheme(name string) Theme {
 // themeSlots is how many themes the window makes: custom_1 and up. Files added by hand under other names do not count.
 const themeSlots = 5
 
+const builtInText = "Built In" // an action a built-in theme does not have
+
 func slotName(n int) string { return "custom_" + strconv.Itoa(n) }
 
 // slotFree is whether slot n can take a new theme: no theme here has it, nor a file that could not be read
@@ -202,6 +204,26 @@ func (e *themeEditor) resetPart(c *Config) {
 	}
 }
 
+// fixContrast makes what the warning names easier to see
+func (e *themeEditor) fixContrast(c *Config) {
+	if ct, ok := customThemes[c.Theme.Name]; ok {
+		setCustomTheme(c.Theme.Name, fixContrast(ct))
+	}
+}
+
+func (e *themeEditor) fixText(c *Config) string {
+	ct, ok := customThemes[c.Theme.Name]
+	switch {
+	case !ok:
+		return builtInText
+	case !fixContrast(ct).equal(ct):
+		return ""
+	case e.warning(c) != "":
+		return "Change the Keys or Background"
+	}
+	return "Nothing to Fix"
+}
+
 // deleteTheme takes the custom theme off the list and selects its base. One with a file stays in Themes
 // until Save: the config file may still name it.
 func (e *themeEditor) deleteTheme(c *Config) {
@@ -255,6 +277,11 @@ func (e *themeEditor) warning(c *Config) string {
 	ct, ok := customThemes[c.Theme.Name]
 	if !ok {
 		if e.full(c) {
+			for n := 1; n <= themeSlots; n++ {
+				if badThemeFiles[slotName(n)] {
+					return "No free slot. Delete a theme or fix the broken file."
+				}
+			}
 			return fmt.Sprintf("All %d custom slots are used. Delete a theme first.", themeSlots)
 		}
 		return ""
@@ -297,6 +324,7 @@ func (e *themeEditor) rows() []settingsRow {
 		slider("hue", 0, 359),
 		slider("saturation", 1, 100),
 		slider("lightness", 2, 100),
+		{key: "fix_contrast", page: pageColors, kind: rowAction, run: e.fixContrast, text: e.fixText},
 		{key: "reset_part", page: pageColors, kind: rowAction, run: e.resetPart,
 			text: func(c *Config) string {
 				if e.partChanged(c) {
@@ -309,7 +337,7 @@ func (e *themeEditor) rows() []settingsRow {
 				if _, ok := customThemes[c.Theme.Name]; ok {
 					return ""
 				}
-				return "Built In"
+				return builtInText
 			}},
 	}
 }

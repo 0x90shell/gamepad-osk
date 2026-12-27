@@ -46,6 +46,7 @@ var rowLabels = map[string]string{
 	"hue":              "Hue",
 	"saturation":       "Saturation",
 	"lightness":        "Lightness",
+	"fix_contrast":     "Fix Contrast",
 	"reset_part":       "Reset Part",
 	"delete_theme":     "Delete Theme",
 	"slot":             "Custom Slot",
