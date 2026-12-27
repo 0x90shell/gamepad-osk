@@ -218,6 +218,7 @@ func main() {
 	config := LoadConfig(configPath)
 	startHidden := takeStartHidden()
 
+	fileTheme := config.Theme.Name
 	// Flags override config
 	if devicePath != "" {
 		config.Gamepad.Device = devicePath
@@ -278,6 +279,9 @@ func main() {
 	if app.restart.Load() {
 		if selfErr == nil {
 			argv, env := restartArgs(os.Args, startEnv)
+			if app.themePicked || ReadConfig(configPath).Theme.Name != fileTheme {
+				argv = withoutThemeFlag(argv)
+			}
 			selfErr = syscall.Exec(self, argv, env) //nolint:gosec // G204: our own binary. Same PID: systemd and --daemon setups keep it
 		}
 		log.Printf("Restart failed: %v", selfErr)
@@ -327,6 +331,23 @@ func restartArgs(args, env []string) ([]string, []string) {
 		return strings.HasPrefix(e, startHiddenEnv+"=")
 	})
 	return args, append(env, startHiddenEnv+"=1")
+}
+
+// withoutThemeFlag drops --theme and its name: a theme picked since the start, now in the config, wins over it.
+func withoutThemeFlag(args []string) []string {
+	var out []string
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--theme", "-t":
+			i++
+		case "--device", "-d", "--config", "-c": // the next one is their value, whatever it says
+			out = append(out, args[i:min(i+2, len(args))]...)
+			i++
+		default:
+			out = append(out, args[i])
+		}
+	}
+	return out
 }
 
 // buttonLabel returns the uppercase button name for a config value

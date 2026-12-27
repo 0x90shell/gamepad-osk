@@ -417,6 +417,9 @@ func TestWindowWorkIsQueued(t *testing.T) {
 	app.togglePending = true
 	app.applyToggle() // show
 
+	if !app.themePicked {
+		t.Error("the Theme key's change is not noted for a restart")
+	}
 	if !reflect.DeepEqual(rend.theme, theme) || rend.flashText != "" ||
 		app.posTop != posTop || l.win.shows != 0 || l.win.hides != 0 || !app.shown {
 		t.Fatal("the input side changed the renderer or the window itself")

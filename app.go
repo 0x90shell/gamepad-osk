@@ -40,6 +40,7 @@ type App struct {
 	padPath       string // the pad's device, for IPC info; under lock
 	lock          sync.Mutex
 	themeIdx      int
+	themePicked   bool // the Theme key changed the theme
 	posTop        bool // true = keyboard at top of screen
 	window        *Window
 	mon           MonitorRect // raw monitor bounds

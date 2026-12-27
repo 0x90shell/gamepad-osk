@@ -853,6 +853,7 @@ func (app *App) setMouseMode(on bool) {
 
 func (app *App) cycleTheme(step int) {
 	app.themeIdx = (app.themeIdx + step + len(themeOrder)) % len(themeOrder)
+	app.themePicked = true
 	name := themeOrder[app.themeIdx]
 	app.out().SetTheme(Themes[name])
 	app.out().Later(func() { SaveTheme(name) })

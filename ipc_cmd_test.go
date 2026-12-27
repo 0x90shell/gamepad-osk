@@ -336,6 +336,18 @@ func TestRestartArgs(t *testing.T) {
 	}
 }
 
+func TestWithoutThemeFlag(t *testing.T) {
+	for _, c := range [][2]string{
+		{"osk --theme nord --daemon", "osk --daemon"}, {"osk -v -t nord", "osk -v"}, {"osk -t a --theme b /dev/x", "osk /dev/x"},
+		{"osk --device -t --config --theme -d /dev/x -c c", "osk --device -t --config --theme -d /dev/x -c c"},
+		{"osk --theme", "osk"}, {"osk --device", "osk --device"}, {"osk --daemon", "osk --daemon"},
+	} {
+		if got := strings.Join(withoutThemeFlag(strings.Fields(c[0])), " "); got != c[1] {
+			t.Errorf("%q: %q, want %q", c[0], got, c[1])
+		}
+	}
+}
+
 // --theme with a theme that is gone stops a start, but not a restart: the settings window may have deleted it
 func TestApplyThemeFlag(t *testing.T) {
 	for _, c := range []struct {
