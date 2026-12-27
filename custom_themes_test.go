@@ -99,6 +99,9 @@ func TestThemePartsRoundTrip(t *testing.T) {
 			t.Errorf("%s = %v, want %v", p.key, p.get(th), ct.parts[p.key])
 		}
 	}
+	if th.FnKeyBg != th.ModifierBg {
+		t.Errorf("special_keys leaves the function keys at %v, want %v", th.FnKeyBg, th.ModifierBg)
+	}
 	if th.Borderless || contrastRatio(th.ModifierActiveText, th.ModifierActiveBg) < minTextContrast {
 		t.Errorf("a border color shows the borders, and Shift's text stays readable: %+v", th)
 	}
