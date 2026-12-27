@@ -66,8 +66,8 @@ func TestLoadCustomThemes(t *testing.T) {
 	if len(customThemes) != 2 || Themes["dark"].Name != "dark" || Themes["dark"].Bg != builtinThemes["dark"].Bg {
 		t.Errorf("custom themes %v, want my_blue and half", customThemes)
 	}
-	if !slices.IsSorted(themeOrder) || !slices.Contains(themeOrder, "my_blue") || len(themeOrder) != len(builtinThemes)+2 {
-		t.Errorf("themeOrder: %d names, sorted %v", len(themeOrder), slices.IsSorted(themeOrder))
+	if !slices.Equal(themeOrder[:2], []string{"half", "my_blue"}) || !slices.IsSorted(themeOrder[2:]) || len(themeOrder) != len(builtinThemes)+2 {
+		t.Errorf("themeOrder: %d names, starts %v, want the custom themes first, each part by name", len(themeOrder), themeOrder[:4])
 	}
 	for _, s := range []string{`half.theme line 2: keys = "blue"`, `half.theme line 3: unknown key "colour"`,
 		`half.theme line 4: "nonsense"`, `half.theme line 5: text`, "nobase.theme not used", "dark.theme not used: dark is a built-in",
@@ -337,6 +337,9 @@ func TestColorsPageDelete(t *testing.T) {
 	if s.changed() || s.cfg.Theme.Name != base {
 		t.Fatalf("a new theme deleted before Save leaves %v, theme %q", customThemes, s.cfg.Theme.Name)
 	}
+	if _, ok := Themes["custom_1"]; ok {
+		t.Error("a new theme deleted before Save is still a theme")
+	}
 	press(t, s, "lightness", settingsInput{dx: 1})
 	s.save()
 	st.log = nil
@@ -350,13 +353,19 @@ func TestColorsPageDelete(t *testing.T) {
 		}
 	}
 	press(t, s, "lightness", settingsInput{dx: 1})
-	if s.cfg.Theme.Name != "custom_2" {
-		t.Errorf("a new theme took the name %q", s.cfg.Theme.Name)
+	press(t, s, "lightness", settingsInput{dx: 1})
+	if s.cfg.Theme.Name != "custom_1" {
+		t.Errorf("a new theme took the name %q, want the deleted one's slot", s.cfg.Theme.Name)
 	}
-	if !s.save() || strings.Join(st.log, ", ") != "write custom_2, config, remove custom_1" {
-		t.Errorf("save: %v", st.log)
+	if !s.save() || strings.Join(st.log, ", ") != "write custom_1" || len(st.themes) != 1 {
+		t.Errorf("save: %v, files %v", st.log, st.themes)
 	}
-	if _, ok := Themes["custom_1"]; ok || s.changed() || len(st.themes) != 1 {
+	st.log = nil
+	press(t, s, "delete_theme", settingsInput{ctl: ctlConfirm})
+	if !s.save() || strings.Join(st.log, ", ") != "config, remove custom_1" {
+		t.Errorf("save after Delete Theme: %v", st.log)
+	}
+	if _, ok := Themes["custom_1"]; ok || s.changed() || len(st.themes) != 0 {
 		t.Errorf("after Save: custom_1 there %v, changed %v, files %v", ok, s.changed(), st.themes)
 	}
 }
@@ -453,6 +462,11 @@ func TestColorsPageUseFile(t *testing.T) {
 // A theme changed here and in its file: Save asks, and writes nothing until told
 func TestThemeFileConflict(t *testing.T) {
 	hand := customTheme{base: "nord", parts: map[string]Color{"keys": c(1, 2, 3)}}
+	remake := func(s *settingsState) { // deleted, then another one in its slot
+		s.colors.deleteTheme(&s.cfg)
+		s.cfg.Theme.Name = "gold"
+		s.colors.setSlider(&s.cfg, 2, 12)
+	}
 	for _, tc := range []struct {
 		name  string
 		saved bool // custom_1 has a file before the edit
@@ -468,6 +482,9 @@ func TestThemeFileConflict(t *testing.T) {
 		{"new here and there", false, nil, &hand, true, true, true},
 		{"deleted here, edited there", true, func(s *settingsState) { s.colors.deleteTheme(&s.cfg) }, &hand, true, true, false},
 		{"deleted in both", true, func(s *settingsState) { s.colors.deleteTheme(&s.cfg) }, nil, false, false, false},
+		{"made again here, edited there", true, remake, &hand, true, true, true},
+		{"made again here, gone there", true, remake, nil, true, false, true},
+		{"made again here, broken there", true, remake, &customTheme{}, true, false, true},
 		{"new here, broken there", false, nil, &customTheme{}, true, false, true},
 	} {
 		for _, choice := range []string{useFileChoice, keepMineChoice} {
@@ -519,6 +536,64 @@ func TestThemeFileConflict(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// The config names another theme now and slot 1's theme was made again here: Use File brings the old one back
+func TestThemeSlotUndo(t *testing.T) {
+	s, st := colorsState(t)
+	press(t, s, "lightness", settingsInput{dx: 1})
+	s.save()
+	was := customThemes["custom_1"]
+	s.cfg.Theme.Name = "nord"
+	s.save()
+	s.cfg.Theme.Name = "custom_1"
+	s.colors.deleteTheme(&s.cfg)
+	s.cfg.Theme.Name = "gold"
+	press(t, s, "lightness", settingsInput{dx: 1})
+	st.file.cfg.Theme.Name = "dracula"
+	if s.save() || s.dialog == nil {
+		t.Fatal("Save did not ask")
+	}
+	s.pick(useFileChoice)
+	if !customThemes["custom_1"].equal(was) || s.cfg.Theme.Name != "dracula" || s.changed() {
+		t.Errorf("custom_1 %v, want %v; theme %q, unsaved %v", customThemes["custom_1"], was, s.cfg.Theme.Name, s.changed())
+	}
+}
+
+// The theme file is written, then the config fails: Delete Theme still removes the file
+func TestThemeSaveHalfFails(t *testing.T) {
+	s, st := colorsState(t)
+	press(t, s, "lightness", settingsInput{dx: 1})
+	st.writeErr = errors.New("read-only file")
+	if s.save() || s.dialog == nil || !s.changed() || len(st.themes) != 1 {
+		t.Fatalf("dialog %+v, unsaved %v, files %v", s.dialog, s.changed(), st.themes)
+	}
+	s.dialog, st.writeErr = nil, nil
+	press(t, s, "lightness", settingsInput{dx: 1})
+	if len(s.themeConflicts()) != 0 {
+		t.Error("the window's own write counts as a change by hand")
+	}
+	press(t, s, "delete_theme", settingsInput{ctl: ctlConfirm})
+	if !s.changed() || !s.save() || len(st.themes) != 0 {
+		t.Errorf("after Delete Theme and Save: files %v, dialog %+v", st.themes, s.dialog)
+	}
+}
+
+// Save refuses to go over to a theme nobody could read, but one already in use does not stop other changes
+func TestUnreadableThemePicked(t *testing.T) {
+	s, st := colorsState(t)
+	setCustomTheme("bad", customTheme{base: "nord", parts: map[string]Color{"text": Themes["nord"].KeyBg}})
+	sortThemes()
+	s.colors.markSaved()
+	s.cfg.Theme.Name = "bad"
+	if s.save() || s.dialog == nil || !strings.HasPrefix(s.dialog.lines[0], "Bad: The text") || len(st.log) != 0 {
+		t.Fatalf("picked: dialog %+v, written %v", s.dialog, st.log)
+	}
+	s.dialog, s.orig.Theme.Name, st.file.cfg.Theme.Name = nil, "bad", "bad"
+	s.cfg.Theme.Legend = !s.cfg.Theme.Legend
+	if !s.save() {
+		t.Errorf("another setting was not saved: %+v", s.dialog)
 	}
 }
 
@@ -597,14 +672,115 @@ func TestContrastWarning(t *testing.T) {
 	}
 }
 
-// A file that could not be read is not overwritten by a new theme
-func TestNewThemeName(t *testing.T) {
+// Slots: a new theme takes the picked or the first free one, never one whose file could not be read
+func TestThemeSlots(t *testing.T) {
+	s, _ := colorsState(t)
+	dir := t.TempDir()
+	writeThemes(t, dir, map[string]string{"custom_1.theme": "base = nord\n", "custom_2.theme": "broken\n", "mine.theme": "base = dracula\n"})
+	loadCustomThemes(dir)
+	s.colors.markSaved()
+	slot := func() string {
+		focusRow(t, s, "slot")
+		return valueText(s.focused(), &s.cfg)
+	}
+	want := func(when, theme, text string) {
+		t.Helper()
+		if got := slot(); s.cfg.Theme.Name != theme || got != text {
+			t.Errorf("%s: theme %q, slot %q, want %q, %q", when, s.cfg.Theme.Name, got, theme, text)
+		}
+	}
+	s.cfg.Theme.Name = "gold"
+	want("a built-in theme", "gold", "3 of 5 (Empty)")
+	press(t, s, "slot", settingsInput{dx: -1}) // over the broken 2
+	want("left", "custom_1", "1 of 5")
+	press(t, s, "slot", settingsInput{dx: -1})
+	want("left again, back on the first theme", "gold", "5 of 5 (Empty)")
+	s.colors.from = ""
+	s.cfg.Theme.Name = "custom_1"
+	press(t, s, "slot", settingsInput{dx: -1})
+	want("left from a custom theme", "nord", "5 of 5 (Empty)")
+	press(t, s, "slot", settingsInput{dx: -1})
+	press(t, s, "lightness", settingsInput{dx: 1})
+	want("a change", "custom_4", "4 of 5")
+	if customThemes["custom_4"].base != "nord" || len(customThemes["custom_1"].parts) != 0 {
+		t.Errorf("custom themes %v", customThemes)
+	}
+	s.cfg.Theme.Name = "mine"
+	want("a theme with its own name", "mine", "None")
+	press(t, s, "slot", settingsInput{dx: 1})
+	want("right from it", "custom_1", "1 of 5")
+	if got := slotText("2"); got != "2 of 5 (Broken File)" {
+		t.Errorf("a broken file: %q", got)
+	}
+
+	// 3 and 5 filled too: no room
+	for i, n := range []string{"gold", "candy"} {
+		s.cfg.Theme.Name = n
+		press(t, s, "lightness", settingsInput{dx: 1})
+		if i == 0 { // 5 is still free
+			press(t, s, "slot", settingsInput{dx: -1})
+			want("left over the broken 2", "custom_1", "1 of 5")
+		}
+	}
+	want("the last one", "custom_5", "5 of 5")
+	if names := []string{"custom_1", "custom_3", "custom_4", "custom_5", "mine"}; !slices.Equal(themeOrder[:5], names) {
+		t.Errorf("the list starts %v, want %v", themeOrder[:5], names)
+	}
+	s.colors.slot = 4 // picked while empty, then its theme came back with Use File
+	if n := s.colors.newSlot(); n != 0 {
+		t.Errorf("a new theme would replace the one in slot %d", n)
+	}
+	s.colors.slot = 0
+	s.cfg.Theme.Name = "gold"
+	want("full", "gold", "None")
+	if w := s.colors.warning(&s.cfg); !strings.Contains(w, "All 5 custom slots are used") {
+		t.Errorf("full: warning %q", w)
+	}
+	before, hsl := len(customThemes), s.colors.sliders(&s.cfg)
+	press(t, s, "lightness", settingsInput{dx: 1})
+	if s.cfg.Theme.Name != "gold" || len(customThemes) != before || s.colors.sliders(&s.cfg) != hsl {
+		t.Errorf("full: a change made %q, %d themes, sliders %v", s.cfg.Theme.Name, len(customThemes), s.colors.sliders(&s.cfg))
+	}
+	s.cfg.Theme.Name = "custom_3"
+	if w := s.colors.warning(&s.cfg); strings.Contains(w, "slots") {
+		t.Errorf("full, on a custom theme: %q", w)
+	}
+	press(t, s, "lightness", settingsInput{dx: 1})
+	press(t, s, "delete_theme", settingsInput{ctl: ctlConfirm})
+	want("after Delete Theme", "gold", "3 of 5 (Empty)")
+}
+
+// The Theme rows say which theme a custom one came from
+func TestThemeChoiceNamesBase(t *testing.T) {
+	s, _ := colorsState(t)
+	s.cfg.Theme.Name = "rose_pine"
+	press(t, s, "lightness", settingsInput{dx: 1})
+	for _, page := range []int{pageLook, pageColors} {
+		s.page = page
+		focusRow(t, s, "theme")
+		if got := valueText(s.focused(), &s.cfg); got != "Custom 1 (from Rose Pine)" {
+			t.Errorf("page %d: %q", page, got)
+		}
+	}
+}
+
+// A theme file nobody could read is reported, and the settings window does not wear it
+func TestUnreadableThemeFile(t *testing.T) {
 	noCustomThemes(t)
 	dir := t.TempDir()
-	writeThemes(t, dir, map[string]string{"custom_1.theme": "base = nord\n", "custom_2.theme": "broken\n"})
-	loadCustomThemes(dir)
-	if n := newThemeEditor().newName(); n != "custom_3" {
-		t.Errorf("new name %q, want custom_3", n)
+	writeThemes(t, dir, map[string]string{"bad.theme": "base = nord\ntext = #3b4252\nkeys = #3b4252\n", "good.theme": "base = nord\nkeys = #203040\n"})
+	notes := loadCustomThemes(dir)
+	if len(notes) != 1 || !strings.Contains(notes[0], "bad.theme is hard to use: The text is too close") {
+		t.Errorf("notes %q", notes)
+	}
+	if got := windowTheme(Themes["bad"]); got != builtinThemes[DefaultConfig().Theme.Name] {
+		t.Errorf("the window wears %q", got.Name)
+	}
+	if got := windowTheme(Themes["good"]); got != Themes["good"] {
+		t.Errorf("a readable theme: the window wears %q", got.Name)
+	}
+	if _, ok := customThemes["bad"]; !ok || badThemeFiles["bad"] {
+		t.Error("the theme is not in the list any more")
 	}
 }
 

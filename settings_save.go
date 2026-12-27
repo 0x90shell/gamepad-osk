@@ -21,7 +21,7 @@ func (s *settingsState) save() bool {
 		}
 		return true
 	}
-	if why := s.colors.unusable(); why != "" {
+	if why := s.colors.unusable(&s.orig, &s.cfg); why != "" {
 		s.showError(errors.New(why))
 		return false
 	}

@@ -183,6 +183,9 @@ func loadCustomThemes(dir string) (notes []string) {
 			continue
 		}
 		setCustomTheme(name, ct)
+		if why := unusableTheme(Themes[name]); why != "" {
+			notes = append(notes, "theme "+path+" is hard to use: "+why)
+		}
 	}
 	return notes
 }
@@ -213,11 +216,9 @@ func setCustomTheme(name string, ct customTheme) {
 	Themes[name] = ct.theme(name)
 }
 
-// sortThemes lists the themes to choose from by name
+// sortThemes lists the themes to choose from by name, the user's own first
 func sortThemes() {
-	themeOrder = slices.Sorted(maps.Keys(builtinThemes))
-	themeOrder = append(themeOrder, slices.Collect(maps.Keys(customThemes))...)
-	slices.Sort(themeOrder)
+	themeOrder = append(slices.Sorted(maps.Keys(customThemes)), slices.Sorted(maps.Keys(builtinThemes))...)
 }
 
 func writeThemeFile(dir, name string, ct customTheme) error {

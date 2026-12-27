@@ -5,7 +5,9 @@ package main
 // and reach the theme files with Save.
 
 import (
+	"cmp"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"maps"
@@ -18,6 +20,8 @@ type themeEditor struct {
 	part  int                    // the chosen one of themeParts
 	hsl   [3]int                 // the sliders. A gray has no hue, so they are not read back from the color
 	color Color                  // what hsl stands for
+	slot  int                    // the empty slot picked for the next new theme, 0 for the first free one
+	from  string                 // the built-in theme shown before Custom Slot went to a custom one
 }
 
 func newThemeEditor() *themeEditor {
@@ -63,16 +67,88 @@ func (e *themeEditor) savedTheme(name string) Theme {
 	return GetTheme(name)
 }
 
-// newName is the first free custom_N
-func (e *themeEditor) newName() string {
-	for n := 1; ; n++ {
-		name := "custom_" + strconv.Itoa(n)
-		_, used := customThemes[name]
-		_, onDisk := e.saved[name]
-		if !used && !onDisk && !badThemeFiles[name] {
-			return name
+// themeSlots is how many themes the window makes: custom_1 and up. Files added by hand under other names do not count.
+const themeSlots = 5
+
+func slotName(n int) string { return "custom_" + strconv.Itoa(n) }
+
+// slotFree is whether slot n can take a new theme: no theme here has it, nor a file that could not be read
+func slotFree(n int) bool {
+	_, used := customThemes[slotName(n)]
+	return !used && !badThemeFiles[slotName(n)]
+}
+
+// newSlot is the slot a new theme goes to: the one picked, else the first free one, 0 for none
+func (e *themeEditor) newSlot() int {
+	if e.slot > 0 && slotFree(e.slot) {
+		return e.slot
+	}
+	for n := 1; n <= themeSlots; n++ {
+		if slotFree(n) {
+			return n
 		}
 	}
+	return 0
+}
+
+// slotValue is the slot of the theme, or of the one a change to a built-in theme makes, "" for none
+func (e *themeEditor) slotValue(c *Config) string {
+	n := 0
+	if _, own := customThemes[c.Theme.Name]; !own {
+		n = e.newSlot()
+	} else {
+		for i := 1; i <= themeSlots; i++ {
+			if c.Theme.Name == slotName(i) {
+				n = i
+			}
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	return strconv.Itoa(n)
+}
+
+// setSlot selects the slot's theme. An empty slot is kept for the next new theme, and a custom theme gives
+// way to the built-in one shown before it, else its base, so the next change makes one there. A slot with a
+// broken file is not taken.
+func (e *themeEditor) setSlot(c *Config, n int) {
+	ct, own := customThemes[c.Theme.Name]
+	if _, used := customThemes[slotName(n)]; used {
+		if !own {
+			e.from = GetTheme(c.Theme.Name).Name
+		}
+		c.Theme.Name = slotName(n)
+		return
+	}
+	if !slotFree(n) {
+		return
+	}
+	e.slot = n
+	if own {
+		c.Theme.Name = cmp.Or(e.from, ct.base)
+	}
+}
+
+func (e *themeEditor) slotRow() settingsRow {
+	slots := make([]string, themeSlots)
+	for i := range slots {
+		slots[i] = strconv.Itoa(i + 1)
+	}
+	choices := func(c *Config) []string { return withCurrent(slots, e.slotValue(c)) }
+	return settingsRow{key: "slot", page: pageColors, kind: rowChoice, choices: choices,
+		get: func(c *Config) int { return slices.Index(choices(c), e.slotValue(c)) },
+		set: func(c *Config, v int) {
+			if v < themeSlots {
+				e.setSlot(c, v+1)
+			}
+		}}
+}
+
+// full is whether a change to this theme would need a new one and there is no room for it
+func (e *themeEditor) full(c *Config) bool {
+	_, own := customThemes[c.Theme.Name]
+	return !own && e.newSlot() == 0
 }
 
 // sliders are the hue, saturation and lightness of the chosen part
@@ -85,7 +161,7 @@ func (e *themeEditor) sliders(c *Config) [3]int {
 
 func (e *themeEditor) setSlider(c *Config, i, v int) {
 	hsl := e.sliders(c)
-	if hsl[i] == v {
+	if hsl[i] == v || e.full(c) {
 		return
 	}
 	hsl[i] = v
@@ -101,7 +177,8 @@ func (e *themeEditor) setColor(c *Config, col Color) {
 	ct, ok := customThemes[name]
 	if !ok {
 		ct = customTheme{base: GetTheme(name).Name, parts: map[string]Color{}}
-		name = e.newName()
+		name = slotName(e.newSlot())
+		e.slot = 0
 	}
 	ct = ct.clone()
 	ct.parts[themeParts[e.part].key] = col
@@ -125,11 +202,14 @@ func (e *themeEditor) resetPart(c *Config) {
 	}
 }
 
-// deleteTheme takes the custom theme off the list and selects its base. It stays in Themes until
-// Save: the config file still names it.
+// deleteTheme takes the custom theme off the list and selects its base. One with a file stays in Themes
+// until Save: the config file may still name it.
 func (e *themeEditor) deleteTheme(c *Config) {
 	if ct, ok := customThemes[c.Theme.Name]; ok {
 		delete(customThemes, c.Theme.Name)
+		if _, onDisk := e.saved[c.Theme.Name]; !onDisk {
+			delete(Themes, c.Theme.Name)
+		}
 		sortThemes()
 		c.Theme.Name = ct.base
 	}
@@ -154,20 +234,29 @@ func (e *themeEditor) undo(name string) {
 	sortThemes()
 }
 
-// unusable says which edited theme nobody could type with, "" for none
-func (e *themeEditor) unusable() string {
-	for _, name := range e.edited() {
-		if why := unusableTheme(Themes[name]); why != "" {
+// unusable says which edited or newly picked theme nobody could type with, "" for none. A theme the config
+// already names does not stop the other settings from being saved.
+func (e *themeEditor) unusable(orig, cfg *Config) string {
+	names := e.edited()
+	if cfg.Theme.Name != orig.Theme.Name {
+		names = append(names, cfg.Theme.Name)
+	}
+	for _, name := range names {
+		if why := unusableTheme(GetTheme(name)); why != "" {
 			return themeTitle(name) + ": " + why
 		}
 	}
 	return ""
 }
 
-// warning is the line under the rows: why Save would refuse the theme, else what is hard to see in it, "" for nothing
+// warning is the line under the rows: that there is no room for a new theme, why nobody could type with this one,
+// else what is hard to see in it, "" for nothing
 func (e *themeEditor) warning(c *Config) string {
 	ct, ok := customThemes[c.Theme.Name]
 	if !ok {
+		if e.full(c) {
+			return fmt.Sprintf("All %d custom slots are used. Delete a theme first.", themeSlots)
+		}
 		return ""
 	}
 	if why := unusableTheme(Themes[c.Theme.Name]); why != "" {
@@ -200,6 +289,7 @@ func (e *themeEditor) rows() []settingsRow {
 	}
 	return []settingsRow{
 		themeRow(pageColors),
+		e.slotRow(),
 		{key: "part", page: pageColors, kind: rowChoice, choices: fixed(partKeys()),
 			get:    func(*Config) int { return e.part },
 			set:    func(_ *Config, v int) { e.part = v },
@@ -278,6 +368,7 @@ func (s *settingsState) saveThemes() error {
 		if err := s.store.writeTheme(name, customThemes[name]); err != nil {
 			return err
 		}
+		s.colors.saved[name] = customThemes[name] // also when the config fails after this
 	}
 	return nil
 }

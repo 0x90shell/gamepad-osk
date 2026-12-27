@@ -28,7 +28,7 @@ If your pad gets the generic icons, set `controller` in `[gamepad]`. Without [Pr
 
 Open the settings window and go to the Colors page. Pick the theme to start from and a part of the keyboard, then set its hue, saturation and lightness. Hold X for small steps. The preview below shows the change.
 
-Built-in themes never change. Your first change to one makes a copy named `custom_1`, and Save keeps it. From then on it is in the theme list like any other. Reset Part undoes one part, and Delete Theme removes a theme you made.
+Built-in themes never change. Your first change to one makes a copy in a custom slot, and Save keeps it. There are five slots. When all are used, delete a theme to make room. Your themes come first in the theme list, with the theme they started from: Custom 1 (from Nord). Custom Slot goes straight to one of them, or picks the empty slot for your next one. Reset Part undoes one part, and Delete Theme removes a theme you made.
 
 A line under the rows tells you when something gets hard to see. You can save it anyway, unless the text or the cursor is so close to the keys that you couldn't type.
 
@@ -40,7 +40,7 @@ keys = #2b2440       # the parts you changed
 cursor = #ffcc00
 ```
 
-The parts are `background`, `keys`, `special_keys`, `borders`, `text`, `small_text`, `cursor`, `shift_on`, `blink`, `icons` and `shadow`. You can write such a file by hand or share it. If you change a theme in the settings window and its file changes too, Save asks which one to keep. Configs in the same folder share their themes. To rename a theme, rename the file (use `a-z`, `0-9` and `_`) and pick it again. `gamepad-osk --setup` lists any mistakes in these files.
+The parts are `background`, `keys`, `special_keys`, `borders`, `text`, `small_text`, `cursor`, `shift_on`, `blink`, `icons` and `shadow`. You can write such a file by hand or share it. Files with other names don't use up a slot. If you change a theme in the settings window and its file changes too, Save asks which one to keep. Configs in the same folder share their themes. To rename a theme, rename the file (use `a-z`, `0-9` and `_`) and pick it again. `gamepad-osk --setup` lists any mistakes in these files, and themes with text or a cursor you can't see. The settings window uses the default theme in place of one of those, so you can always pick another.
 
 ## Gallery
 

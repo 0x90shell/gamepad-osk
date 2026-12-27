@@ -48,6 +48,7 @@ var rowLabels = map[string]string{
 	"lightness":        "Lightness",
 	"reset_part":       "Reset Part",
 	"delete_theme":     "Delete Theme",
+	"slot":             "Custom Slot",
 }
 
 // choiceTexts: words for config values, where the value itself is not one
@@ -94,9 +95,16 @@ func choiceText(key string, page int, v string) string {
 		return t
 	}
 	switch {
+	case key == "slot":
+		return slotText(v)
 	case v == "":
 		return "Off"
-	case key == "theme" || key == "part":
+	case key == "theme":
+		if ct, ok := customThemes[v]; ok {
+			return themeTitle(v) + " (from " + themeTitle(ct.base) + ")"
+		}
+		return themeTitle(v)
+	case key == "part":
 		return themeTitle(v)
 	case key == "controller":
 		if p, ok := ControllerProfiles[v]; ok {
@@ -113,6 +121,21 @@ func choiceText(key string, page int, v string) string {
 		return strings.Join(parts, " + ")
 	}
 	return v
+}
+
+// slotText is a custom theme slot with its state: "2 of 5", "3 of 5 (Empty)"
+func slotText(v string) string {
+	if v == "" {
+		return "None"
+	}
+	t := v + " of " + strconv.Itoa(themeSlots)
+	switch _, used := customThemes["custom_"+v]; {
+	case used:
+		return t
+	case badThemeFiles["custom_"+v]:
+		return t + " (Broken File)"
+	}
+	return t + " (Empty)"
 }
 
 // buttonText is a config button name as words: A, LB, Start, D-pad Up

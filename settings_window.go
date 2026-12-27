@@ -188,7 +188,10 @@ func (w *settingsWindow) run() error {
 		return err
 	}
 	pad := settingsPad(u)
-	look, lookTheme := windowLook(w.cfg), GetTheme(w.cfg.Theme.Name)
+	look, lookTheme := windowLook(w.cfg), windowTheme(GetTheme(w.cfg.Theme.Name))
+	if lookTheme.Name != GetTheme(look.theme).Name {
+		log.Printf("Warning: theme %s is too hard to read, so this window uses %s", look.theme, lookTheme.Name)
+	}
 	rend := NewRenderer(renderer, lookTheme, u, pad, fnt)
 	defer rend.Destroy()
 	rend.keyShadow, rend.roundKeys = look.shadow, look.round
@@ -275,14 +278,14 @@ func (w *settingsWindow) run() error {
 			Debugf("Settings pad test: %s", s) // what a test can see lit
 			lastTest = s
 		}
-		if l, th := windowLook(state.orig), state.colors.savedTheme(state.orig.Theme.Name); l != look || th != lookTheme {
+		if l, th := windowLook(state.orig), windowTheme(state.colors.savedTheme(state.orig.Theme.Name)); l != look || th != lookTheme {
 			// a Save or Use File took a new look: the window wears it, as the keyboard will
 			look, lookTheme = l, th
 			rend.theme = th
 			rend.setTextColors()
 			rend.flushTexCache()
 			rend.keyShadow, rend.roundKeys = l.shadow, l.round
-			Debugf("Settings look: %s shadow=%v round=%v", l.theme, l.shadow, l.round)
+			Debugf("Settings look: %s shadow=%v round=%v", th.Name, l.shadow, l.round)
 			rend.MarkDirty()
 		}
 		if rend.dirtyFrames > 0 {
@@ -541,4 +544,12 @@ type settingsLook struct {
 
 func windowLook(cfg Config) settingsLook {
 	return settingsLook{theme: cfg.Theme.Name, shadow: cfg.Theme.KeyShadow, round: cfg.Theme.KeyStyle == "rounded"}
+}
+
+// windowTheme is the theme the window wears: t, or the default when nobody could read the rows in t
+func windowTheme(t Theme) Theme {
+	if unusableTheme(t) == "" {
+		return t
+	}
+	return builtinThemes[DefaultConfig().Theme.Name]
 }

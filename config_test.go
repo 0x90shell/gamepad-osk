@@ -422,7 +422,7 @@ func TestThemeCount(t *testing.T) {
 }
 
 func TestThemeOrder(t *testing.T) {
-	if !sort.StringsAreSorted(themeOrder) {
+	if !sort.StringsAreSorted(themeOrder) { // no custom themes here
 		t.Error("themeOrder is not sorted")
 	}
 	if len(themeOrder) != len(Themes) {
