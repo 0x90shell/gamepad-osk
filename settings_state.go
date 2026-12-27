@@ -35,8 +35,9 @@ const (
 type saveStore interface {
 	read() (saveFile, error)
 	write(f saveFile, changes []configChange) error
-	keyboard() bool // a running keyboard reads this file and can restart
-	restart()       // restarts it; the result comes back through restarted
+	keyboard() bool                             // a running keyboard reads this file and can restart
+	restart()                                   // restarts it; the result comes back through restarted
+	readTheme(name string) (customTheme, error) // fs.ErrNotExist when it has no file
 	writeTheme(name string, ct customTheme) error
 	removeTheme(name string) error
 }

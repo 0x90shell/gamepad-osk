@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -446,6 +447,121 @@ func TestColorsPageUseFile(t *testing.T) {
 	}
 	if _, ok := customThemes[name]; !ok {
 		t.Error("a conflict elsewhere dropped the new theme")
+	}
+}
+
+// A theme changed here and in its file: Save asks, and writes nothing until told
+func TestThemeFileConflict(t *testing.T) {
+	hand := customTheme{base: "nord", parts: map[string]Color{"keys": c(1, 2, 3)}}
+	for _, tc := range []struct {
+		name  string
+		saved bool // custom_1 has a file before the edit
+		do    func(s *settingsState)
+		file  *customTheme // what the file becomes by hand; nil: gone
+		asks  bool
+		use   bool // the theme is there after Use File
+		keep  bool // it has a file after Keep Mine
+	}{
+		{"edited in both", true, nil, &hand, true, true, true},
+		{"edited here, gone there", true, nil, nil, true, false, true},
+		{"edited here, broken there", true, nil, &customTheme{}, true, false, true},
+		{"new here and there", false, nil, &hand, true, true, true},
+		{"deleted here, edited there", true, func(s *settingsState) { s.colors.deleteTheme(&s.cfg) }, &hand, true, true, false},
+		{"deleted in both", true, func(s *settingsState) { s.colors.deleteTheme(&s.cfg) }, nil, false, false, false},
+		{"new here, broken there", false, nil, &customTheme{}, true, false, true},
+	} {
+		for _, choice := range []string{useFileChoice, keepMineChoice} {
+			t.Run(tc.name+", "+choice, func(t *testing.T) {
+				s, st := colorsState(t)
+				press(t, s, "lightness", settingsInput{dx: 1})
+				if tc.saved {
+					s.save()
+					press(t, s, "lightness", settingsInput{dx: 1})
+				}
+				if tc.do != nil {
+					tc.do(s)
+				}
+				mine := customThemes["custom_1"]
+				delete(st.themes, "custom_1")
+				if tc.file != nil {
+					st.themes["custom_1"] = *tc.file
+				}
+				st.log = nil
+				if ok := s.save(); ok == tc.asks {
+					t.Fatalf("saved %v, dialog %+v", ok, s.dialog)
+				}
+				if !tc.asks {
+					return
+				}
+				if s.dialog.kind != dialogConflict || !slices.Contains(s.dialog.lines, "Theme file: Custom 1") || len(st.log) != 0 {
+					t.Fatalf("dialog %+v, written %v", s.dialog, st.log)
+				}
+				s.pick(choice)
+				got, have := customThemes["custom_1"]
+				file, onDisk := st.themes["custom_1"]
+				if choice == keepMineChoice {
+					if s.changed() || onDisk != tc.keep || onDisk && !file.equal(mine) {
+						t.Errorf("unsaved %v, file %v %v, want %v", s.changed(), onDisk, file, mine)
+					}
+					return
+				}
+				if have != tc.use || have && !got.equal(hand) || len(st.log) != 0 || slices.Contains(themeOrder, "custom_1") != tc.use {
+					t.Errorf("theme %v %v, written %v", have, got, st.log)
+				}
+				if want := map[bool]string{true: "custom_1", false: mine.base}[tc.use]; tc.do == nil && s.cfg.Theme.Name != want || s.colors.changed() {
+					t.Errorf("theme %q in use, want %q; themes unsaved %v", s.cfg.Theme.Name, want, s.colors.changed())
+				}
+				if st.log = nil; !s.save() || slices.Contains(st.log, "write custom_1") || slices.Contains(st.log, "remove custom_1") {
+					t.Errorf("the next Save: dialog %+v, written %v", s.dialog, st.log)
+				}
+				if broken := tc.file != nil && tc.file.base == ""; badThemeFiles["custom_1"] != broken {
+					t.Errorf("kept from new themes: %v, want %v", !broken, broken)
+				}
+			})
+		}
+	}
+}
+
+// The same change on both sides is no question
+func TestThemeFileSame(t *testing.T) {
+	s, st := colorsState(t)
+	press(t, s, "lightness", settingsInput{dx: 1})
+	st.themes["custom_1"] = customThemes["custom_1"].clone()
+	if !s.save() || s.dialog != nil || s.changed() {
+		t.Errorf("dialog %+v, unsaved %v", s.dialog, s.changed())
+	}
+}
+
+// The config now names the theme made here, whose file is broken: Use File leaves the theme it started from
+func TestThemeFileConflictWithConfig(t *testing.T) {
+	s, st := colorsState(t)
+	s.cfg.Theme.Name = "dracula"
+	press(t, s, "lightness", settingsInput{dx: 1})
+	s.cfg.Theme.Name = "nord"
+	st.file.cfg.Theme.Name = "custom_1"
+	st.themes["custom_1"] = customTheme{}
+	if s.save() || s.dialog == nil || len(s.dialog.lines) != 2 {
+		t.Fatalf("dialog %+v, want the config's theme and the theme file", s.dialog)
+	}
+	s.pick(useFileChoice)
+	if _, ok := customThemes["custom_1"]; ok || s.cfg.Theme.Name != "dracula" {
+		t.Errorf("theme %q, want dracula; custom themes %v", s.cfg.Theme.Name, customThemes)
+	}
+}
+
+// The window reads the theme files beside its save file
+func TestWindowReadTheme(t *testing.T) {
+	dir := t.TempDir()
+	w := &settingsWindow{src: settingsSources{save: filepath.Join(dir, "config")}}
+	if _, err := w.readTheme("mine"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("no file: %v", err)
+	}
+	writeThemes(t, themesDir(w.src.save), map[string]string{"mine.theme": "base = nord\nkeys = #010203\n", "bad.theme": "nonsense\n"})
+	if ct, err := w.readTheme("mine"); err != nil || ct.base != "nord" || ct.parts["keys"] != c(1, 2, 3) {
+		t.Errorf("mine: %+v, %v", ct, err)
+	}
+	if _, err := w.readTheme("bad"); err == nil || errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a broken file: %v", err)
 	}
 }
 

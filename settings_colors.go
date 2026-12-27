@@ -5,6 +5,8 @@ package main
 // and reach the theme files with Save.
 
 import (
+	"errors"
+	"io/fs"
 	"log"
 	"maps"
 	"slices"
@@ -220,6 +222,54 @@ func (e *themeEditor) rows() []settingsRow {
 				return "Built In"
 			}},
 	}
+}
+
+// themeConflict is a theme changed both here and in its file since the window read it
+type themeConflict struct {
+	name string
+	base string      // the theme it starts from here
+	ct   customTheme // what the file has now
+	err  error       // why it has no theme: the file is gone or broken
+}
+
+func (s *settingsState) themeConflicts() []themeConflict {
+	var out []themeConflict
+	for _, name := range append(s.colors.edited(), s.colors.removed()...) {
+		ct, err := s.store.readTheme(name)
+		same := func(themes map[string]customTheme) bool {
+			t, ok := themes[name]
+			if errors.Is(err, fs.ErrNotExist) {
+				return !ok
+			}
+			return err == nil && ok && t.equal(ct)
+		}
+		if !same(s.colors.saved) && !same(customThemes) {
+			mine, ok := customThemes[name]
+			if !ok {
+				mine = s.colors.saved[name]
+			}
+			out = append(out, themeConflict{name, mine.base, ct, err})
+		}
+	}
+	return out
+}
+
+// takeFile puts the file's version of a theme in place of the one here. A config that uses a theme
+// whose file is gone or broken gets its base.
+func (e *themeEditor) takeFile(c themeConflict, cfg *Config) {
+	if c.err == nil {
+		e.saved[c.name] = c.ct
+		setCustomTheme(c.name, c.ct)
+	} else {
+		if cfg.Theme.Name == c.name {
+			cfg.Theme.Name = c.base
+		}
+		delete(e.saved, c.name)
+		delete(customThemes, c.name)
+		delete(Themes, c.name)
+		badThemeFiles[c.name] = !errors.Is(c.err, fs.ErrNotExist)
+	}
+	sortThemes()
 }
 
 // saveThemes writes the edited theme files. The deleted ones go after the config, which may still name one.

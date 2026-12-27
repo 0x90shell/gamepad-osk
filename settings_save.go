@@ -31,9 +31,14 @@ func (s *settingsState) save() bool {
 		return false
 	}
 	step := planSave(s.orig, f.cfg, s.cfg)
-	if step.kind == saveConflict {
+	themes := s.themeConflicts()
+	if step.kind == saveConflict || len(themes) > 0 {
+		lines := s.conflictLines(step.conflicts)
+		for _, c := range themes {
+			lines = append(lines, "Theme file: "+themeTitle(c.name))
+		}
 		s.dialog = &settingsDialog{kind: dialogConflict, title: conflictTitle,
-			lines: s.conflictLines(step.conflicts), choices: []string{keepMineChoice, useFileChoice, backChoice}, sel: 2}
+			lines: lines, choices: []string{keepMineChoice, useFileChoice, backChoice}, sel: 2}
 		return false
 	}
 	return s.write(f, step.changes)
@@ -199,9 +204,13 @@ func keepMine(orig, cfg, disk Config) []configChange {
 // takeFile rebases the window on the file, keeping the user's changes that
 // do not conflict; nothing is written
 func (s *settingsState) takeFile(disk Config) {
+	themes := s.themeConflicts()
 	orig, cfg, taken := useFile(s.orig, s.cfg, disk, fileChanges(s.orig, disk, s.cfg))
 	if taken["theme.name"] {
 		s.colors.undo(s.cfg.Theme.Name)
+	}
+	for _, c := range themes {
+		s.colors.takeFile(c, &cfg)
 	}
 	s.reset(orig, cfg)
 	for k := range s.moved {

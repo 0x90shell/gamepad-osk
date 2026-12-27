@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -113,6 +114,11 @@ func (w *settingsWindow) write(f saveFile, changes []configChange) error {
 
 func (w *settingsWindow) keyboard() bool {
 	return w.hold != nil && w.src.keyboardFile && (w.hold.Held() || w.hold.Restarting())
+}
+
+func (w *settingsWindow) readTheme(name string) (customTheme, error) {
+	ct, _, err := readTheme(filepath.Join(themesDir(w.src.save), name+themeFileExt), name)
+	return ct, err
 }
 
 func (w *settingsWindow) writeTheme(name string, ct customTheme) error {

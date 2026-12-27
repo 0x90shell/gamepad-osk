@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -258,6 +259,16 @@ func (f *fakeStore) write(sf saveFile, changes []configChange) error {
 
 func (f *fakeStore) keyboard() bool { return f.kb }
 func (f *fakeStore) restart()       { f.restarts++ }
+
+func (f *fakeStore) readTheme(name string) (customTheme, error) {
+	if ct, ok := f.themes[name]; ok {
+		if ct.base == "" {
+			return ct, errors.New("broken")
+		}
+		return ct, nil
+	}
+	return customTheme{}, fs.ErrNotExist
+}
 
 func (f *fakeStore) writeTheme(name string, ct customTheme) error {
 	if f.themeErr != nil {
