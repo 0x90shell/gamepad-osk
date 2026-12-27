@@ -475,6 +475,7 @@ func (app *App) releaseHeld() {
 	kb.ShiftHeld = false
 	kb.CtrlActive = false
 	kb.AltActive = false
+	kb.AltGrActive = false
 	kb.MetaActive = false
 	kb.CloseAccentPopup() // also ends a pending long press
 	kb.SkipPress = false

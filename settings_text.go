@@ -50,11 +50,13 @@ var rowLabels = map[string]string{
 	"reset_part":       "Reset Part",
 	"delete_theme":     "Delete Theme",
 	"slot":             "Custom Slot",
+	"layout":           "Key Layout",
 }
 
 // choiceTexts: words for config values, where the value itself is not one
 var choiceTexts = map[string]map[string]string{
 	"key_style": {"square": "Square", "rounded": "Rounded"},
+	"layout":    {"us": "US", "de": "German"},
 	"position":  {"bottom": "Bottom", "top": "Top"},
 	"key_hints": {"pad": "Pad Icons", "pad_color": "Pad Icons in Color", "generic": "Plain Icons",
 		"text": "Text", "off": "Off"},

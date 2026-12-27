@@ -137,7 +137,7 @@ func TestUinputDevice(t *testing.T) {
 		t.Skipf("no uinput: %v", err)
 	}
 	_ = f.Close()
-	inj, err := NewInjector("auto")
+	inj, err := NewInjector(KeysConfig{Accents: "auto"})
 	if err != nil {
 		t.Fatal(err)
 	}

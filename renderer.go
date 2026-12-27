@@ -434,6 +434,9 @@ func (r *Renderer) drawModifierBar(kb *KeyboardState) int32 {
 	if kb.AltActive {
 		labels = append(labels, "ALT")
 	}
+	if kb.AltGrActive {
+		labels = append(labels, "ALTGR")
+	}
 	if kb.MetaActive {
 		labels = append(labels, "SUPER")
 	}
@@ -585,6 +588,15 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 		r.renderText(hintFont, r.drawable(hintFont, mark), c, shiftMarkRect(x, y, w, h, r.roundKeys), AlignTopRight)
 	}
 
+	// AltGr mark (bottom-left), the only corner no button icon uses
+	if mark := key.AltGrLabel; mark != "" && !kb.AltGrActive {
+		c := t.ModifierText
+		if isCursor || flashed {
+			c = tc
+		}
+		r.renderText(r.fontSmall, r.drawable(r.fontSmall, mark), c, altGrMarkRect(x, y, w, h, r.roundKeys), AlignBottomLeft)
+	}
+
 	// Pad icons: one glyph color on plain keys, the label color on the cursor, blink and armed keys
 	ink := keyGlyphInk(r.glyphInk, tc, litKey(key, kb, isCursor, flashed))
 
@@ -640,6 +652,12 @@ func wholeInset(h int32, round bool) float32 {
 func shiftMarkRect(x, y, w, h int32, round bool) FRect {
 	in := wholeInset(h, round)
 	return FRect{X: float32(x), Y: float32(y) + in, W: float32(w-4) - in, H: float32(h) - in}
+}
+
+// altGrMarkRect is the box the AltGr mark is aligned in, bottom left
+func altGrMarkRect(x, y, w, h int32, round bool) FRect {
+	in := wholeInset(h, round)
+	return FRect{X: float32(x+4) + in, Y: float32(y), W: float32(w-4) - in, H: float32(h-2) - in}
 }
 
 // cornerRect is the box a bottom-right icon (pad badge, controller glyph) is aligned in
@@ -1064,6 +1082,7 @@ const (
 	AlignCenter TextAlign = iota
 	AlignTopRight
 	AlignBottomRight
+	AlignBottomLeft
 	AlignLeft  // left edge, centered up and down
 	AlignRight // right edge, centered up and down
 )
@@ -1094,6 +1113,8 @@ func (r *Renderer) renderText(font *Font, text string, color Color, rect FRect, 
 			Y: rect.Y + rect.H - entry.h,
 			W: entry.w, H: entry.h,
 		}
+	case AlignBottomLeft:
+		dst = FRect{X: rect.X, Y: rect.Y + rect.H - entry.h, W: entry.w, H: entry.h}
 	case AlignLeft:
 		dst = FRect{X: rect.X, Y: rect.Y + (rect.H-entry.h)/2, W: entry.w, H: entry.h}
 	case AlignRight:
@@ -1182,6 +1203,9 @@ func inkRect(rect FRect, w, h, asc float32, ink GlyphInk, align TextAlign) FRect
 		dst.Y = rect.Y + rect.H/2 - (inkTop+inkBot)/2
 	case AlignTopRight, AlignBottomRight:
 		dst.X = rect.X + rect.W - ink.MaxX
+		dst.Y = rect.Y + rect.H - inkBot
+	case AlignBottomLeft:
+		dst.X = rect.X - ink.MinX
 		dst.Y = rect.Y + rect.H - inkBot
 	case AlignRight:
 		dst.X = rect.X - ink.MaxX + rect.W
@@ -1338,6 +1362,8 @@ func isModActive(key KeyDef, kb *KeyboardState) bool {
 		return kb.CtrlActive
 	case "alt":
 		return kb.AltActive
+	case "altgr":
+		return kb.AltGrActive
 	case "meta":
 		return kb.MetaActive
 	}

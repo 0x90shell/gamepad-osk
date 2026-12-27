@@ -97,6 +97,7 @@ type accentMethod func(codepoint int) bool
 type Injector struct {
 	fd      *os.File
 	accents []accentMethod // tried in order, before the character codes
+	german  bool           // the layout setting is de: where a shortcut's letter is when the desktop does not say
 }
 
 // accentMethods lists the ways to type an accent as text, for the accents setting.
@@ -107,7 +108,7 @@ func (inj *Injector) accentMethods(setting string) []accentMethod {
 	return []accentMethod{typeVirtualKeyboard, inj.typeX11, typeKWin}
 }
 
-func NewInjector(accents string) (*Injector, error) {
+func NewInjector(cfg KeysConfig) (*Injector, error) {
 	cfd := createUinputDevice()
 	if cfd < 0 {
 		return nil, uinputError(cfd)
@@ -116,9 +117,13 @@ func NewInjector(accents string) (*Injector, error) {
 	fd := os.NewFile(uintptr(cfd), uinputPath)
 	time.Sleep(50 * time.Millisecond)
 
-	inj := &Injector{fd: fd}
-	inj.accents = inj.accentMethods(accents)
-	return inj, nil
+	return newInjector(fd, cfg), nil
+}
+
+func newInjector(fd *os.File, cfg KeysConfig) *Injector {
+	inj := &Injector{fd: fd, german: cfg.Layout == "de"}
+	inj.accents = inj.accentMethods(cfg.Accents)
+	return inj
 }
 
 // uinputError returns a short single-line error for the injector failure.
@@ -165,6 +170,12 @@ var shortcutChars = map[int]rune{KEY_Z: 'z', KEY_Y: 'y', KEY_X: 'x', KEY_A: 'a',
 // desktop's keyboard layout.
 func (inj *Injector) PressShortcut(code int, modifiers []int) {
 	char, ok := shortcutChars[code]
+	switch {
+	case inj.german && code == KEY_Z:
+		code = KEY_Y
+	case inj.german && code == KEY_Y:
+		code = KEY_Z
+	}
 	switch {
 	case ok && onX11():
 		code = x11KeyFor(uinputName, char, code)

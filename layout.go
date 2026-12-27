@@ -89,6 +89,7 @@ const (
 	KEY_PAGEUP     = 104
 	KEY_PAGEDOWN   = 109
 	KEY_PLAYPAUSE  = 164
+	KEY_102ND      = 86 // left of Y on German keyboards, not on US ones
 )
 
 type AccentDef struct {
@@ -102,7 +103,8 @@ type KeyDef struct {
 	Width        float64
 	ShiftLabel   string
 	IsModifier   bool
-	ModifierType string // "shift", "caps", "ctrl", "alt", "meta"
+	ModifierType string // "shift", "caps", "ctrl", "alt", "altgr", "meta"
+	AltGrLabel   string // what AltGr and this key type, "" for none shown
 	Accents      []AccentDef
 	// Combo: if set, pressing this key sends these codes as modifiers + Code
 	// e.g., Combo={KEY_LEFTCTRL} + Code=KEY_Z = Ctrl+Z

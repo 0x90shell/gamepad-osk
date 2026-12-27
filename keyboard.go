@@ -16,6 +16,7 @@ type KeyboardState struct {
 	KeyboardLock    bool // physical Caps Lock is on
 	CtrlActive      bool
 	AltActive       bool
+	AltGrActive     bool
 	MetaActive      bool
 	LongPressStart  time.Time
 	LongPressActive bool
@@ -137,19 +138,29 @@ func (kb *KeyboardState) CurrentKey() KeyDef {
 }
 
 func (kb *KeyboardState) DisplayLabel(key KeyDef) string {
+	if kb.AltGrActive && key.AltGrLabel != "" {
+		return key.AltGrLabel
+	}
 	if l := kb.ShiftLabelOf(key); kb.Shifted(key) && l != "" {
 		return l
 	}
 	return key.Label
 }
 
-// isLetter is true for the a to z keys, the only ones Caps changes.
+// isLetter is true for the a to z keys and ä, ö and ü, the only ones Caps changes.
 func isLetter(key KeyDef) bool {
+	switch key.Label {
+	case "ä", "ö", "ü":
+		return true
+	}
 	return len(key.Label) == 1 && key.Label[0] >= 'a' && key.Label[0] <= 'z'
 }
 
 // Shifted reports whether key gets its Shift meaning. Caps changes letters only, as on a PC keyboard. Other keys follow Shift.
 func (kb *KeyboardState) Shifted(key KeyDef) bool {
+	if kb.AltGrActive && key.AltGrLabel != "" {
+		return false // AltGr with Shift would type something the key does not show
+	}
 	if isLetter(key) {
 		return kb.ShiftActive != kb.CapsActive
 	}
@@ -281,7 +292,11 @@ func (kb *KeyboardState) PressCurrent(inj *Injector) {
 	}
 	mods = append(mods, armed...)
 
-	if !kb.blockRisky(code) && inj != nil {
+	switch shown := kb.DisplayLabel(key); {
+	case kb.blockRisky(code) || inj == nil:
+	case kb.KeyboardLock && (shown == "ß" || shown == "µ") && !kb.CtrlActive && !kb.AltActive && !kb.MetaActive:
+		inj.TypeUnicode(int([]rune(shown)[0])) // with Caps Lock on, their keys type other letters
+	default:
 		inj.PressKey(code, mods)
 	}
 
@@ -312,7 +327,7 @@ var riskyCombos = map[int]bool{
 // blockRisky reports a risky Ctrl+Alt combo and says so in the status bar.
 // The caller sends nothing. Armed modifiers are used up.
 func (kb *KeyboardState) blockRisky(code int) bool {
-	if !riskyCombos[code] || !kb.CtrlActive || !kb.AltActive {
+	if !riskyCombos[code] || !kb.CtrlActive || !kb.AltActive && !kb.AltGrActive { // AltGr is an Alt on a US desktop
 		return false
 	}
 	if kb.OnNotice != nil {
@@ -329,16 +344,20 @@ func (kb *KeyboardState) armedMods() []int {
 	if kb.AltActive {
 		mods = append(mods, KEY_LEFTALT)
 	}
+	if kb.AltGrActive {
+		mods = append(mods, KEY_RIGHTALT)
+	}
 	if kb.MetaActive {
 		mods = append(mods, KEY_LEFTMETA)
 	}
 	return mods
 }
 
-// clearArmed ends the armed Ctrl, Alt and Super. Any key but a modifier uses them up.
+// clearArmed ends the armed Ctrl, Alt, AltGr and Super. Any key but a modifier uses them up.
 func (kb *KeyboardState) clearArmed() {
 	kb.CtrlActive = false
 	kb.AltActive = false
+	kb.AltGrActive = false
 	kb.MetaActive = false
 }
 
@@ -588,6 +607,8 @@ func (kb *KeyboardState) toggleModifier(key KeyDef) {
 		kb.CtrlActive = !kb.CtrlActive
 	case "alt":
 		kb.AltActive = !kb.AltActive
+	case "altgr":
+		kb.AltGrActive = !kb.AltGrActive
 	case "meta":
 		kb.MetaActive = !kb.MetaActive
 	}

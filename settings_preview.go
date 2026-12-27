@@ -88,7 +88,6 @@ func checkerOn(opacity float64) bool { return opacity < 1 }
 
 type preview struct {
 	sdl    *SDLRenderer
-	layout [][]KeyDef
 	rend   *Renderer // one for the window's life; its fonts follow the key size
 	full   *Texture  // the keyboard at its real size
 	small  *Texture  // halved down to under twice the box, or full
@@ -112,7 +111,7 @@ func (p *preview) update(k previewKey) bool {
 		return false
 	}
 	cfg, prof := previewGamepad(k.cfg, k.pad)
-	unit, pad, w, h := keyboardSize(p.layout, k.monW, cfg)
+	unit, pad, w, h := keyboardSize(layoutFor(cfg.Keys.Layout), k.monW, cfg)
 	if p.rend == nil || p.rend.unit != unit {
 		f, err := openFonts(unit)
 		if err != nil {
@@ -140,7 +139,7 @@ func (p *preview) update(k previewKey) bool {
 	r.setTextColors()
 	r.flushTexCache() // and the shape and clock caches: they would grow with every theme
 
-	kb := NewKeyboardState(p.layout)
+	kb := NewKeyboardState(layoutFor(cfg.Keys.Layout))
 	padMarks(kb, cfg, prof, k.pad.sticks, k.daemon)
 	switch k.part {
 	case "shift_on":

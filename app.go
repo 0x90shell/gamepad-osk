@@ -128,7 +128,7 @@ func (app *App) Run() error {
 
 	ValidateConfig(&app.config)
 	cfg := app.config
-	layout := LayoutQWERTY
+	layout := layoutFor(cfg.Keys.Layout)
 	theme := GetTheme(cfg.Theme.Name)
 
 	// Prefer native Wayland over XWayland when running in a Wayland session,
@@ -284,7 +284,7 @@ func (app *App) Run() error {
 	// Set opacity after renderer creation (SDL3 requires renderer to exist first)
 	applyOpacity(window, rend, cfg.Window.Opacity)
 
-	inj, err := NewInjector(cfg.Keys.Accents)
+	inj, err := NewInjector(cfg.Keys)
 	if err != nil {
 		log.Print(colorRed("Warning: key injection disabled: " + err.Error()))
 		logPermissionFix()
@@ -412,8 +412,13 @@ func (app *App) handleAction(a Action, kb *KeyboardState, inj *Injector, rend sc
 		case !key.IsModifier && key.Label != themeKeyLabel && key.Label != "Paste" &&
 			len(key.Combo) == 0 && key.ShiftCode == 0 && key.Label != "Esc":
 			// Repeatable key: fire at once and start repeat
+			once := kb.AltGrActive // used up by this press: a repeat would type another character
 			kb.PressCurrent(inj)
-			app.startRepeat(ActionPressRepeat)
+			if once {
+				kb.SkipPress = true // nor again on release
+			} else {
+				app.startRepeat(ActionPressRepeat)
+			}
 		}
 		// Non-repeatable keys (shortcuts, Esc, Theme, Paste, modifiers) fire on release via ActionPress
 	case ActionPressRepeat:

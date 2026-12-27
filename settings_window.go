@@ -200,7 +200,7 @@ func (w *settingsWindow) run() error {
 		mon, _ := GetPrimaryMonitor()
 		monW = mon.W
 	}
-	prev := &preview{sdl: renderer, layout: LayoutQWERTY, dump: os.Getenv("GAMEPAD_OSK_TEST_DUMP")}
+	prev := &preview{sdl: renderer, dump: os.Getenv("GAMEPAD_OSK_TEST_DUMP")}
 	defer prev.release() // before the renderer goes (deferred above, so it runs after)
 	padView := &padTestView{}
 	defer padView.release()

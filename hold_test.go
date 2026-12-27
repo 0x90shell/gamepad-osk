@@ -474,6 +474,10 @@ func TestCornerMarksInset(t *testing.T) {
 		if !near(sq.W-rd.W) || !near(sq.H-rd.H) {
 			t.Errorf("key %d rounded: corner icon moved %v left, %v up, want %v", h, sq.W-rd.W, sq.H-rd.H, in)
 		}
+		sq, rd = altGrMarkRect(x, y, w, h, false), altGrMarkRect(x, y, w, h, true)
+		if sq != (FRect{X: x + 4, Y: y, W: w - 4, H: float32(h - 2)}) || !near(rd.X-sq.X) || !near(sq.H-rd.H) || !near(sq.W-rd.W) {
+			t.Errorf("key %d: AltGr mark box %+v, rounded %+v", h, sq, rd)
+		}
 		if got := chipInset(h, true) - chipInset(h, false); float32(got) != in {
 			t.Errorf("key %d rounded: chip moved %d, want %v", h, got, in)
 		}
