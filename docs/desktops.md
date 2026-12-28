@@ -36,8 +36,8 @@ GNOME needs a setting for the codes to work in every app. In a terminal on the G
 gamepad-osk --setup --install
 ```
 
-- It works with US, US international and German layouts.
-- Layouts that move the digits or U, such as French or Russian, still get wrong characters. On French, a few apps that worked before stop working.
+- It works with US, US international, UK and German layouts, and with French if Key Layout is French too.
+- Other layouts that move the digits or U, such as Russian, still get wrong characters.
 - It does not help input methods such as Japanese or Chinese.
 - Apps can no longer use Ctrl+Shift+U as a shortcut.
 

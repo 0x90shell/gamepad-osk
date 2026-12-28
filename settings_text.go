@@ -56,7 +56,7 @@ var rowLabels = map[string]string{
 // choiceTexts: words for config values, where the value itself is not one
 var choiceTexts = map[string]map[string]string{
 	"key_style": {"square": "Square", "rounded": "Rounded"},
-	"layout":    {"us": "US", "de": "German"},
+	"layout":    {"us": "US", "gb": "UK", "de": "German", "fr": "French"},
 	"position":  {"bottom": "Bottom", "top": "Top"},
 	"key_hints": {"pad": "Pad Icons", "pad_color": "Pad Icons in Color", "generic": "Plain Icons",
 		"text": "Text", "off": "Off"},

@@ -21,7 +21,7 @@ scale = 50                   # percentage of screen width (30-100)
 repeat_delay_ms = 400        # ms before key repeat starts (100-2000)
 repeat_rate_ms = 80          # ms between repeats (20-500)
 follow_caps_lock = true      # follow a physical Caps Lock (false = send letters as shown)
-layout = us                  # us or de (German); set the desktop to the same layout
+layout = us                  # us, gb, de or fr; set the desktop to the same layout
 accents = auto               # auto (as text where the desktop can) or codes (always Ctrl+Shift+U)
 
 [gamepad]

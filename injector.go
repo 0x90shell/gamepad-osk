@@ -97,7 +97,7 @@ type accentMethod func(codepoint int) bool
 type Injector struct {
 	fd      *os.File
 	accents []accentMethod // tried in order, before the character codes
-	german  bool           // the layout setting is de: where a shortcut's letter is when the desktop does not say
+	layout  string         // the layout setting: where a character is when the desktop does not say
 }
 
 // accentMethods lists the ways to type an accent as text, for the accents setting.
@@ -121,7 +121,7 @@ func NewInjector(cfg KeysConfig) (*Injector, error) {
 }
 
 func newInjector(fd *os.File, cfg KeysConfig) *Injector {
-	inj := &Injector{fd: fd, german: cfg.Layout == "de"}
+	inj := &Injector{fd: fd, layout: cfg.Layout}
 	inj.accents = inj.accentMethods(cfg.Accents)
 	return inj
 }
@@ -170,12 +170,10 @@ var shortcutChars = map[int]rune{KEY_Z: 'z', KEY_Y: 'y', KEY_X: 'x', KEY_A: 'a',
 // desktop's keyboard layout.
 func (inj *Injector) PressShortcut(code int, modifiers []int) {
 	char, ok := shortcutChars[code]
-	switch {
-	case inj.german && code == KEY_Z:
-		code = KEY_Y
-	case inj.german && code == KEY_Y:
-		code = KEY_Z
+	if ok {
+		code, _ = keyOf(layoutFor(inj.layout), char)
 	}
+
 	switch {
 	case ok && onX11():
 		code = x11KeyFor(uinputName, char, code)
@@ -193,14 +191,21 @@ func (inj *Injector) PressShortcut(code int, modifiers []int) {
 }
 
 func (inj *Injector) TypeUnicode(codepoint int) {
+	if !inj.typeText(codepoint) {
+		Debugf("Accent %c: sent as a Ctrl+Shift+U code", codepoint)
+		inj.typeCode(codepoint)
+	}
+}
+
+// typeText types a character as text, false when the desktop has no way to
+func (inj *Injector) typeText(codepoint int) bool {
 	for _, m := range inj.accents {
 		if m(codepoint) {
 			Debugf("Accent %c: typed as text", codepoint)
-			return
+			return true
 		}
 	}
-	Debugf("Accent %c: sent as a Ctrl+Shift+U code", codepoint)
-	inj.typeCode(codepoint)
+	return false
 }
 
 // typeCode sends Ctrl+Shift+U, hex digits, Enter (GTK/Qt Unicode input)
@@ -219,16 +224,17 @@ func (inj *Injector) typeCode(codepoint int) {
 	time.Sleep(20 * time.Millisecond)
 
 	hexStr := fmt.Sprintf("%04x", codepoint)
-	hexKeys := map[byte]uint16{
-		'0': KEY_0, '1': KEY_1, '2': KEY_2, '3': KEY_3, '4': KEY_4,
-		'5': KEY_5, '6': KEY_6, '7': KEY_7, '8': KEY_8, '9': KEY_9,
-		'a': KEY_A, 'b': KEY_B, 'c': KEY_C, 'd': KEY_D, 'e': KEY_E, 'f': KEY_F,
-	}
-	for _, ch := range []byte(hexStr) {
-		code := hexKeys[ch]
-		inj.writeEvent(evKey, code, 1)
+	layout := layoutFor(inj.layout)
+	_, shift := keyOf(layout, '0')
+	if shift { // French digits. Held to the end: letting go of Shift ends the code early.
+		inj.writeEvent(evKey, KEY_LEFTSHIFT, 1)
 		inj.syn()
-		inj.writeEvent(evKey, code, 0)
+	}
+	for _, ch := range hexStr {
+		code, _ := keyOf(layout, ch)
+		inj.writeEvent(evKey, uint16(code), 1) //nolint:gosec // G115: evdev key codes fit in uint16
+		inj.syn()
+		inj.writeEvent(evKey, uint16(code), 0) //nolint:gosec // G115: evdev key codes fit in uint16
 		inj.syn()
 	}
 
@@ -236,6 +242,10 @@ func (inj *Injector) typeCode(codepoint int) {
 	inj.syn()
 	inj.writeEvent(evKey, KEY_ENTER, 0)
 	inj.syn()
+	if shift {
+		inj.writeEvent(evKey, KEY_LEFTSHIFT, 0)
+		inj.syn()
+	}
 }
 
 func (inj *Injector) HoldKey(code int) {

@@ -60,11 +60,3 @@ var layoutQWERTZ = [][]KeyDef{
 		k(themeKeyLabel, 0, 1.75),
 	},
 }
-
-// layoutFor is the keys for the layout setting
-func layoutFor(name string) [][]KeyDef {
-	if name == "de" {
-		return layoutQWERTZ
-	}
-	return LayoutQWERTY
-}

@@ -56,7 +56,7 @@ type KeysConfig struct {
 	RepeatRateMs  int // ms between repeats (default 80)
 	// Caps Lock on a physical keyboard flips letter case (default true)
 	FollowCapsLock bool
-	Layout         string // "us" or "de": what the keys show, as the desktop's layout
+	Layout         string // one of layoutNames: what the keys show
 	Accents        string // "auto" or "codes": how the accent popup types
 }
 
@@ -417,7 +417,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString(line(kvf("repeat_delay_ms", cfg.Keys.RepeatDelayMs), "ms before key repeat starts (100-2000)"))
 	b.WriteString(line(kvf("repeat_rate_ms", cfg.Keys.RepeatRateMs), "ms between repeats (20-500)"))
 	b.WriteString(line(kvf("follow_caps_lock", cfg.Keys.FollowCapsLock), "follow a physical Caps Lock (false = send letters as shown)"))
-	b.WriteString(line(kv("layout", cfg.Keys.Layout), "us or de (German); set the desktop to the same layout"))
+	b.WriteString(line(kv("layout", cfg.Keys.Layout), "us, gb, de or fr; set the desktop to the same layout"))
 	b.WriteString(line(kv("accents", cfg.Keys.Accents), "auto (as text where the desktop can) or codes (always Ctrl+Shift+U)"))
 	b.WriteString("\n")
 
@@ -1275,8 +1275,10 @@ var configRules = []configRule{
 	rangeRule("repeat_delay_ms", 100, 2000, func(c *Config) *int { return &c.Keys.RepeatDelayMs }),
 	rangeRule("repeat_rate_ms", 20, 500, func(c *Config) *int { return &c.Keys.RepeatRateMs }),
 	{
-		bad: func(c Config) bool { l := c.Keys.Layout; return l != "" && l != "us" && l != "de" },
-		msg: func(c Config) string { return fmt.Sprintf("layout %q is not valid (use us or de)", c.Keys.Layout) },
+		bad: func(c Config) bool { l := c.Keys.Layout; return l != "" && !slices.Contains(layoutNames, l) },
+		msg: func(c Config) string {
+			return fmt.Sprintf("layout %q is not valid (use us, gb, de or fr)", c.Keys.Layout)
+		},
 		fix: func(c *Config, def Config) string { c.Keys.Layout = def.Keys.Layout; return c.Keys.Layout },
 	},
 	{

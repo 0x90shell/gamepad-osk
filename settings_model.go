@@ -177,7 +177,7 @@ func settingsRows(orig Config) []settingsRow {
 			func(c *Config) *string { return &c.Theme.KeyHints }),
 		toggleRow("legend", pageLook, func(c *Config) *bool { return &c.Theme.Legend }),
 		toggleRow("follow_caps_lock", pageLook, func(c *Config) *bool { return &c.Keys.FollowCapsLock }),
-		choiceRow(o, "layout", pageLook, fixed([]string{"us", "de"}),
+		choiceRow(o, "layout", pageLook, fixed(layoutNames),
 			func(c *Config) *string { return &c.Keys.Layout }),
 		choiceRow(o, "controller", pagePad, fixed(controllerChoices),
 			func(c *Config) *string { return &c.Gamepad.Controller }),

@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 	"time"
+	"unicode"
 )
 
 type KeyboardState struct {
@@ -147,13 +148,9 @@ func (kb *KeyboardState) DisplayLabel(key KeyDef) string {
 	return key.Label
 }
 
-// isLetter is true for the a to z keys and ä, ö and ü, the only ones Caps changes.
+// isLetter is true for the keys Caps changes: a letter with its capital on Shift, such as a or ä, not ß or the French é.
 func isLetter(key KeyDef) bool {
-	switch key.Label {
-	case "ä", "ö", "ü":
-		return true
-	}
-	return len(key.Label) == 1 && key.Label[0] >= 'a' && key.Label[0] <= 'z'
+	return key.ShiftLabel != "" && key.Label != key.ShiftLabel && strings.ToUpper(key.Label) == key.ShiftLabel
 }
 
 // Shifted reports whether key gets its Shift meaning. Caps changes letters only, as on a PC keyboard. Other keys follow Shift.
@@ -294,8 +291,8 @@ func (kb *KeyboardState) PressCurrent(inj *Injector) {
 
 	switch shown := kb.DisplayLabel(key); {
 	case kb.blockRisky(code) || inj == nil:
-	case kb.KeyboardLock && (shown == "ß" || shown == "µ") && !kb.CtrlActive && !kb.AltActive && !kb.MetaActive:
-		inj.TypeUnicode(int([]rune(shown)[0])) // with Caps Lock on, their keys type other letters
+	case kb.KeyboardLock && capsChanges(key, shown) && !kb.CtrlActive && !kb.AltActive && !kb.MetaActive &&
+		inj.typeText(int([]rune(shown)[0])): // else the capital: codes do not work with Caps Lock on
 	default:
 		inj.PressKey(code, mods)
 	}
@@ -304,6 +301,12 @@ func (kb *KeyboardState) PressCurrent(inj *Injector) {
 		kb.ShiftActive = false
 	}
 	kb.clearArmed()
+}
+
+// capsChanges is true for a small letter the desktop makes a capital with Caps Lock on, whatever Shift says: ß, µ, the French é
+func capsChanges(key KeyDef, shown string) bool {
+	r := []rune(shown)
+	return len(r) == 1 && unicode.IsLower(r[0]) && (shown != key.Label || !isLetter(key))
 }
 
 // sendShift reports whether key goes out with Shift. Caps Lock on the real keyboard flips letter case,

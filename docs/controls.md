@@ -36,9 +36,9 @@ These are blocked, because from the couch you'd have no way back. The status bar
 - Ctrl+Alt+Esc: on KDE, the next click kills the window it lands on.
 - Ctrl+Alt+Backspace: can end the whole X session.
 
-The labels are US, or German with `layout = de` (Key Layout in the settings window). Set your desktop to the same layout. On the German keys, AltGr types the symbols at the bottom left, such as @ and €. ^, ´ and \` wait for the next letter, as on a German keyboard: press Space after one to type it alone.
+The labels are US. Key Layout in the settings window changes them to UK, German or French (`layout = gb`, `de` or `fr`). Set your desktop to the same layout. These three have an AltGr key, for the symbols at the bottom left of the keys, such as €. As on a real keyboard, the German ^, ´ and \` and the French ^ and ¨ wait for the next letter: press Space after one to type it alone.
 
-Undo, Redo, Cut, Select All, Copy and Paste still work with other layouts, such as French or German. If you switch between layouts that have a letter in different places, this works on X11 and KDE Plasma. Other Wayland desktops don't say which layout is in use, so there that shortcut presses the US key, or the German one with `layout = de`.
+Undo, Redo, Cut, Select All, Copy and Paste also work with other desktop layouts. If you switch between layouts that have a letter in different places, this works on X11 and KDE Plasma. Other Wayland desktops don't say which layout is in use, so there that shortcut presses the US key, or the one for the layout you set.
 
 ## Mouse mode
 

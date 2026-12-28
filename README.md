@@ -7,6 +7,7 @@ An on-screen keyboard for Linux that you drive with a gamepad. Made for the couc
 - Types into the focused app and never takes focus. Works on X11 and Wayland.
 - Works with any evdev pad and reconnects when it drops.
 - Moves the mouse too: hold B and the whole pad is a mouse.
+- US, UK, German and French keyboard layouts.
 - 90 themes, with your pad's own button icons on the keys.
 - A settings window you can use with the pad.
 
