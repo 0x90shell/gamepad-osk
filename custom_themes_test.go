@@ -733,6 +733,14 @@ func TestFixContrast(t *testing.T) {
 		t.Errorf("github_dark on white: %s %v", why, white.parts)
 	}
 
+	// a theme that can be used stays so, with the keys and the background on either side of the text
+	for l := 0; l <= 100; l += 2 {
+		ct := customTheme{base: "onedark", parts: map[string]Color{"background": hex("#f4f4f4"), "text": fromHSL([3]int{0, 0, l})}}
+		if fixed := fixContrast(ct); unusableTheme(ct.theme("")) == "" && unusableTheme(fixed.theme("")) != "" {
+			t.Errorf("onedark on white, text %v: now %v, %s", ct.parts["text"], fixed.parts["text"], unusableTheme(fixed.theme("")))
+		}
+	}
+
 	ct := customTheme{base: "github_dark", parts: map[string]Color{"icons": hex("#204020"), "keys": Themes["github_dark"].KeyBg}}
 	fixed := fixContrast(ct)
 	if len(fixed.parts) != 2 || fixed.parts["keys"] != ct.parts["keys"] || ct.parts["icons"] != hex("#204020") {

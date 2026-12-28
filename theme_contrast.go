@@ -93,7 +93,7 @@ func partContrast(t, base Theme, part string) []float64 {
 
 // fixContrast makes the parts that are hard to see lighter or darker, as little as it takes. It leaves the keys and
 // the background alone. A part that cannot stand out from both gets as near as it can, but what was easy to see
-// only gets harder when the keyboard could not be used otherwise.
+// only gets harder when the keyboard could not be used otherwise. A theme that can be used stays so.
 func fixContrast(ct customTheme) customTheme {
 	base := builtinThemes[ct.base]
 	ct = ct.clone()
@@ -118,7 +118,8 @@ func fixContrast(ct customTheme) customTheme {
 				for i := range now {
 					harder = harder || was[i] >= 1 && now[i] < 1
 				}
-				if harder && (why == "" || unusableTheme(try) == why) {
+				whyNow := unusableTheme(try)
+				if why == "" && whyNow != "" || harder && (why == "" || whyNow == why) {
 					continue
 				}
 				if got := min(slices.Min(now), 1); got > best {

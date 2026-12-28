@@ -40,7 +40,7 @@ keys = #2b2440       # the parts you changed
 cursor = #ffcc00
 ```
 
-The parts are `background`, `keys`, `special_keys`, `borders`, `text`, `small_text`, `cursor`, `shift_on`, `blink`, `icons` and `shadow`. You can write such a file by hand or share it. Files with other names don't use up a slot. If you change a theme in the settings window and its file changes too, Save asks which one to keep. Configs in the same folder share their themes. To rename a theme, rename the file (use `a-z`, `0-9` and `_`) and pick it again. `gamepad-osk --setup` lists any mistakes in these files, and themes with text or a cursor you can't see. The settings window uses the default theme in place of one of those, so you can always pick another.
+The parts are `background`, `keys`, `special_keys`, `borders`, `text`, `small_text`, `cursor`, `shift_on`, `blink`, `icons` and `shadow`. You can write such a file by hand or share it. Files with other names don't use up a slot. If you change a theme in the settings window and its file changes too, Save asks which one to keep. Saving a theme you changed drops any comments in its file. Configs in the same folder share their themes. To rename a theme, rename the file (use `a-z`, `0-9` and `_`) and pick it again. `gamepad-osk --setup` lists any mistakes in these files, and themes with text or a cursor you can't see. The settings window uses the default theme in place of one of those, so you can always pick another.
 
 ## Gallery
 
