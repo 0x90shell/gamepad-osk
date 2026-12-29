@@ -458,7 +458,7 @@ func TestCapLines(t *testing.T) {
 // The dialog's text is larger than the rows' (the label font) and the small
 // font; the choices a little larger than the message, the title largest
 func TestDialogFontPts(t *testing.T) {
-	for u := int32(22); u <= 72; u++ {
+	for u := int32(18); u <= 100; u++ {
 		p := dialogFontPts(u)
 		title, msg, btn := p[0], p[1], p[2]
 		small, _ := smallFontPts(settingsFontUnit(u))

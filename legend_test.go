@@ -638,13 +638,20 @@ func TestLegendCap(t *testing.T) {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}
-	// The gaps are picked again after a drop: four items fit squeezed, the remaining three get full gaps
+	// The gaps are picked again after a drop: Flip and Move fit one line squeezed; without Flip nothing needs it
 	wide := legendMeasure{
 		chip:    func(KeyBadge) int32 { return 0 },
-		text:    func(s string) int32 { return map[bool]int32{true: 100, false: 45}[len(s) == 1] },
+		text:    func(s string) int32 { return map[string]int32{textFlip: 45, "Move": 45}[s] },
 		itemGap: 12,
 	}
-	lines, fm := layoutLegend([]LegendItem{it("A"), it("B"), it("Move"), it(textFlip)}, 100, wide)
+	short := wide.text
+	wide.text = func(s string) int32 {
+		if w := short(s); w > 0 {
+			return w
+		}
+		return 100 // a line of its own
+	}
+	lines, fm := layoutLegend([]LegendItem{it("A"), it(textFlip), it("Move"), it(textOnOff)}, 100, wide)
 	if len(lines) != 2 || fm.itemGap != wide.itemGap {
 		t.Errorf("after a drop: %d lines, item gap %d; want 2 lines, gap %d", len(lines), fm.itemGap, wide.itemGap)
 	}

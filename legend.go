@@ -305,7 +305,7 @@ func layoutLegend(items []LegendItem, maxW int32, m legendMeasure) ([][]LegendIt
 		fm = fitMeasure(items, maxW, m)
 		lines = wrapLegend(items, maxW, fm)
 	}
-	return lines[:min(len(lines), legendMaxLines)], fm
+	return lines, fm
 }
 
 // waysOut is how many items at the end say how to close the keyboard or reach mouse mode
