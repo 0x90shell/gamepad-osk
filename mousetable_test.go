@@ -175,6 +175,22 @@ func TestReaderClickHeldOutOfMouseMode(t *testing.T) {
 	if !slices.Equal(got, []ActionType{ActionPressStart, ActionPress}) {
 		t.Errorf("the next press = %v, want it to type", got)
 	}
+	// RB clicks on the keyboard too: pressed after the switch, its drag outlives A
+	gp.SetMouseMode(true)
+	gp.feed(evdevEV_KEY, BTN_SOUTH, 1)
+	gp.SetMouseMode(false)
+	gp.feed(evdevEV_KEY, BTN_TR, 1)
+	if got := gp.feed(evdevEV_KEY, BTN_SOUTH, 0); len(got) != 0 {
+		t.Errorf("A let go with RB dragging = %v, want nothing", got)
+	}
+	gp.feed(evdevEV_KEY, BTN_TR, 0)
+	// B's hold switches the mode while B is down: its release still reaches the app
+	gp.SetMouseMode(true)
+	gp.feed(evdevEV_KEY, BTN_EAST, 1)
+	gp.SetMouseMode(false)
+	if got := actionTypes(gp.feed(evdevEV_KEY, BTN_EAST, 0)); !slices.Equal(got, []ActionType{ActionCloseUp}) {
+		t.Errorf("B let go after the switch = %v, want the close button's release", got)
+	}
 	// X the same way: no Backspace release, only the click's
 	west := padTable(gp.config.Gamepad)["x"].EvdevBtn
 	gp.SetMouseMode(true)
@@ -186,7 +202,9 @@ func TestReaderClickHeldOutOfMouseMode(t *testing.T) {
 	// down on the keyboard, let go in mouse mode: nothing stays behind
 	gp.feed(evdevEV_KEY, BTN_SOUTH, 1)
 	gp.SetMouseMode(true)
-	gp.feed(evdevEV_KEY, BTN_SOUTH, 0)
+	if got := actionTypes(gp.feed(evdevEV_KEY, BTN_SOUTH, 0)); !slices.Equal(got, []ActionType{ActionLeftClickRelease}) {
+		t.Errorf("A let go in mouse mode = %v, want a click's release", got)
+	}
 	gp.SetMouseMode(false)
 	got = actionTypes(append(gp.feed(evdevEV_KEY, BTN_SOUTH, 1), gp.feed(evdevEV_KEY, BTN_SOUTH, 0)...))
 	if !slices.Equal(got, []ActionType{ActionPressStart, ActionPress}) {
@@ -254,7 +272,7 @@ func TestReaderSetMouseMode(t *testing.T) {
 	gp.initButtonMap() // as at a reconnect
 	west := padTable(gp.config.Gamepad)["x"].EvdevBtn
 	if gp.actionMap.BtnPress[west] != ActionRightClick {
-		t.Errorf("after a reconnect in mouse mode: X %v, want back", gp.actionMap.BtnPress[west])
+		t.Errorf("after a reconnect in mouse mode: X %v, want right click", gp.actionMap.BtnPress[west])
 	}
 	gp.hasAxis[ABS_Z], gp.hasAxis[ABS_RZ] = true, true
 	gp.initButtonMap()

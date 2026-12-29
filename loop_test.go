@@ -512,8 +512,8 @@ func TestLayerClosed(t *testing.T) {
 	}
 }
 
-// Theme and sensitivity steps stay in their ranges.
-func TestCycleAndSensitivity(t *testing.T) {
+// A step reaches the pad and says the new speed
+func TestSensitivityReachesPad(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
 	app.config.Mouse.Sensitivity = 49
@@ -529,7 +529,7 @@ func TestCycleAndSensitivity(t *testing.T) {
 	}
 }
 
-// Steps land on even values, with 1 at the bottom.
+// Steps of 2 between 1 and 50
 func TestSensitivitySteps(t *testing.T) {
 	walk := func(start, step, n int) []int {
 		l := newTestLoop(t)
@@ -712,7 +712,6 @@ func TestNoteShownLogsFirstFrameOrStall(t *testing.T) {
 
 // A pad that can't say when it has events is polled, faster while the stick moves
 func TestWaitInputPollsWithoutReady(t *testing.T) {
-	slept := map[bool]time.Duration{}
 	for _, c := range []struct {
 		name    string
 		polling bool
@@ -725,12 +724,11 @@ func TestWaitInputPollsWithoutReady(t *testing.T) {
 		l.pad.polling = c.polling
 		start := time.Now()
 		l.app.waitInput()
-		slept[c.polling] = time.Since(start)
-		if slept[c.polling] < c.want*3/4 {
-			t.Errorf("%s: waitInput returned after %v, want a sleep of about %v", c.name, slept[c.polling], c.want)
+		if slept := time.Since(start); slept < c.want*3/4 {
+			t.Errorf("%s: waitInput returned after %v, want a sleep of about %v", c.name, slept, c.want)
 		}
-	}
-	if slept[true] >= slept[false] {
-		t.Errorf("stick moved slept %v, idle %v: want the moving stick polled faster", slept[true], slept[false])
+		if got := l.app.pollMs(); time.Duration(got)*time.Millisecond != c.want {
+			t.Errorf("%s: polls every %d ms, want %v", c.name, got, c.want)
+		}
 	}
 }

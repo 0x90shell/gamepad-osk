@@ -152,6 +152,9 @@ func TestDocsDefaultButtons(t *testing.T) {
 			"| " + space + " | Space", "| " + enter + " | Enter", "| " + shift + " (hold) | Shift",
 			"| " + left + " or R3 (mouse stick click) | Left click", "| " + right + " | Right click",
 			"| " + flip + " | Move the keyboard",
+			// mouse mode: A, X and Y are its fixed places
+			"| A, " + left + " or mouse stick click | Left click", "| X or " + right + " | Right click", "| Y | Back",
+			"| " + shift + " + Y | Forward", "| Nav stick click | Middle click", "| " + shift + " + up/down | Mouse speed",
 		},
 		"README.md": {
 			"| " + press + " | Press it", "| " + closeB + " | Tap: close",

@@ -314,7 +314,7 @@ func (l *threadedLoop) waitKey(code uint16, value int32, from time.Time, timeout
 }
 
 func waitFor(cond func() bool) bool {
-	deadline := time.Now().Add(time.Second)
+	deadline := time.Now().Add(5 * time.Second) // a busy machine
 	for time.Now().Before(deadline) {
 		if cond() {
 			return true
@@ -385,8 +385,8 @@ func TestKeysDoNotWaitForDraw(t *testing.T) {
 		if !ok {
 			t.Fatalf("press %d: no Backspace within 1 s", i)
 		}
-		if d := e.at.Sub(sent); d > 50*time.Millisecond {
-			t.Errorf("press %d: Backspace %v after the pad event, want under 50 ms", i, d)
+		if d := e.at.Sub(sent); d > 250*time.Millisecond { // the draw takes 1500 ms
+			t.Errorf("press %d: Backspace %v after the pad event, want under 250 ms", i, d)
 		}
 		if !e.inDraw {
 			t.Fatalf("press %d: the draw was not blocked when the key came; the test proves nothing", i)
@@ -533,7 +533,8 @@ func TestHideReleasesEverything(t *testing.T) {
 		t.Fatal("no hide")
 	}
 	hidden := time.Now()
-	// Read the published frame, app.kb would race
+	// Read the published frame, app.kb would race; it comes at the end of the pass that hid
+	waitFor(func() bool { f := l.app.frame.Load(); return !f.ShiftActive && !f.AltTabHeld })
 	if f := l.app.frame.Load(); f.ShiftActive || f.ShiftHeld || f.AltTabHeld || f.CapsActive {
 		t.Errorf("frame after hide: Shift %v held %v, Alt+Tab %v, Caps %v",
 			f.ShiftActive, f.ShiftHeld, f.AltTabHeld, f.CapsActive)
@@ -834,7 +835,8 @@ func TestInputSideMakesNoWindowCalls(t *testing.T) {
 		"checkGrab": true, "checkReconnect": true, "checkTimers": true, "expireKeyFlash": true, "pollMs": true, "waitInput": true, "idleWait": true, "wakeInput": true,
 		"handleAction": true, "cycleTheme": true, "changeSensitivity": true, "publish": true,
 		"releasePadHolds": true, "startRepeat": true, "stopRepeat": true, "wakeMain": true, "out": true,
-		"closeButton": true, "checkModeHold": true, "modeHoldNext": true, "endModeHold": true, "setMouseMode": true, "modeHold": true}
+		"closeButton": true, "checkModeHold": true, "modeHoldNext": true, "endModeHold": true, "setMouseMode": true, "modeHold": true,
+		"hideNow": true, "applyHold": true, "ungrab": true, "checkCapsLock": true, "notePadPath": true}
 	banned := func(name string) bool {
 		for _, p := range []string{"SDL3", "TTF3", "Save", "Restore", "SetNoFocus", "Warp", "attachLayer",
 			"destroyLayer", "repositionLayer", "forgetTarget", "applyOpacity", "setLayer", "IsFullscreen",

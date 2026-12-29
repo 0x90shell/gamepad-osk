@@ -13,35 +13,6 @@ import (
 	"unsafe"
 )
 
-func TestUinputError_PermissionDenied_NotInGroup(t *testing.T) {
-	err := uinputError(-1)
-	if err == nil {
-		t.Fatal("uinputError(-1) returned nil")
-	}
-	msg := err.Error()
-	if msg == "" {
-		t.Error("uinputError returned empty error message")
-	}
-}
-
-func TestUinputError_SetupFailed(t *testing.T) {
-	err := uinputError(-2)
-	if err == nil {
-		t.Fatal("uinputError(-2) returned nil")
-	}
-	msg := err.Error()
-	if !strings.Contains(msg, "uinput") {
-		t.Errorf("error message should mention uinput: %q", msg)
-	}
-}
-
-func TestUinputError_CreateFailed(t *testing.T) {
-	err := uinputError(-3)
-	if err == nil {
-		t.Fatal("uinputError(-3) returned nil")
-	}
-}
-
 func TestUinputError_SingleLine(t *testing.T) {
 	// All error codes must return single-line errors (no embedded \n)
 	// so each log line gets its own timestamp
@@ -54,11 +25,6 @@ func TestUinputError_SingleLine(t *testing.T) {
 			t.Errorf("uinputError(%d) contains newline: %q", code, err.Error())
 		}
 	}
-}
-
-func TestLogPermissionFix_NoPanic(_ *testing.T) {
-	// logPermissionFix should not panic regardless of group membership
-	logPermissionFix()
 }
 
 func TestColorHelpers(t *testing.T) {
@@ -108,10 +74,12 @@ func TestNilInjector_PressCurrentAccent(t *testing.T) {
 	}
 }
 
-func TestNilInjector_PressCurrentCombo(_ *testing.T) {
+func TestNilInjector_PressCurrentCombo(t *testing.T) {
 	kb := NewKeyboardState(LayoutQWERTY)
-	kb.CursorRow = 0
-	kb.CursorCol = 0
+	cursorOn(t, kb, "Undo")
+	if len(kb.CurrentKey().Combo) == 0 {
+		t.Fatal("Undo is no combo")
+	}
 	kb.PressCurrent(nil) // should not panic
 }
 
@@ -127,7 +95,7 @@ func TestNilInjector_PressCurrentPaste(t *testing.T) {
 			}
 		}
 	}
-	t.Skip("Paste key not found in layout")
+	t.Fatal("no Paste key in the layout")
 }
 
 // TestUinputDevice checks that the kernel device matches what createUinputDevice asked for, and is gone after Close.

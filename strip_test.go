@@ -72,7 +72,7 @@ func TestMouseLegendFollowsModeTable(t *testing.T) {
 		set     func(b *ButtonsConfig)
 		missing []string
 	}{
-		{"left click on x", func(b *ButtonsConfig) { b.LeftClick = "x" }, nil},
+		{"left click on x: nothing goes", func(b *ButtonsConfig) { b.LeftClick = "x" }, nil},
 		{"right click on y", func(b *ButtonsConfig) { b.RightClick = "y" }, []string{"Back", "Forward"}},
 		{"no shift", func(b *ButtonsConfig) { b.Shift = "" }, []string{"Forward", "Speed"}},
 		{"enter on l3", func(b *ButtonsConfig) { b.Enter = "l3" }, []string{"Mid Click"}},
@@ -91,8 +91,8 @@ func TestMouseLegendFollowsModeTable(t *testing.T) {
 	}
 }
 
-// L Click lists A once, and only when A clicks
-func TestMouseLegendA(t *testing.T) { // and R Click lists X
+// L Click lists A once, and only when A clicks; R Click does the same with X
+func TestMouseLegendFaceClicks(t *testing.T) {
 	p := GetControllerProfile("xbox")
 	for _, c := range []struct {
 		name string
@@ -113,8 +113,8 @@ func TestMouseLegendA(t *testing.T) { // and R Click lists X
 		}
 	}
 	cfg := DefaultConfig()
-	cfg.Gamepad.Buttons.RightClick, cfg.Gamepad.Buttons.Backspace = "x", "lb"
-	if it, _ := legendItem(BuildMouseLegend(cfg, "pad", p, bothSticks), "R Click"); len(it.Chips) != 1 {
+	cfg.Gamepad.Buttons.RightClick = "x"
+	if it, _ := legendItem(BuildMouseLegend(cfg, "pad", p, bothSticks), "R Click"); !slices.Equal(it.Chips, []KeyBadge{buttonBadge("x", "pad", p, padTable(cfg.Gamepad))}) {
 		t.Errorf("right click on x: %+v, want X once", it.Chips)
 	}
 }

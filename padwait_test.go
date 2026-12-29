@@ -381,7 +381,7 @@ func TestHiddenInputSideSleeps(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	before := wp.reads.Load()
 	time.Sleep(500 * time.Millisecond)
-	if n := wp.reads.Load() - before; n > 2 {
+	if n := wp.reads.Load() - before; n > 2 { // none is fine: the toggle and event tests prove it wakes
 		t.Errorf("%d passes in 500 ms hidden; want at most 2", n)
 	}
 }
@@ -392,8 +392,8 @@ func TestHiddenMainSleeps(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	before := l.win.polls.Load()
 	time.Sleep(500 * time.Millisecond)
-	if n := l.win.polls.Load() - before; n > 3 {
-		t.Errorf("%d main passes in 500 ms hidden; want at most 3", n)
+	if n := l.win.polls.Load() - before; n < 1 || n > 3 {
+		t.Errorf("%d main passes in 500 ms hidden; want 1 to 3", n)
 	}
 }
 

@@ -77,7 +77,7 @@ func TestModeHoldHint(t *testing.T) {
 	app.rend.dirtyFrames = 0
 	app.checkTimers()
 	h := kb.KeyHint()
-	if !kb.ModeHold || len(h) != 1 || h[0].Text != "B" || !h[0].Clock || h[0].Label != "Mouse Mode" || h[0].Fill > holdSteps/8 {
+	if !kb.ModeHold || len(h) != 1 || h[0].Text != "B" || !h[0].Clock || h[0].Label != "Mouse Mode" || h[0].Fill != modeHintMs*holdSteps/2000 {
 		t.Fatalf("at the hint: hold %v, hint %+v; want B, a clock just started, Mouse Mode", kb.ModeHold, h)
 	}
 	if app.rend.dirtyFrames == 0 {
@@ -336,7 +336,7 @@ func TestIdleWaitModeHold(t *testing.T) {
 	l.advance(holdHintMs)
 	app.checkTimers() // 500 ms: fill 10 of 40
 	if got := app.idleWait(); got != 50*time.Millisecond {
-		t.Errorf("wait at the hint = %v, want 50ms (the next step of 2 s)", got)
+		t.Errorf("wait at 500 ms = %v, want 50ms (the next step of 2 s)", got)
 	}
 	l.advance(1950 - holdHintMs)
 	app.checkTimers() // fill 39

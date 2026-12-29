@@ -473,7 +473,7 @@ func TestClockMask(t *testing.T) {
 			full++
 		}
 	}
-	if want := 398; full < want { // 88 % of the disk
+	if want := 420; full < want { // 93 % of the disk
 		t.Errorf("last step: %d full pixels, want %d or more", full, want)
 	}
 	small := clockMask(11, 0)

@@ -318,6 +318,10 @@ func TestCloseDuringDial(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("Close hung on a hold taken after it")
 	}
+	time.Sleep(100 * time.Millisecond) // a late hold is recorded in the background
+	if len(f.conns()) < 2 {
+		t.Fatalf("connections %q, want the first hold and the one after the restart", f.conns())
+	}
 	for _, c := range f.conns()[2:] {
 		if len(c) > 0 && c[0] == "hold" {
 			t.Errorf("a hold sent after Close: %q", f.conns())

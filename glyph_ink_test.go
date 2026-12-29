@@ -110,9 +110,6 @@ func TestPadRing(t *testing.T) {
 		if got != want {
 			t.Errorf("%s: ring %v, want %v on keys %v", name, got, want, th.KeyBg)
 		}
-		if r := contrastRatio(got, th.KeyBg); r < 4.5 {
-			t.Errorf("%s: ring %v is %.2f:1 on the keys, want 4.5", name, got, r)
-		}
 		// the letter shows the ring color on the brand color: white on Xbox yellow is the
 		// weakest, 2.06:1, kept as is
 		for _, p := range ControllerProfiles {

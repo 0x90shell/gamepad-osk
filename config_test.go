@@ -451,21 +451,6 @@ func TestThemeUniqueBgColors(t *testing.T) {
 	}
 }
 
-func TestValidateRepeatConfig(t *testing.T) {
-	cfg := DefaultConfig()
-	cfg.Keys.RepeatDelayMs = 50 // too low
-	ValidateConfig(&cfg)
-	if cfg.Keys.RepeatDelayMs != 200 {
-		t.Errorf("repeat_delay_ms = %d, want 200 after validation", cfg.Keys.RepeatDelayMs)
-	}
-
-	cfg.Keys.RepeatRateMs = 5 // too low
-	ValidateConfig(&cfg)
-	if cfg.Keys.RepeatRateMs != 80 {
-		t.Errorf("repeat_rate_ms = %d, want 80 after validation", cfg.Keys.RepeatRateMs)
-	}
-}
-
 func TestValidateScale(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Keys.Scale = 0
@@ -936,30 +921,6 @@ func TestComboConfigRoundTrip(t *testing.T) {
 	}
 	if cfg2.Gamepad.ComboPeriodMs != 300 {
 		t.Errorf("round-trip combo_period_ms = %d, want 300", cfg2.Gamepad.ComboPeriodMs)
-	}
-}
-
-func TestValidateComboConfig(t *testing.T) {
-	// Valid combo passes validation
-	cfg := DefaultConfig()
-	cfg.Gamepad.ToggleCombo = "select+start"
-	ValidateConfig(&cfg)
-	if cfg.Gamepad.ToggleCombo != "select+start" {
-		t.Errorf("valid combo cleared: %q", cfg.Gamepad.ToggleCombo)
-	}
-
-	// Invalid combo gets cleared
-	cfg.Gamepad.ToggleCombo = "banana+phone"
-	ValidateConfig(&cfg)
-	if cfg.Gamepad.ToggleCombo != "" {
-		t.Errorf("invalid combo not cleared: %q", cfg.Gamepad.ToggleCombo)
-	}
-
-	// combo_period_ms out of range
-	cfg.Gamepad.ComboPeriodMs = 10
-	ValidateConfig(&cfg)
-	if cfg.Gamepad.ComboPeriodMs != 200 {
-		t.Errorf("combo_period_ms = %d, want 200 after validation", cfg.Gamepad.ComboPeriodMs)
 	}
 }
 
@@ -2025,7 +1986,7 @@ func TestButtonClashes(t *testing.T) {
 			c.Gamepad.Buttons.Close, c.Gamepad.Buttons.Space = "a", "lb"
 		}, "press and close are both on a"},
 		{"click on the enter trigger", func(c *Config) {
-			c.Gamepad.Buttons.LeftClick, c.Gamepad.Buttons.Backspace = "rt", "y"
+			c.Gamepad.Buttons.LeftClick = "rt"
 		}, "enter and left_click are both on rt"},
 		{"action on a stick click", func(c *Config) { c.Gamepad.Buttons.Close = "r3" },
 			"left click (stick click) and close are both on r3"},

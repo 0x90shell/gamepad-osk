@@ -771,7 +771,7 @@ func TestFixContrastRow(t *testing.T) {
 	}
 	s.cfg.Theme.Name = "github_dark"
 	press(t, s, "fix_contrast", settingsInput{ctl: ctlConfirm})
-	if got := text(); got != "Built In" || s.cfg.Theme.Name != "github_dark" || s.changed() && s.colors.changed() {
+	if got := text(); got != "Built In" || s.cfg.Theme.Name != "github_dark" || s.colors.changed() {
 		t.Errorf("a built-in theme: %q, theme %q", got, s.cfg.Theme.Name)
 	}
 	s.colors.part = themePartIndex("text")

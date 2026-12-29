@@ -225,7 +225,7 @@ func TestReadWaylandFocused(t *testing.T) {
 			if got := readWaylandFocused(); got != tc.want {
 				t.Errorf("wayland %v, want %v", got, tc.want)
 			}
-			if took := time.Since(start); took > 2*time.Second {
+			if took := time.Since(start); took > 1500*time.Millisecond {
 				t.Errorf("took %v", took)
 			}
 			if dials != tc.dials {

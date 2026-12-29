@@ -100,8 +100,8 @@ func TestSettingsStateMoved(t *testing.T) {
 		t.Errorf("after press a->b: moved %v, want close only", s.moved)
 	}
 	s.focus[pageButtons] = 2        // backspace, on x
-	s.navigate(-1, 0, false, false) // backspace to b? to the button before x
-	if len(s.moved) < 2 || !s.moved["close"] {
+	s.navigate(-1, 0, false, false) // to b: press takes x
+	if len(s.moved) != 2 || !s.moved["close"] || !s.moved["press"] {
 		t.Errorf("after a second swap: moved %v, want both kept", s.moved)
 	}
 }
@@ -230,9 +230,11 @@ func TestSettingsGrab(t *testing.T) {
 		{400, true, true, true, false, true, false},    // let go: grab
 		{500, true, true, true, false, false, false},   // already grabbed
 		{600, true, true, false, true, false, false},   // focus gone, held: wait
-		{1200, true, true, false, true, false, true},   // 600 ms on: let go anyway
+		{1099, true, true, false, true, false, false},  // 499 ms on: still waiting
+		{1100, true, true, false, true, false, true},   // 500 ms on: let go anyway
 		{1300, true, true, true, true, false, false},   // focus back, held
-		{1900, true, true, true, true, true, false},    // 500 ms: grab anyway
+		{1799, true, true, true, true, false, false},   // 499 ms on: still waiting
+		{1800, true, true, true, true, true, false},    // 500 ms on: grab anyway
 		{2000, false, true, true, false, false, false}, // pad gone: nothing held
 		{2100, true, true, true, false, true, false},   // back: grab again
 		{2200, true, false, true, false, false, true},  // grab off in the config: let go
@@ -293,7 +295,7 @@ func TestSettingsFooter(t *testing.T) {
 func TestSettingsLayout(t *testing.T) {
 	for _, sz := range [][2]int32{{1280, 720}, {1366, 768}, {1920, 1080}, {3840, 2160}, {800, 480}} {
 		u, w, h := settingsSize(sz[0], sz[1])
-		if u < 18 || h > sz[1]*19/20+1 && u > 18 || w > sz[0] || h > sz[1] {
+		if u < 18 || h > sz[1]*19/20+1 && u > 18 || h < sz[1]*92/100 && u > 18 || w > sz[0] || h > sz[1] {
 			t.Errorf("%v: unit %d, window %dx%d", sz, u, w, h)
 			continue
 		}

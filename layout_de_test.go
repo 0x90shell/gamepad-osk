@@ -25,6 +25,9 @@ func TestLayoutLabels(t *testing.T) {
 	if err != nil {
 		t.Skip("no xkbcli")
 	}
+	if err := exec.Command(xkbcli, "how-to-type", "--layout", "us", "a").Run(); err != nil { //nolint:gosec,noctx // a test tool
+		t.Skipf("xkbcli how-to-type: %v", err) // before 1.0 it cannot
+	}
 	// keys that wait for the next letter
 	dead := map[string]map[string]string{
 		"de": {"^": "dead_circumflex", "´": "dead_acute", "`": "dead_grave"},
@@ -51,7 +54,8 @@ func TestLayoutLabels(t *testing.T) {
 					}
 					out, err := exec.Command(xkbcli, args...).Output() //nolint:gosec,noctx // a test tool
 					if err != nil {
-						t.Skipf("xkbcli %v: %v", args, err) // before 1.0 it cannot
+						t.Errorf("xkbcli %v: %v", args, err)
+						continue
 					}
 					want := []string{strconv.Itoa(key.Code + 8), strconv.Itoa(level + 1)}
 					if !slices.ContainsFunc(row.FindAllStringSubmatch(string(out), -1), func(m []string) bool { return slices.Equal(m[1:], want) }) {

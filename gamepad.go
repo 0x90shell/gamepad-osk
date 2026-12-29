@@ -996,7 +996,7 @@ func (gp *GamepadReader) ReadEvents() []Action {
 				gp.navY = NavAxis{}
 				gp.dpadX = NavAxis{}
 				gp.dpadY = NavAxis{}
-				gp.btnHeld = make(map[uint16]bool)
+				gp.btnHeld, gp.modeDown = make(map[uint16]bool), make(map[uint16]bool)
 				gp.axisState = make(map[uint16]int32)
 				gp.ltActive = false
 				gp.trigActive = make(map[uint16]bool)
@@ -1188,7 +1188,7 @@ func (gp *GamepadReader) handleButton(code uint16, value int32) Action {
 	stale := gp.modeDown[code]
 	gp.modeDown[code] = gp.mouseMode && pressed
 	if stale && !pressed && !gp.mouseMode {
-		return Action{Type: gp.modeMap.BtnRelease[code]} // types nothing; lets go of a click pressed as the mode ended
+		return gp.release(gp.modeMap.BtnRelease[code]) // types nothing; lets go of a click pressed as the mode ended
 	}
 	if code == gp.pressBtn && !gp.mouseMode {
 		if pressed {

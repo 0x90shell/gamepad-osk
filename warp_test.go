@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 )
 
@@ -18,7 +19,7 @@ func x11Child(t *testing.T, name string, body func(t *testing.T)) {
 	display := startXvfb(t, "1600x600x24")
 	cmd := exec.Command(os.Args[0], "-test.run=^"+name+"$", "-test.v") //nolint:gosec,noctx // the test binary itself
 	cmd.Env = append(os.Environ(), "OSK_X11_CHILD="+name, "DISPLAY="+display)
-	if out, err := cmd.CombinedOutput(); err != nil {
+	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "--- PASS: "+name) { // no match is no error
 		t.Fatalf("%v\n%s", err, out)
 	}
 }

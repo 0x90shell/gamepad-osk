@@ -113,8 +113,11 @@ func TestRealKeymaps(t *testing.T) {
 	} {
 		t.Run(tc.layout+tc.variant, func(t *testing.T) {
 			args := []string{"compile-keymap", "--layout", tc.layout, "--variant", tc.variant}
-			for _, form := range [][]string{args, append(slices.Clone(args), "--no-pretty")} {
+			for i, form := range [][]string{args, append(slices.Clone(args), "--no-pretty")} {
 				keymap, err := exec.Command(xkbcli, form...).Output() //nolint:gosec,noctx // a test tool
+				if err != nil && i == 0 {
+					t.Fatalf("xkbcli %v: %v", form, err)
+				}
 				if err != nil {
 					t.Logf("xkbcli %v: %v", form, err) // older versions have no --no-pretty
 					continue

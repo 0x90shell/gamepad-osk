@@ -752,50 +752,30 @@ func TestAnyButtonHeldTrigger(t *testing.T) {
 	}
 }
 
+// A read that fails (the pad was unplugged) closes the device and forgets what was held
 func TestDisconnectResetsState(t *testing.T) {
 	gp := newTestGamepad()
-	// Set up state that should be cleared on disconnect
-	gp.mouseX = 0.8
-	gp.mouseY = -0.5
-	gp.navX.Direction = 1
-	gp.dpadY.Direction = -1
-	gp.ltActive = true
-	gp.trigActive[ABS_RZ] = true
-	gp.btnHeld[BTN_SOUTH] = true
-	gp.grabbed = true
-
-	// Simulate disconnect by calling the reset path directly
-	// (we can't trigger a real ENODEV without a real device)
-	// Ungrab needs a non-nil fd; in real disconnect path it runs before fd=nil
-	gp.grabbed = false
-	gp.fd = nil
-	gp.mouseX, gp.mouseY = 0, 0
-	gp.navX = NavAxis{}
-	gp.navY = NavAxis{}
-	gp.dpadX = NavAxis{}
-	gp.dpadY = NavAxis{}
-	gp.btnHeld = make(map[uint16]bool)
-	gp.axisState = make(map[uint16]int32)
-	gp.ltActive = false
-	gp.trigActive = make(map[uint16]bool)
-
-	if gp.mouseX != 0 || gp.mouseY != 0 {
-		t.Error("mouse should be zeroed after disconnect")
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if gp.navX.Direction != 0 || gp.dpadY.Direction != 0 {
-		t.Error("nav axes should be zeroed after disconnect")
-	}
-	if gp.ltActive || gp.trigActive[ABS_RZ] {
-		t.Error("trigger state should be cleared after disconnect")
-	}
-	if len(gp.btnHeld) != 0 {
-		t.Error("btnHeld should be empty after disconnect")
-	}
-	if gp.grabbed {
-		t.Error("grabbed should be false after disconnect")
-	}
+	defer func() { _ = r.Close() }()
+	gp.fd = w // the write end: reading it fails
+	gp.mouseX, gp.mouseY, gp.mouseRawX, gp.navRawY = 0.8, -0.5, 0.8, 0.4
+	gp.navX.Direction, gp.dpadY.Direction = 1, -1
+	gp.ltActive, gp.trigActive[ABS_RZ] = true, true
+	gp.btnHeld[BTN_SOUTH], gp.modeDown[BTN_SOUTH], gp.comboSwallow[BTN_EAST] = true, true, true
+	gp.axisState[ABS_RZ] = 255
+	gp.closeCancelled = true
+	gp.ReadEvents()
 	if gp.fd != nil {
-		t.Error("fd should be nil after disconnect")
+		t.Fatal("still open after a failed read")
+	}
+	if gp.mouseX != 0 || gp.mouseY != 0 || gp.mouseRawX != 0 || gp.navRawY != 0 || gp.navX.Direction != 0 || gp.dpadY.Direction != 0 {
+		t.Error("a stick or the d-pad is still pushed")
+	}
+	if gp.ltActive || len(gp.trigActive)+len(gp.btnHeld)+len(gp.modeDown)+len(gp.comboSwallow)+len(gp.axisState) != 0 || gp.closeCancelled {
+		t.Error("a button or trigger is still held")
 	}
 }
 
@@ -1203,9 +1183,13 @@ func TestTriggerClicks_AxisRanges(t *testing.T) {
 		gp := NewGamepadReader(triggerClickConfig())
 		gp.axisRanges[ABS_RZ] = axisRange{min: 0, max: max}
 		gp.initButtonMap()
-		if a := gp.handleAxis(ABS_RZ, max/5); a.Type != ActionNone && max > 1 {
-			t.Errorf("0-%d: 20%% travel = %v, want no click", max, a.Type)
+		if a := gp.handleAxis(ABS_RZ, max*28/100); a.Type != ActionNone {
+			t.Errorf("0-%d: 28%% travel = %v, want no click", max, a.Type)
 		}
+		if a := gp.handleAxis(ABS_RZ, max*32/100+1); max > 1 && a.Type != ActionLeftClick {
+			t.Errorf("0-%d: 32%% travel = %v, want ActionLeftClick", max, a.Type)
+		}
+		gp.handleAxis(ABS_RZ, 0)
 		if a := gp.handleAxis(ABS_RZ, max); a.Type != ActionLeftClick {
 			t.Errorf("0-%d: full travel = %v, want ActionLeftClick", max, a.Type)
 		}

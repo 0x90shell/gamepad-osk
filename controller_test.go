@@ -218,7 +218,7 @@ func TestProfileLabel(t *testing.T) {
 		t.Errorf("unknown profile falls back to %q, want generic", got)
 	}
 	if got := GetControllerProfile("XBOX").ID; got != ProfileXbox {
-		t.Errorf("profile lookup is case-sensitive: got %q", got)
+		t.Errorf("XBOX resolves to %q, want xbox in any case", got)
 	}
 }
 
@@ -229,7 +229,7 @@ func TestActionMapSameForEveryProfile(t *testing.T) {
 		cfg.Gamepad.Controller = controller
 		cfg.Gamepad.SwapXY = "true"
 		gp := NewGamepadReader(cfg)
-		gp.initButtonMap()
+		gp.applyDevice(deviceInfo{Name: "Test Pad"})
 		return gp
 	}
 	ref := build(ProfileAuto)

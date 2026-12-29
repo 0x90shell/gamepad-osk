@@ -585,6 +585,9 @@ func TestIconAndLegendSizes(t *testing.T) {
 			t.Errorf("unit %d: text %d pt, badges %d, want %d and %d", c.unit, s, b, c.small, c.badge)
 		}
 	}
+	if got := f.legendMeasure(60).maxGap; got != 60 {
+		t.Errorf("legend gaps grow to %d px, want a key (60)", got)
+	}
 	big := openTestFonts(t, 120)
 	for _, c := range []struct {
 		name       string
