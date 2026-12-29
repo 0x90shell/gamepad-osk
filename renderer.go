@@ -1025,7 +1025,7 @@ func (f fonts) legendMeasure(unit int32) legendMeasure {
 			return w
 		},
 		clock: hintMarkH(f.buttonInk(), f.chipHeight(), f.legendLineH()), clockGap: max32(2, space/2),
-		chipGap: sep + max32(2, space/3), textGap: space, itemGap: space * 2, sep: sep,
+		chipGap: sep + max32(2, space/3), textGap: space, itemGap: space * 2, maxGap: unit, sep: sep,
 	}
 }
 
@@ -1062,7 +1062,9 @@ func (r *Renderer) drawLegend(kb *KeyboardState, y int32) {
 		return
 	}
 	lines, m := layoutLegend(kb.Legend, maxW, m)
-	for i, line := range lines[:min(len(lines), r.legendRows)] {
+	lines = lines[:min(len(lines), r.legendRows)]
+	m = m.spread(lines, maxW)
+	for i, line := range lines {
 		r.drawLegendLine(line, m, y+int32(i)*lineH, sw) //nolint:gosec // G115: a few lines
 	}
 }
@@ -1075,7 +1077,7 @@ func (r *Renderer) drawStrip(kb *KeyboardState, y int32) {
 		return
 	}
 	line, m := stripLine(kb.MouseLegend, maxW, r.legendMeasure(r.unit))
-	r.drawLegendLine(line, m, y, sw)
+	r.drawLegendLine(line, m.spread([][]LegendItem{line}, maxW), y, sw)
 }
 
 // drawLegendLine draws one wrapped line, centered, with its top at y

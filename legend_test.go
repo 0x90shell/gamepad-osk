@@ -250,6 +250,46 @@ var testMeasure = legendMeasure{
 	chipGap: 2, textGap: 3, itemGap: 8,
 }
 
+// Items spread into a line's spare room, evenly with the sides, up to maxGap;
+// two lines share the gap the longer one allows; a full line keeps its gap
+func TestLegendSpread(t *testing.T) {
+	m := testMeasure
+	m.maxGap = 40
+	it := LegendItem{Chips: []KeyBadge{{}}, Text: "Type"} // 33 wide
+	three, two := []LegendItem{it, it, it}, []LegendItem{it, it}
+	for _, tc := range []struct {
+		name  string
+		lines [][]LegendItem
+		maxW  int32
+		want  int32
+	}{
+		{"room", [][]LegendItem{three}, 115 + 40, 18}, // 40 spare: 10 in each gap and side
+		{"capped", [][]LegendItem{three}, 1000, 40},
+		{"full", [][]LegendItem{three}, 115, 8},
+		{"too wide", [][]LegendItem{three}, 100, 8},
+		{"longer line last", [][]LegendItem{two, three}, 115 + 40, 18},
+		{"longer line first", [][]LegendItem{three, two}, 115 + 40, 18},
+		{"one item", [][]LegendItem{{it}}, 100, 40},
+		{"none", nil, 100, 40},
+	} {
+		got := m.spread(tc.lines, tc.maxW)
+		if got.itemGap != tc.want {
+			t.Errorf("%s: gap %d, want %d", tc.name, got.itemGap, tc.want)
+		}
+		if got.textGap != m.textGap || got.chipGap != m.chipGap {
+			t.Errorf("%s: the gaps inside an item changed", tc.name)
+		}
+		for _, line := range tc.lines {
+			if w := lineWidth(line, tc.maxW, m); w <= tc.maxW && lineWidth(line, tc.maxW, got) > tc.maxW {
+				t.Errorf("%s: a line that fit is %d wide of %d", tc.name, lineWidth(line, tc.maxW, got), tc.maxW)
+			}
+		}
+	}
+	if testMeasure.spread([][]LegendItem{three}, 1000).itemGap != testMeasure.itemGap {
+		t.Error("a cap under the gap made it smaller")
+	}
+}
+
 func TestLegendWidth(t *testing.T) {
 	one := LegendItem{Chips: []KeyBadge{{}}, Text: "Type"}           // 10 + 3 + 20
 	two := LegendItem{Chips: []KeyBadge{{}, {}}, Text: "Choose key"} // 10 + 2 + 10 + 3 + 50

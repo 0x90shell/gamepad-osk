@@ -175,7 +175,7 @@ func TestThemeHoldClockFillsByModeHold(t *testing.T) {
 	app.handleAction(Action{Type: ActionPressStart}, app.kb, nil, app.out())
 	*now = now.Add(500 * time.Millisecond)
 	app.checkTimers()
-	if app.kb.HoldStep != 2 || app.kb.HoldFill() != 2 {
-		t.Errorf("Theme at 500 ms of 2000: step %d fill %d, want 2", app.kb.HoldStep, app.kb.HoldFill())
+	if app.kb.HoldStep != holdSteps/4 || app.kb.HoldFill() != holdSteps/4 {
+		t.Errorf("Theme at 500 ms of 2000: step %d fill %d, want %d", app.kb.HoldStep, app.kb.HoldFill(), holdSteps/4)
 	}
 }

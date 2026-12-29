@@ -587,7 +587,9 @@ func (app *App) checkTimers() {
 	kb, cfg := app.kb, app.config
 	hold := kb.HoldMs(cfg.Gamepad.LongPressMs, cfg.Gamepad.ModeHoldMs)
 	if app.visible && kb.HoldStepDue(hold) {
-		app.out().Flash("") // a message would cover the hint
+		if kb.HoldStep >= holdSteps/8 {
+			app.out().Flash("") // a message would cover the hint; a tap leaves it
+		}
 		app.out().MarkDirty()
 	}
 	if app.visible && kb.CheckLongPress(hold) {

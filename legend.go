@@ -221,6 +221,7 @@ type legendMeasure struct {
 	sep     int32 // chipGap never goes below it
 	textGap int32 // between the last button and the text
 	itemGap int32 // between items on a line
+	maxGap  int32 // itemGap grows up to it when the lines have room
 
 	clock, clockGap int32 // a hold's clock, and the gap before it
 }
@@ -350,6 +351,19 @@ func fitMeasure(items []LegendItem, maxW int32, m legendMeasure) legendMeasure {
 	if len(wrapLegend(items, maxW, sq)) < n {
 		return sq
 	}
+	return m
+}
+
+// spread is m with itemGap grown into the room the lines leave: the longest line gets even
+// gaps and sides, and the others the same gap.
+func (m legendMeasure) spread(lines [][]LegendItem, maxW int32) legendMeasure {
+	gap := max(m.itemGap, m.maxGap)
+	for _, line := range lines {
+		if n := int32(len(line)); n > 1 { //nolint:gosec // G115: a few items
+			gap = min(gap, m.itemGap+max32(0, maxW-lineWidth(line, maxW, m))/(n+1))
+		}
+	}
+	m.itemGap = gap
 	return m
 }
 

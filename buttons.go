@@ -396,7 +396,7 @@ type HintItem struct {
 	Short string   // Label when the line is too narrow; "" keeps Label
 	Shift bool     // "Shift+" before the button: Shift is not on yet
 	Clock bool     // a clock after the button: hold it
-	Fill  int      // eighths of the clock filled while held
+	Fill  int      // steps of the clock filled while held
 }
 
 // Promptfont's d-pad with left and right lit, and with up and down lit

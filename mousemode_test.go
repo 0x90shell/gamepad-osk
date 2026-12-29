@@ -77,8 +77,8 @@ func TestModeHoldHint(t *testing.T) {
 	app.rend.dirtyFrames = 0
 	app.checkTimers()
 	h := kb.KeyHint()
-	if !kb.ModeHold || len(h) != 1 || h[0].Text != "B" || !h[0].Clock || h[0].Label != "Mouse Mode" || h[0].Fill != 0 {
-		t.Fatalf("at the hint: hold %v, hint %+v; want B, an empty clock, Mouse Mode", kb.ModeHold, h)
+	if !kb.ModeHold || len(h) != 1 || h[0].Text != "B" || !h[0].Clock || h[0].Label != "Mouse Mode" || h[0].Fill > holdSteps/8 {
+		t.Fatalf("at the hint: hold %v, hint %+v; want B, a clock just started, Mouse Mode", kb.ModeHold, h)
 	}
 	if app.rend.dirtyFrames == 0 {
 		t.Error("the hint's start drew no frame")
@@ -334,14 +334,14 @@ func TestIdleWaitModeHold(t *testing.T) {
 		t.Errorf("wait at the press = %v, want %v", got, modeHintAfter)
 	}
 	l.advance(holdHintMs)
-	app.checkTimers() // fill 2 of 8
-	if got := app.idleWait(); got != 250*time.Millisecond {
-		t.Errorf("wait at the hint = %v, want 250ms (the next eighth of 2 s)", got)
+	app.checkTimers() // 500 ms: fill 10 of 40
+	if got := app.idleWait(); got != 50*time.Millisecond {
+		t.Errorf("wait at the hint = %v, want 50ms (the next step of 2 s)", got)
 	}
-	l.advance(1250)
-	app.checkTimers() // 1750 ms: fill 7
-	if got := app.idleWait(); got != 250*time.Millisecond {
-		t.Errorf("wait at the last step = %v, want 250ms (the switch)", got)
+	l.advance(1950 - holdHintMs)
+	app.checkTimers() // fill 39
+	if got := app.idleWait(); got != 50*time.Millisecond {
+		t.Errorf("wait at the last step = %v, want 50ms (the switch)", got)
 	}
 	app.endModeHold()
 	if got := app.idleWait(); got != maxIdleWait {

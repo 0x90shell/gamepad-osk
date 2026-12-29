@@ -22,7 +22,7 @@ type KeyboardState struct {
 	LongPressStart  time.Time
 	LongPressActive bool
 	longPressAt     [2]int           // the key the hold started on
-	HoldStep        int              // eighths of the hold's clock filled, on holds over 1 s
+	HoldStep        int              // steps of the hold's clock filled, on holds over 1 s
 	MouseOff        bool             // the mouse is off: Shift+Up/Down go to the PC
 	now             func() time.Time // the app's clock; nil is time.Now
 	AccentPopup     *AccentPopupState
@@ -31,7 +31,7 @@ type KeyboardState struct {
 	OpenSettings    bool // Theme hold fired: open the settings window
 	MouseMode       bool // the pad drives the mouse; the keys are not in use
 	ModeHold        bool // the close button is held past the hint: the bar shows its clock
-	ModeFill        int  // eighths of that clock filled
+	ModeFill        int  // steps of that clock filled
 	targetX         float64
 	targetXSet      bool
 
@@ -428,14 +428,14 @@ func (kb *KeyboardState) HoldMs(longMs, modeMs int) int {
 	return longMs
 }
 
-// holdSteps is how many parts the hold's clock fills in
-const holdSteps = 8
+// holdSteps is how many parts the hold's clock fills in: one each 50 ms of a 2 s hold
+const holdSteps = 40
 
 // holdFills says whether a hold is long enough to show its progress: a
 // shorter one is over before anyone wonders
 func holdFills(thresholdMs int) bool { return thresholdMs > 1000 }
 
-// HoldStepDue moves the clock's fill to the hold's elapsed eighth. Returns
+// HoldStepDue moves the clock's fill to the hold's elapsed part. Returns
 // true when it changes, so each step is drawn once.
 func (kb *KeyboardState) HoldStepDue(thresholdMs int) bool {
 	if !kb.LongPressActive || !holdFills(thresholdMs) || kb.longPressAt != [2]int{kb.CursorRow, kb.CursorCol} {
@@ -456,7 +456,7 @@ func (kb *KeyboardState) NextHoldStep(thresholdMs int) time.Time {
 	return kb.LongPressStart.Add(time.Duration(kb.HoldStep+1) * hold / holdSteps)
 }
 
-// HoldFill is the cursor key's clock fill, in eighths: 0 unless it is being held
+// HoldFill is the cursor key's clock fill, in steps: 0 unless it is being held
 func (kb *KeyboardState) HoldFill() int {
 	if kb.LongPressActive && kb.longPressAt == [2]int{kb.CursorRow, kb.CursorCol} {
 		return kb.HoldStep

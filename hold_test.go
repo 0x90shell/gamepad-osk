@@ -296,7 +296,7 @@ func TestHoldEndsWithShift(t *testing.T) {
 	}
 }
 
-// The clock fills in eighths on holds over 1 s, each step once, never the
+// The clock fills in even steps on holds over 1 s, each step once, never the
 // last (the hold fires there); shorter holds never fill
 func TestHoldFillSteps(t *testing.T) {
 	for _, tc := range []struct {
@@ -324,7 +324,7 @@ func TestHoldFillSteps(t *testing.T) {
 		if want := map[bool]int{false: 0, true: holdSteps - 1}[tc.fills]; steps != want {
 			t.Errorf("%d ms: %d steps, want %d", tc.ms, steps, want)
 		}
-		// at the threshold the hold fires (checked after the step): the clock stays at 7 of 8
+		// at the threshold the hold fires (checked after the step): the clock stays at the last step
 		*now = start.Add(time.Duration(tc.ms) * time.Millisecond)
 		if kb.HoldStepDue(tc.ms) {
 			t.Errorf("%d ms: a step at the threshold, %d", tc.ms, kb.HoldStep)
@@ -348,8 +348,8 @@ func TestHoldFillResets(t *testing.T) {
 	cursorOn(t, kb, "e")
 	kb.StartLongPress()
 	*now = now.Add(time.Second)
-	if !kb.HoldStepDue(2000) || kb.HoldFill() != 4 {
-		t.Fatalf("e at 1 s of 2 s: fill %d, want 4", kb.HoldFill())
+	if !kb.HoldStepDue(2000) || kb.HoldFill() != holdSteps/2 {
+		t.Fatalf("e at 1 s of 2 s: fill %d, want %d", kb.HoldFill(), holdSteps/2)
 	}
 	cursorOn(t, kb, "a")
 	*now = now.Add(300 * time.Millisecond) // the step would move on here
@@ -403,8 +403,31 @@ func TestHoldFillRedraws(t *testing.T) {
 	}
 }
 
-// The clock: a ring, hands from 12 px up, a pie that grows with the steps
-// and leaves the hands showing
+// The hold's clock takes a message down only once the hold is no tap
+func TestHoldFillKeepsMessage(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Gamepad.ModeHoldMs = 2000
+	now := time.Unix(1000, 0)
+	app := &App{config: cfg, visible: true, kb: NewKeyboardState(LayoutQWERTY), rend: &Renderer{}}
+	app.now = func() time.Time { return now }
+	app.kb.now = app.clock
+	cursorOn(t, app.kb, "Theme")
+	app.rend.Flash("Nord")
+	app.kb.StartLongPress()
+	now = now.Add(249 * time.Millisecond)
+	app.checkTimers()
+	if app.kb.HoldStep == 0 || app.rend.flashText != "Nord" {
+		t.Errorf("at 249 ms: step %d, message %q; want a step and Nord", app.kb.HoldStep, app.rend.flashText)
+	}
+	now = now.Add(time.Millisecond)
+	app.checkTimers()
+	if app.rend.flashText != "" {
+		t.Errorf("at 250 ms: message %q, want none", app.rend.flashText)
+	}
+}
+
+// The clock: a ring, hands from 12 px up, and a pie that grows clockwise in
+// even steps: no step takes ink away or adds a jump
 func TestClockMask(t *testing.T) {
 	const size = 24
 	at := func(m []uint8, x, y int) uint8 { return m[y*size+x] }
@@ -412,43 +435,46 @@ func TestClockMask(t *testing.T) {
 	if at(empty, size/2, 0) < 128 {
 		t.Error("no ring at 12 o'clock")
 	}
-	if at(empty, size/2, size/2-4) < 128 {
-		t.Error("no hand up from the center")
+	if at(empty, size/2, size/2-4) < 128 || at(empty, size/2+2, size/2) < 128 {
+		t.Error("no hands up and right from the center")
 	}
 	if at(empty, 7, 16) != 0 {
 		t.Error("an empty clock has a pie")
 	}
-	prev := -1
-	for k := range holdSteps {
-		sum := 0
-		for _, v := range clockMask(size, k) {
+	ink := func(m []uint8) (sum int) {
+		for _, v := range m {
 			sum += int(v)
 		}
-		if sum <= prev {
-			t.Errorf("step %d: ink %d not more than step %d's %d", k, sum, k-1, prev)
+		return sum
+	}
+	last := clockMask(size, holdSteps-1)
+	even := (ink(last) - ink(empty)) / (holdSteps - 1)
+	prev := empty
+	for k := 1; k < holdSteps; k++ {
+		m := clockMask(size, k)
+		for i := range m {
+			if m[i] < prev[i] {
+				t.Fatalf("step %d takes ink away at %d,%d", k, i%size, i/size)
+			}
 		}
-		prev = sum
+		if d := ink(m) - ink(prev); d > 2*even {
+			t.Errorf("step %d adds %d ink, want about %d", k, d, even)
+		}
+		prev = m
 	}
-	seven := clockMask(size, 7)
-	if at(seven, 7, 16) < 200 {
-		t.Error("7 steps: lower left not filled")
+	quarter := clockMask(size, holdSteps/4+1)
+	if at(quarter, 16, 7) < 200 || at(quarter, 7, 7) != 0 || at(quarter, 7, 16) != 0 {
+		t.Error("a quarter: want the upper right filled only (clockwise from 12)")
 	}
-	if at(seven, size/2, size/2-4) > 60 {
-		t.Error("7 steps: the hand does not show on the pie")
+	// at the end the clock is full but for the last sliver
+	full := 0
+	for _, v := range last {
+		if v > 200 {
+			full++
+		}
 	}
-	if at(clockMask(size, 1), 7, 16) != 0 || at(clockMask(size, 1), 7, 7) != 0 {
-		t.Error("1 step fills the left half")
-	}
-	if at(clockMask(size, 2), 16, 7) < 200 {
-		t.Error("2 steps: upper right not filled (clockwise from 12)")
-	}
-	// a hand on the pie's edge goes whole: 12 o'clock from step 1, 3 o'clock from step 2
-	one, two := clockMask(size, 1), clockMask(size, 2)
-	if at(one, 11, 8) > 60 || at(one, 12, 8) > 60 {
-		t.Errorf("1 step: 12 o'clock hand half cut (%d, %d), want both sides gone", at(one, 11, 8), at(one, 12, 8))
-	}
-	if at(one, 14, 12) < 128 || at(two, 14, 11) > 60 || at(two, 14, 12) > 60 {
-		t.Errorf("3 o'clock hand: %d at 1 step, %d %d at 2, want shown then gone", at(one, 14, 12), at(two, 14, 11), at(two, 14, 12))
+	if want := 398; full < want { // 88 % of the disk
+		t.Errorf("last step: %d full pixels, want %d or more", full, want)
 	}
 	small := clockMask(11, 0)
 	for i, v := range small {

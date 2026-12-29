@@ -9,8 +9,7 @@ import "math"
 const clockHandsMin = 12
 
 // clockMask is the alpha (0-255) of a size x size clock with steps of
-// holdSteps filled, from 4x4 samples per pixel. The hands are cut out of the
-// pie, so they still show on it.
+// holdSteps filled, from 4x4 samples per pixel. The pie grows over the hands.
 func clockMask(size int32, steps int) []uint8 {
 	const n = 4 // samples per pixel side
 	r := float64(size) / 2
@@ -38,19 +37,10 @@ func clockMask(size int32, steps int) []uint8 {
 					if angle < 0 {
 						angle += 2 * math.Pi
 					}
-					filled := angle < pie
-					// A hand on the pie's edge is cut out whole, not half: 12 o'clock
-					// from the first step, 3 o'clock from the second
 					minute := math.Abs(dx) <= stroke/2 && dy <= 0 && -dy <= 0.6*inner
 					hour := math.Abs(dy) <= stroke/2 && dx >= 0 && dx <= 0.45*inner
 					hand := hands && (minute || hour)
-					switch {
-					case hand && minute:
-						filled = steps > 0
-					case hand:
-						filled = steps >= 2
-					}
-					if filled != hand {
+					if angle < pie || hand {
 						in++
 					}
 				}
@@ -68,10 +58,10 @@ type clockSpec struct {
 	col   Color
 }
 
-// maxClockTex bounds the clock cache: two sizes and two colors of 8 steps fit
-const maxClockTex = 40
+// maxClockTex bounds the clock cache: two sizes and two colors of every step fit
+const maxClockTex = 4 * holdSteps
 
-// drawClock draws a clock at x, y, size px wide, with steps eighths filled
+// drawClock draws a clock at x, y, size px wide, with steps of holdSteps filled
 func (r *Renderer) drawClock(x, y, size int32, col Color, steps int) {
 	s := clockSpec{size, steps, col}
 	tex, ok := r.clockTex[s]
