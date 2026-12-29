@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -47,6 +48,41 @@ func TestCheckAltTabTimeoutEdges(t *testing.T) {
 	kb.AltTabLastTab = time.Now().Add(-time.Hour)
 	if kb.CheckAltTabTimeout(nil) {
 		t.Error("released Alt although it was not held")
+	}
+}
+
+// A restart puts the cursor back on its key, also when a new layout moved it; bad or gone: the first key
+func TestRestoreCursor(t *testing.T) {
+	kb := NewKeyboardState(LayoutQWERTY)
+	home := [2]int{kb.CursorRow, kb.CursorCol}
+	for name, layout := range map[string][][]KeyDef{"us": LayoutQWERTY, "de": layoutQWERTZ, "uk": layoutUK, "fr": layoutAZERTY} {
+		for r, row := range layout {
+			for c := range row {
+				kb := NewKeyboardState(layout)
+				kb.CursorRow, kb.CursorCol = r, c
+				next := NewKeyboardState(layout)
+				next.restoreCursor(kb.cursorSpot())
+				if next.CursorRow != r || next.CursorCol != c {
+					t.Errorf("%s %s: back at %d,%d, want %d,%d", name, row[c].Label, next.CursorRow, next.CursorCol, r, c)
+				}
+			}
+		}
+	}
+	cursorOn(t, kb, themeKeyLabel)
+	short := slices.Clone(LayoutQWERTY)
+	last := len(short) - 1
+	short[last] = short[last][2:]
+	moved := NewKeyboardState(short)
+	moved.restoreCursor(kb.cursorSpot())
+	if got := moved.CurrentKey().Label; got != themeKeyLabel {
+		t.Errorf("Theme two columns to the left: cursor on %s", got)
+	}
+	for _, spot := range []string{"", "x", "5", "9,0", "-1,0", "0,9999"} {
+		kb := NewKeyboardState(LayoutQWERTY)
+		kb.restoreCursor(spot)
+		if [2]int{kb.CursorRow, kb.CursorCol} != home {
+			t.Errorf("%q: cursor at %d,%d, want the first key", spot, kb.CursorRow, kb.CursorCol)
+		}
 	}
 }
 

@@ -9,16 +9,16 @@ import (
 	"time"
 )
 
-// The mouse-mode table: clicks, close, Shift, Enter and Start stay; back,
-// forward and middle on west, north and the wheel stick's click; the keys'
-// buttons and the press button do nothing
+// The mouse-mode table: clicks, close, Shift, Enter and Start stay; left
+// click, right click, back and middle on A, west, north and the wheel stick's
+// click; the keys' buttons and the press button lose theirs
 func TestMouseModeMap(t *testing.T) {
 	cfg := DefaultConfig()
 	m := BuildMouseModeMap(cfg.Gamepad)
 	table := padTable(cfg.Gamepad)
 	west, north := table["x"].EvdevBtn, table["y"].EvdevBtn
 	for code, want := range map[uint16]ActionType{
-		BTN_SOUTH: ActionNone, BTN_EAST: ActionCloseDown, west: ActionBack, north: ActionForward,
+		BTN_SOUTH: ActionLeftClick, BTN_EAST: ActionCloseDown, west: ActionRightClick, north: ActionBack,
 		BTN_THUMBL: ActionMiddleClick, BTN_THUMBR: ActionLeftClick, BTN_TR: ActionLeftClick, BTN_TL: ActionRightClick,
 		0x13b: ActionPositionToggle,
 	} {
@@ -26,7 +26,7 @@ func TestMouseModeMap(t *testing.T) {
 			t.Errorf("press 0x%x = %v, want %v", code, got, want)
 		}
 	}
-	for code, want := range map[uint16]ActionType{west: ActionBackRelease, north: ActionForwardRelease, BTN_THUMBL: ActionMiddleClickRelease} {
+	for code, want := range map[uint16]ActionType{BTN_SOUTH: ActionLeftClickRelease, west: ActionRightClickRelease, north: ActionBackRelease, BTN_THUMBL: ActionMiddleClickRelease} {
 		if got := m.BtnRelease[code]; got != want {
 			t.Errorf("release 0x%x = %v, want %v", code, got, want)
 		}
@@ -48,13 +48,13 @@ func TestMouseModeMap(t *testing.T) {
 	}
 }
 
-// Back and forward are places: they follow swap_xy; middle follows the wheel stick
+// Right click and back are places: they follow swap_xy; middle follows the wheel stick
 func TestMouseModeMapPlaces(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Gamepad.SwapXY, cfg.Gamepad.MouseStick = "true", "left"
 	m := BuildMouseModeMap(cfg.Gamepad)
-	if m.BtnPress[BTN_NORTH] != ActionBack || m.BtnPress[BTN_WEST] != ActionForward {
-		t.Errorf("swap_xy: north %v, west %v; want back on the west place (BTN_NORTH), forward on north", m.BtnPress[BTN_NORTH], m.BtnPress[BTN_WEST])
+	if m.BtnPress[BTN_NORTH] != ActionRightClick || m.BtnPress[BTN_WEST] != ActionBack {
+		t.Errorf("swap_xy: north %v, west %v; want right click on the west place (BTN_NORTH), back on north", m.BtnPress[BTN_NORTH], m.BtnPress[BTN_WEST])
 	}
 	if m.BtnPress[BTN_THUMBR] != ActionMiddleClick || m.BtnPress[BTN_THUMBL] != ActionLeftClick {
 		t.Errorf("mouse stick left: r3 %v, l3 %v; want middle on r3", m.BtnPress[BTN_THUMBR], m.BtnPress[BTN_THUMBL])
@@ -71,9 +71,126 @@ func TestMouseModeMapTakenPlace(t *testing.T) {
 		t.Errorf("x %v, y %v; want left click and Enter kept", m.BtnPress[table["x"].EvdevBtn], m.BtnPress[table["y"].EvdevBtn])
 	}
 	for _, a := range m.BtnPress {
-		if a == ActionBack || a == ActionForward {
-			t.Errorf("back or forward mapped though both places are taken: %v", m.BtnPress)
+		if a == ActionBack {
+			t.Errorf("back mapped though its place is taken: %v", m.BtnPress)
 		}
+	}
+}
+
+// A in mouse mode: a left click, whatever types keys; a click or kept action the config puts there stays
+func TestMouseModeMapA(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		set  func(b *ButtonsConfig)
+		want ActionType
+	}{
+		{"left click on a", func(b *ButtonsConfig) { b.LeftClick, b.Press = "a", "rb" }, ActionLeftClick},
+		{"right click on a", func(b *ButtonsConfig) { b.RightClick, b.Press = "a", "lb" }, ActionRightClick},
+		{"enter on a", func(b *ButtonsConfig) { b.Enter, b.Press = "a", "rt" }, ActionEnter},
+		{"close on a", func(b *ButtonsConfig) { b.Close, b.Press = "a", "b" }, ActionCloseDown},
+		{"shift on a", func(b *ButtonsConfig) { b.Shift, b.Press = "a", "lt" }, ActionShiftOn},
+		{"flip on a", func(b *ButtonsConfig) { b.PositionToggle, b.Press = "a", "start" }, ActionPositionToggle},
+		{"backspace on a", func(b *ButtonsConfig) { b.Backspace, b.Press = "a", "x" }, ActionLeftClick},
+	} {
+		cfg := DefaultConfig()
+		c.set(&cfg.Gamepad.Buttons)
+		if got := BuildMouseModeMap(cfg.Gamepad).BtnPress[BTN_SOUTH]; got != c.want {
+			t.Errorf("%s: A does %v, want %v", c.name, got, c.want)
+		}
+	}
+	cfg := DefaultConfig()
+	cfg.Gamepad.SwapAB = "true"
+	if m := BuildMouseModeMap(cfg.Gamepad); m.BtnPress[BTN_EAST] != ActionLeftClick || m.BtnPress[BTN_SOUTH] != ActionCloseDown {
+		t.Errorf("swap_ab: east %v, south %v; want the click on the button that types", m.BtnPress[BTN_EAST], m.BtnPress[BTN_SOUTH])
+	}
+}
+
+// Two left-click buttons held: the last one let go ends the drag
+func TestReaderTwoLeftClicks(t *testing.T) {
+	gp := newModeGamepad()
+	for _, first := range []uint16{BTN_SOUTH, BTN_TR, BTN_THUMBR} {
+		for _, second := range []uint16{BTN_SOUTH, BTN_TR, BTN_THUMBR} {
+			if first == second {
+				continue
+			}
+			gp.feed(evdevEV_KEY, BTN_SOUTH, 0)
+			gp.feed(evdevEV_KEY, first, 1)
+			gp.feed(evdevEV_KEY, second, 1)
+			if got := gp.feed(evdevEV_KEY, first, 0); len(got) != 0 {
+				t.Errorf("0x%x let go with 0x%x held = %v, want nothing", first, second, got)
+			}
+			if got := actionTypes(gp.feed(evdevEV_KEY, second, 0)); !slices.Equal(got, []ActionType{ActionLeftClickRelease}) {
+				t.Errorf("0x%x let go last = %v, want the release", second, got)
+			}
+		}
+	}
+	west := padTable(gp.config.Gamepad)["x"].EvdevBtn
+	gp.feed(evdevEV_KEY, west, 1)
+	gp.feed(evdevEV_KEY, BTN_TL, 1)
+	if got := gp.feed(evdevEV_KEY, west, 0); len(got) != 0 {
+		t.Errorf("X let go with LB held = %v, want nothing", got)
+	}
+	if got := actionTypes(gp.feed(evdevEV_KEY, BTN_TL, 0)); !slices.Equal(got, []ActionType{ActionRightClickRelease}) {
+		t.Errorf("LB let go last = %v, want the release", got)
+	}
+	// a right click held does not keep the left one
+	gp.feed(evdevEV_KEY, BTN_TL, 1)
+	gp.feed(evdevEV_KEY, BTN_SOUTH, 1)
+	if got := actionTypes(gp.feed(evdevEV_KEY, BTN_SOUTH, 0)); !slices.Equal(got, []ActionType{ActionLeftClickRelease}) {
+		t.Errorf("A let go with LB held = %v, want the release", got)
+	}
+}
+
+// Left click on a trigger counts too, in both orders
+func TestReaderTriggerLeftClick(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Gamepad.Buttons.LeftClick, cfg.Gamepad.Buttons.Enter = "rt", "rb"
+	gp := newTestGamepad()
+	gp.config = cfg
+	gp.keyMap, gp.modeMap = BuildActionMap(cfg.Gamepad, true), BuildMouseModeMap(cfg.Gamepad)
+	gp.SetMouseMode(true)
+	gp.feed(evdevEV_ABS, ABS_RZ, 255)
+	gp.feed(evdevEV_KEY, BTN_SOUTH, 1)
+	if got := gp.feed(evdevEV_KEY, BTN_SOUTH, 0); len(got) != 0 {
+		t.Errorf("A let go with RT held = %v, want nothing", got)
+	}
+	gp.feed(evdevEV_KEY, BTN_SOUTH, 1)
+	if got := gp.feed(evdevEV_ABS, ABS_RZ, 0); len(got) != 0 {
+		t.Errorf("RT let go with A held = %v, want nothing", got)
+	}
+	if got := actionTypes(gp.feed(evdevEV_KEY, BTN_SOUTH, 0)); !slices.Equal(got, []ActionType{ActionLeftClickRelease}) {
+		t.Errorf("A let go last = %v, want the release", got)
+	}
+}
+
+// A held for a click while mouse mode ends types nothing when let go; the next press types
+func TestReaderClickHeldOutOfMouseMode(t *testing.T) {
+	gp := newModeGamepad()
+	gp.feed(evdevEV_KEY, BTN_SOUTH, 1)
+	gp.SetMouseMode(false)
+	if got := actionTypes(gp.feed(evdevEV_KEY, BTN_SOUTH, 0)); !slices.Equal(got, []ActionType{ActionLeftClickRelease}) {
+		t.Errorf("A let go on the keyboard = %v, want only the click's release", got)
+	}
+	got := actionTypes(append(gp.feed(evdevEV_KEY, BTN_SOUTH, 1), gp.feed(evdevEV_KEY, BTN_SOUTH, 0)...))
+	if !slices.Equal(got, []ActionType{ActionPressStart, ActionPress}) {
+		t.Errorf("the next press = %v, want it to type", got)
+	}
+	// X the same way: no Backspace release, only the click's
+	west := padTable(gp.config.Gamepad)["x"].EvdevBtn
+	gp.SetMouseMode(true)
+	gp.feed(evdevEV_KEY, west, 1)
+	gp.SetMouseMode(false)
+	if got := actionTypes(gp.feed(evdevEV_KEY, west, 0)); !slices.Equal(got, []ActionType{ActionRightClickRelease}) {
+		t.Errorf("X let go on the keyboard = %v, want only the click's release", got)
+	}
+	// down on the keyboard, let go in mouse mode: nothing stays behind
+	gp.feed(evdevEV_KEY, BTN_SOUTH, 1)
+	gp.SetMouseMode(true)
+	gp.feed(evdevEV_KEY, BTN_SOUTH, 0)
+	gp.SetMouseMode(false)
+	got = actionTypes(append(gp.feed(evdevEV_KEY, BTN_SOUTH, 1), gp.feed(evdevEV_KEY, BTN_SOUTH, 0)...))
+	if !slices.Equal(got, []ActionType{ActionPressStart, ActionPress}) {
+		t.Errorf("after a round trip = %v, want it to type", got)
 	}
 }
 
@@ -92,14 +209,16 @@ func newModeGamepad() *GamepadReader {
 func TestReaderMouseMode(t *testing.T) {
 	gp := newModeGamepad()
 	west := padTable(gp.config.Gamepad)["x"].EvdevBtn
-	if got := actionTypes(gp.feed(evdevEV_KEY, west, 1)); !slices.Equal(got, []ActionType{ActionBack}) {
-		t.Errorf("X = %v, want back", got)
+	if got := actionTypes(gp.feed(evdevEV_KEY, west, 1)); !slices.Equal(got, []ActionType{ActionRightClick}) {
+		t.Errorf("X = %v, want a right click", got)
 	}
 	gp.feed(evdevEV_KEY, west, 0)
-	if got := gp.feed(evdevEV_KEY, BTN_SOUTH, 1); len(got) != 0 {
-		t.Errorf("A in mouse mode = %v, want nothing", got)
+	if got := actionTypes(gp.feed(evdevEV_KEY, BTN_SOUTH, 1)); !slices.Equal(got, []ActionType{ActionLeftClick}) {
+		t.Errorf("A in mouse mode = %v, want a left click", got)
 	}
-	gp.feed(evdevEV_KEY, BTN_SOUTH, 0)
+	if got := actionTypes(gp.feed(evdevEV_KEY, BTN_SOUTH, 0)); !slices.Equal(got, []ActionType{ActionLeftClickRelease}) {
+		t.Errorf("A let go in mouse mode = %v, want the click's release", got)
+	}
 	if got := gp.feed(evdevEV_ABS, ABS_HAT0Y, 1); len(got) != 1 || got[0].Type != ActionArrow || got[0].DY != 1 {
 		t.Errorf("d-pad down = %+v, want an arrow down", got)
 	}
@@ -134,7 +253,7 @@ func TestReaderSetMouseMode(t *testing.T) {
 	}
 	gp.initButtonMap() // as at a reconnect
 	west := padTable(gp.config.Gamepad)["x"].EvdevBtn
-	if gp.actionMap.BtnPress[west] != ActionBack {
+	if gp.actionMap.BtnPress[west] != ActionRightClick {
 		t.Errorf("after a reconnect in mouse mode: X %v, want back", gp.actionMap.BtnPress[west])
 	}
 	gp.hasAxis[ABS_Z], gp.hasAxis[ABS_RZ] = true, true
@@ -250,13 +369,25 @@ func TestMouseModeActions(t *testing.T) {
 	}
 	do(Action{Type: ActionShiftOff})
 	for a, want := range map[ActionType]keyEvent{
-		ActionBack: {0x113, 1}, ActionBackRelease: {0x113, 0}, ActionForward: {0x114, 1},
-		ActionForwardRelease: {0x114, 0}, ActionMiddleClick: {0x112, 1}, ActionMiddleClickRelease: {0x112, 0},
+		ActionBack: {0x113, 1}, ActionMiddleClick: {0x112, 1}, ActionMiddleClickRelease: {0x112, 0},
 	} {
 		do(Action{Type: a})
 		if k := l.keys(); !slices.Equal(k, []keyEvent{want}) {
 			t.Errorf("%v sent %v, want %v", a, k, want)
 		}
+	}
+	// back is forward with Shift held; the release lets go of both, whatever Shift does meanwhile
+	do(Action{Type: ActionShiftOn})
+	_ = l.keys()
+	do(Action{Type: ActionBack})
+	if k := l.keys(); !slices.Equal(k, []keyEvent{{0x114, 1}}) {
+		t.Errorf("back with Shift sent %v, want forward", k)
+	}
+	do(Action{Type: ActionShiftOff})
+	_ = l.keys()
+	do(Action{Type: ActionBackRelease})
+	if k := l.keys(); !slices.Contains(k, keyEvent{0x113, 0}) || !slices.Contains(k, keyEvent{0x114, 0}) {
+		t.Errorf("back let go sent %v, want both up", k)
 	}
 }
 
@@ -387,7 +518,8 @@ func TestPadLossReleasesModeButtons(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
 	app.kb.MouseMode = true
-	app.handleAction(Action{Type: ActionForward}, app.kb, app.inj, app.out())
+	app.kb.ShiftHeld = true // forward
+	app.handleAction(Action{Type: ActionBack}, app.kb, app.inj, app.out())
 	_ = l.keys()
 	l.pad.loseOnRead = true
 	app.pollPad()

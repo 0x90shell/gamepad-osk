@@ -322,12 +322,12 @@ func TestHoldTimeout(t *testing.T) {
 
 func TestRestartArgs(t *testing.T) {
 	args := []string{"gamepad-osk", "--daemon", "--theme", "nord"}
-	env := []string{"HOME=/h", startHiddenEnv + "=0", "DISPLAY=:0"}
-	gotArgs, gotEnv := restartArgs(args, env)
+	env := []string{"HOME=/h", startHiddenEnv + "=0", "DISPLAY=:0", startSpotEnv + "=1,1"}
+	gotArgs, gotEnv := restartArgs(args, env, "5,0")
 	if !slices.Equal(gotArgs, args) {
 		t.Errorf("args %v, want %v", gotArgs, args)
 	}
-	want := []string{"HOME=/h", "DISPLAY=:0", startHiddenEnv + "=1"}
+	want := []string{"HOME=/h", "DISPLAY=:0", startHiddenEnv + "=1", startSpotEnv + "=5,0"}
 	if !slices.Equal(gotEnv, want) {
 		t.Errorf("env %v, want %v", gotEnv, want)
 	}
@@ -421,6 +421,16 @@ func TestTakeStartHidden(t *testing.T) {
 		if _, ok := os.LookupEnv(startHiddenEnv); ok {
 			t.Errorf("%q: still set after takeStartHidden", c.val)
 		}
+	}
+}
+
+func TestTakeEnv(t *testing.T) {
+	t.Setenv(startSpotEnv, "5,0")
+	if got := takeEnv(startSpotEnv); got != "5,0" {
+		t.Errorf("got %q", got)
+	}
+	if _, ok := os.LookupEnv(startSpotEnv); ok {
+		t.Error("still set: the settings window would inherit it")
 	}
 }
 

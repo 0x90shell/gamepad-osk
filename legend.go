@@ -133,8 +133,8 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool, sti
 }
 
 // BuildMouseLegend lists what the buttons do in mouse mode, most needed first and
-// the way back last, as in the legend: the strip drops items from the end but that one. Back, Forward and Middle come from the
-// mode's own table, so a button whose place carries a click is left out.
+// the way back last, as in the legend: the strip drops items from the end but that one. the clicks on A and X, Back, Forward and Middle
+// come from the mode's own table, so a button whose place carries another action is left out.
 func BuildMouseLegend(cfg Config, hints string, p ControllerProfile, sticks padSticks) []LegendItem {
 	hints, p = chipStyle(hints, p)
 	g := cfg.Gamepad
@@ -154,9 +154,13 @@ func BuildMouseLegend(cfg Config, hints string, p ControllerProfile, sticks padS
 			items = append(items, LegendItem{Chips: chips, Text: text})
 		}
 	}
-	// modeOnly adds the place only if the mode's table gives it the action
+	// does says whether the mode's table gives the place the action
+	does := func(place string, action ActionType) bool {
+		info, ok := table[place]
+		return ok && info.EvdevBtn != 0 && mode.BtnPress[info.EvdevBtn] == action
+	}
 	modeOnly := func(text, place string, action ActionType) {
-		if info, ok := table[place]; ok && info.EvdevBtn != 0 && mode.BtnPress[info.EvdevBtn] == action {
+		if does(place, action) {
 			add(text, place)
 		}
 	}
@@ -167,13 +171,20 @@ func BuildMouseLegend(cfg Config, hints string, p ControllerProfile, sticks padS
 		navStick, navIcon, navClick, mouseClick = "RS", iconRStick, "r3", "l3"
 		navHas, mouseHas = sticks.right, sticks.left
 	}
-	click := []string{g.Buttons.LeftClick}
+	// clicks is the place's button, if it clicks, and the config's
+	clicks := func(place, button string, action ActionType) []string {
+		if button == place || !does(place, action) {
+			return []string{button}
+		}
+		return []string{place, button}
+	}
+	left := clicks("a", g.Buttons.LeftClick, ActionLeftClick)
 	if mouseHas {
-		click = append(click, mouseClick)
+		left = append(left, mouseClick)
 	}
 
-	add(textLClick, click...)
-	add(textRClick, g.Buttons.RightClick)
+	add(textLClick, left...)
+	add(textRClick, clicks("x", g.Buttons.RightClick, ActionRightClick)...)
 	if navHas {
 		scroll := KeyBadge{Label: navStick}
 		if hints != "text" {
@@ -181,8 +192,10 @@ func BuildMouseLegend(cfg Config, hints string, p ControllerProfile, sticks padS
 		}
 		items = append(items, LegendItem{Chips: []KeyBadge{scroll}, Text: "Scroll"})
 	}
-	modeOnly("Back", "x", ActionBack)
-	modeOnly("Forward", "y", ActionForward)
+	modeOnly("Back", "y", ActionBack)
+	if _, ok := table[g.Buttons.Shift]; ok && does("y", ActionBack) {
+		items = append(items, LegendItem{Chips: []KeyBadge{chip(g.Buttons.Shift), chip("y")}, Text: "Forward", Combo: true})
+	}
 	if navHas {
 		modeOnly("Mid Click", navClick, ActionMiddleClick)
 	}

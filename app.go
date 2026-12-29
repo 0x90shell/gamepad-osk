@@ -76,6 +76,7 @@ type App struct {
 	holds      int             // open hold connections: no show while > 0
 	holdWait   []chan struct{} // new holds waiting for the hide
 	restart    atomic.Bool     // Run returned for a restart: main runs the binary again
+	startSpot  string          // cursorSpot before the restart that started this run; "" is none
 	restartErr error           // why a restart cannot find the binary, set at start
 
 	// the Theme key's hold opens the settings window: nil when the binary is not found
@@ -318,6 +319,7 @@ func (app *App) Run() error {
 	defer ipc.Stop()
 
 	kb := NewKeyboardState(layout)
+	kb.restoreCursor(app.startSpot)
 	kb.now = app.clock
 	// swap_xy may have been auto-detected at open
 	padMarks(kb, gamepad.config, gamepad.Profile(), gamepad.Sticks(), app.daemon)
@@ -483,10 +485,22 @@ func (app *App) handleAction(a Action, kb *KeyboardState, inj *Injector, rend sc
 		}
 	case ActionArrow:
 		app.arrow(kb, inj, a)
-	case ActionBack, ActionBackRelease, ActionForward, ActionForwardRelease, ActionMiddleClick, ActionMiddleClickRelease:
+	case ActionMiddleClick, ActionMiddleClickRelease:
 		if inj != nil {
-			b := modeButtons[a.Type]
-			inj.ClickMouse(b.code, b.down)
+			inj.ClickMouse(0x112, a.Type == ActionMiddleClick) // BTN_MIDDLE
+		}
+	case ActionBack:
+		if inj != nil {
+			code := uint16(0x113) // BTN_SIDE
+			if kb.ShiftHeld {
+				code = 0x114 // BTN_EXTRA: Shift turns back into forward
+			}
+			inj.ClickMouse(code, true)
+		}
+	case ActionBackRelease:
+		if inj != nil { // both: Shift may have changed since the press
+			inj.ClickMouse(0x113, false)
+			inj.ClickMouse(0x114, false)
 		}
 	case ActionClose:
 		app.closeButton(kb)
@@ -514,16 +528,6 @@ func (app *App) handleAction(a Action, kb *KeyboardState, inj *Injector, rend sc
 	case ActionCloseCancel:
 		app.endModeHold()
 	}
-}
-
-// modeButtons are mouse mode's extra mouse buttons
-var modeButtons = map[ActionType]struct {
-	code uint16
-	down bool
-}{
-	ActionMiddleClick: {0x112, true}, ActionMiddleClickRelease: {0x112, false}, // BTN_MIDDLE
-	ActionBack: {0x113, true}, ActionBackRelease: {0x113, false}, // BTN_SIDE
-	ActionForward: {0x114, true}, ActionForwardRelease: {0x114, false}, // BTN_EXTRA
 }
 
 // arrow is the d-pad in mouse mode: an arrow key, or with Shift held up and

@@ -113,8 +113,9 @@ func BuildActionMap(cfg GamepadConfig, clicks bool) ActionMap {
 
 // BuildMouseModeMap maps the pad in mouse mode: the clicks, close, Shift (for
 // the pointer speed), Enter and the position toggle stay; the keys' buttons
-// and the press button do nothing; back, forward and middle click take fixed
-// places (west, north, the wheel stick's click) unless a kept action is there.
+// and the press button lose theirs; one more left and right click, back
+// (forward with Shift) and middle click take fixed places (A, west, north, the
+// wheel stick's click) unless a kept action is there.
 func BuildMouseModeMap(cfg GamepadConfig) ActionMap {
 	return buildActionMap(cfg, true, true)
 }
@@ -266,8 +267,9 @@ func buildActionMap(cfg GamepadConfig, clicks, mouseMode bool) ActionMap {
 			place, what string
 			down, up    ActionType
 		}{
-			{"x", "Back", ActionBack, ActionBackRelease},
-			{"y", "Forward", ActionForward, ActionForwardRelease},
+			{"a", "Left Click", ActionLeftClick, ActionLeftClickRelease},
+			{"x", "Right Click", ActionRightClick, ActionRightClickRelease},
+			{"y", "Back", ActionBack, ActionBackRelease},
 			{caps, "Middle Click", ActionMiddleClick, ActionMiddleClickRelease},
 		} {
 			info, ok := table[m.place]
@@ -275,7 +277,10 @@ func buildActionMap(cfg GamepadConfig, clicks, mouseMode bool) ActionMap {
 				continue
 			}
 			code := info.EvdevBtn
-			if _, taken := press[code]; taken {
+			if now, taken := press[code]; taken {
+				if now == m.down {
+					continue // the config has the click there
+				}
 				logOnce(fmt.Sprintf("Mouse mode: no %s, its button (%s) has another action", m.what, m.place))
 				continue
 			}

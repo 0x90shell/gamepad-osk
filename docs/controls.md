@@ -48,16 +48,17 @@ Hold B and the keyboard shrinks to one line of hints at the screen edge. The bar
 |-------|---------------|
 | Mouse stick | Move the pointer |
 | Nav stick | Scroll, all four directions |
-| RB or mouse stick click | Left click (hold to drag) |
-| LB | Right click |
+| A, RB or mouse stick click | Left click (hold to drag) |
+| X or LB | Right click |
 | Nav stick click | Middle click |
-| X / Y | Back / Forward |
+| Y | Back |
+| LT + Y | Forward |
 | D-pad | Arrow keys |
 | LT + up/down | Mouse speed |
 | B | Tap or hold: back to the keyboard. From there, a tap closes it |
 
 - Clicks pass through the line to the window under it, except on GNOME Wayland.
-- If your config puts Enter, Shift, Close, Flip View or a click on X, Y or the nav stick click, that button keeps its action.
+- If your config puts Enter, Shift, Close, Flip View or a click on A, X, Y or the nav stick click, that button keeps its action.
 - `enabled = false` under `[mouse]` turns the mouse and mouse mode off. B then closes as soon as you press it.
 
 ## Show and hide

@@ -101,8 +101,6 @@ const (
 	ActionArrow  // the d-pad: an arrow key, DX or DY
 	ActionBack
 	ActionBackRelease
-	ActionForward
-	ActionForwardRelease
 	ActionMiddleClick
 	ActionMiddleClickRelease
 )
@@ -226,6 +224,7 @@ type GamepadReader struct {
 	comboButtons    []ComboButton    // parsed from config at startup (nil = disabled)
 	comboPeriodMs   int              // timing window
 	btnHeld         map[uint16]bool  // current button press state
+	modeDown        map[uint16]bool  // buttons that went down in mouse mode: on the keyboard their release only lets go
 	axisState       map[uint16]int32 // current axis values (for d-pad and triggers)
 	comboFirstPress time.Time        // when the first combo button was pressed
 	comboFired      bool             // edge-trigger flag (prevents repeat while held)
@@ -262,6 +261,7 @@ func NewGamepadReader(config Config) *GamepadReader {
 			ABS_RZ: {0, 255},
 		},
 		btnHeld:      make(map[uint16]bool),
+		modeDown:     make(map[uint16]bool),
 		axisState:    make(map[uint16]int32),
 		trigActive:   make(map[uint16]bool),
 		hasAxis:      make(map[uint16]bool),
@@ -1185,6 +1185,11 @@ func (gp *GamepadReader) handleButton(code uint16, value int32) Action {
 		return Action{Type: ActionNone}
 	}
 
+	stale := gp.modeDown[code]
+	gp.modeDown[code] = gp.mouseMode && pressed
+	if stale && !pressed && !gp.mouseMode {
+		return Action{Type: gp.modeMap.BtnRelease[code]} // types nothing; lets go of a click pressed as the mode ended
+	}
 	if code == gp.pressBtn && !gp.mouseMode {
 		if pressed {
 			Debugf("Button 0x%x pressed (press btn)", code)
@@ -1229,10 +1234,31 @@ func (gp *GamepadReader) handleButton(code uint16, value int32) Action {
 		Debugf("Button 0x%x pressed (unmapped)", code)
 	} else {
 		if action, ok := gp.actionMap.BtnRelease[code]; ok {
-			return Action{Type: action}
+			return gp.release(action)
 		}
 	}
 	return Action{Type: ActionNone}
+}
+
+// release is a button's release action. A click has up to three buttons: the last one held lets go.
+func (gp *GamepadReader) release(action ActionType) Action {
+	down, click := map[ActionType]ActionType{
+		ActionLeftClickRelease: ActionLeftClick, ActionRightClickRelease: ActionRightClick,
+	}[action]
+	if !click {
+		return Action{Type: action}
+	}
+	for code, held := range gp.btnHeld {
+		if held && gp.actionMap.BtnPress[code] == down {
+			return Action{Type: ActionNone}
+		}
+	}
+	for code, a := range gp.actionMap.AxisActions {
+		if a == down && gp.trigActive[code] {
+			return Action{Type: ActionNone}
+		}
+	}
+	return Action{Type: action}
 }
 
 // normalizeAxis maps a raw axis value to -1.0..1.0 using the axis's actual range.
@@ -1311,7 +1337,7 @@ func (gp *GamepadReader) handleAxis(code uint16, value int32) Action {
 					gp.trigActive[code] = false
 					Debugf("Trigger 0x%x released (%d)", code, value)
 					if releaseAction, ok := gp.actionMap.AxisRelease[code]; ok {
-						return Action{Type: releaseAction}
+						return gp.release(releaseAction)
 					}
 				}
 			}

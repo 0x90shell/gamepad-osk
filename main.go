@@ -217,6 +217,7 @@ func main() {
 
 	config := LoadConfig(configPath)
 	startHidden := takeStartHidden()
+	startSpot := takeEnv(startSpotEnv)
 
 	fileTheme := config.Theme.Name
 	// Flags override config
@@ -251,7 +252,7 @@ func main() {
 	startEnv := os.Environ()
 
 	app := NewApp(config)
-	app.restartErr = selfErr
+	app.restartErr, app.startSpot = selfErr, startSpot
 	if selfErr == nil {
 		setsid, _ := exec.LookPath("setsid")
 		l := newSettingsLaunch(self, configPath, opts.device, setsid, opts.verbose, startEnv)
@@ -278,7 +279,7 @@ func main() {
 	}
 	if app.restart.Load() {
 		if selfErr == nil {
-			argv, env := restartArgs(os.Args, startEnv)
+			argv, env := restartArgs(os.Args, startEnv, app.kb.cursorSpot())
 			if app.themePicked || ReadConfig(configPath).Theme.Name != fileTheme {
 				argv = withoutThemeFlag(argv)
 			}
@@ -294,9 +295,16 @@ const startHiddenEnv = "GAMEPAD_OSK_START_HIDDEN"
 
 // takeStartHidden reads startHiddenEnv and removes it, so child programs don't get it.
 func takeStartHidden() bool {
-	on := os.Getenv(startHiddenEnv) == "1"
-	_ = os.Unsetenv(startHiddenEnv)
-	return on
+	return takeEnv(startHiddenEnv) == "1"
+}
+
+// startSpotEnv holds the cursor's key over a restart: a settings save comes back to Theme, not to the first key.
+const startSpotEnv = "GAMEPAD_OSK_START_KEY"
+
+func takeEnv(name string) string {
+	v := os.Getenv(name)
+	_ = os.Unsetenv(name)
+	return v
 }
 
 // selfPath is the binary a restart runs, found at start. After an upgrade it is the new file; os.Executable would name the deleted one.
@@ -325,12 +333,12 @@ func applyThemeFlag(cfg *Config, name string, restarted bool) error {
 	return nil
 }
 
-// restartArgs returns the arguments as given and the environment with the keyboard hidden.
-func restartArgs(args, env []string) ([]string, []string) {
+// restartArgs returns the arguments as given and the environment with the keyboard hidden and the cursor's key.
+func restartArgs(args, env []string, spot string) ([]string, []string) {
 	env = slices.DeleteFunc(slices.Clone(env), func(e string) bool {
-		return strings.HasPrefix(e, startHiddenEnv+"=")
+		return strings.HasPrefix(e, startHiddenEnv+"=") || strings.HasPrefix(e, startSpotEnv+"=")
 	})
-	return args, append(env, startHiddenEnv+"=1")
+	return args, append(env, startHiddenEnv+"=1", startSpotEnv+"="+spot)
 }
 
 // withoutThemeFlag drops --theme and its name: a theme picked since the start, now in the config, wins over it.
@@ -442,8 +450,8 @@ CONTROLS (from config)
 
 MOUSE MODE (hold close for mode_hold_ms; tap or hold it to go back, then tap to close)
   The keyboard shrinks to one line of buttons; clicks pass through it.
-  Nav stick scrolls. X back, Y forward, nav stick click middle click,
-  d-pad arrow keys.
+  Nav stick scrolls. A left click, X right click, Y back, Shift + Y forward,
+  nav stick click middle click, d-pad arrow keys.
 
 TOGGLE COMBO (config: toggle_combo)
 %s

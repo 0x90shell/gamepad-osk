@@ -1,7 +1,9 @@
 package main
 
 import (
+	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -78,6 +80,23 @@ func NewKeyboardState(layout [][]KeyDef) *KeyboardState {
 		Layout:    layout,
 		CursorRow: 2,
 		CursorCol: 1, // land on 'q'
+	}
+}
+
+// cursorSpot names the cursor's key for a restart: its row and key code, unique within a row
+func (kb *KeyboardState) cursorSpot() string {
+	return fmt.Sprintf("%d,%d", kb.CursorRow, kb.CurrentKey().Code)
+}
+
+// restoreCursor puts the cursor on the key cursorSpot named, wherever the layout has it in that row now.
+// A key that is gone leaves the cursor as it is.
+func (kb *KeyboardState) restoreCursor(spot string) {
+	var row, code int
+	if n, _ := fmt.Sscanf(spot, "%d,%d", &row, &code); n != 2 || row < 0 || row >= len(kb.Layout) {
+		return
+	}
+	if col := slices.IndexFunc(kb.Layout[row], func(k KeyDef) bool { return k.Code == code }); col >= 0 {
+		kb.CursorRow, kb.CursorCol = row, col
 	}
 }
 
