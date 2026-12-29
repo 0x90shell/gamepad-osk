@@ -224,6 +224,8 @@ func drawGrid(r *Renderer, l settingsLayout, p *settingsPopup) {
 		rc := gridCell(l, i)
 		setColor(r.renderer, c)
 		SDL3RenderFillRect(r.renderer, irect{rc.X + gap, rc.Y + gap, rc.W - 2*gap, rc.H - 2*gap}.f())
+		setColor(r.renderer, r.theme.ModifierText) // black must not melt into a dark window, nor white into a light one
+		SDL3RenderRect(r.renderer, irect{rc.X + gap, rc.Y + gap, rc.W - 2*gap, rc.H - 2*gap}.f())
 	}
 	// the cursor: a frame that reads on any color, light with a dark line on both sides
 	rc := gridCell(l, p.sel)
