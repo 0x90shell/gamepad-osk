@@ -451,7 +451,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString("# stick clicks are fixed: the mouse stick's click is left click, the other's is Caps Lock\n")
 	b.WriteString("# with [mouse] enabled = false, the click buttons and the mouse stick's click are free\n")
 	b.WriteString(line(kv("press", cfg.Gamepad.Buttons.Press), "press highlighted key"))
-	b.WriteString(line(kv("close", cfg.Gamepad.Buttons.Close), "tap: close (daemon mode: hide); hold: mouse mode"))
+	b.WriteString(line(kv("close", cfg.Gamepad.Buttons.Close), "tap: close (daemon mode: hide), or leave mouse mode; hold: mouse mode"))
 	b.WriteString(line(kv("backspace", cfg.Gamepad.Buttons.Backspace), "backspace"))
 	b.WriteString(line(kv("space", cfg.Gamepad.Buttons.Space), "space"))
 	b.WriteString(line(kv("shift", cfg.Gamepad.Buttons.Shift), "shift (hold)"))

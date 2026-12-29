@@ -18,7 +18,7 @@ Open it with `gamepad-osk --settings`, or hold the Theme key. It works with the 
 
 - If you put Type (`press`) on B, A and B trade places.
 - If the pad drops out, connect it again to go on, or press Esc to close the window. Closing it that way loses unsaved changes.
-- `opacity` goes down to 0.5: below that you can't read the keys.
+- `opacity` can't go below 0.5. A lower value in your config counts as 0.5.
 - Saving writes only what you changed and restarts the running keyboard.
 - On the Pad Test page, hold B or press LB and RB together to leave.
 - If the file changed while the window was open, choose Keep Mine or Use File.

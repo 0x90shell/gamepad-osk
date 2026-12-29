@@ -42,7 +42,7 @@ Undo, Redo, Cut, Select All, Copy and Paste also work with other desktop layouts
 
 ## Mouse mode
 
-Hold B and the keyboard shrinks to one line of hints at the screen edge.
+Hold B and the keyboard shrinks to one line of hints at the screen edge. The bar above the keys shows this too. In all hints, a clock after a button means: hold it.
 
 | Input | In mouse mode |
 |-------|---------------|
@@ -54,7 +54,7 @@ Hold B and the keyboard shrinks to one line of hints at the screen edge.
 | X / Y | Back / Forward |
 | D-pad | Arrow keys |
 | LT + up/down | Mouse speed |
-| B | Back to the keyboard. Tap again to close |
+| B | Tap or hold: back to the keyboard. From there, a tap closes it |
 
 - Clicks pass through the line to the window under it, except on GNOME Wayland.
 - If your config puts Enter, Shift, Close, Flip View or a click on X, Y or the nav stick click, that button keeps its action.

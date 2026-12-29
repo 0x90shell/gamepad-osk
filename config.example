@@ -53,7 +53,7 @@ combo_period_ms = 200        # ms window for all combo buttons to be held (50-20
 # stick clicks are fixed: the mouse stick's click is left click, the other's is Caps Lock
 # with [mouse] enabled = false, the click buttons and the mouse stick's click are free
 press = a                    # press highlighted key
-close = b                    # tap: close (daemon mode: hide); hold: mouse mode
+close = b                    # tap: close (daemon mode: hide), or leave mouse mode; hold: mouse mode
 backspace = x                # backspace
 space = y                    # space
 shift = lt                   # shift (hold)
