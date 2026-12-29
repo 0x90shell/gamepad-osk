@@ -594,3 +594,37 @@ func TestCloseShowOnceWithoutRestart(t *testing.T) {
 		t.Errorf("Close took %v with no keyboard and no restart", d)
 	}
 }
+
+// A toggle while the settings window holds the keyboard brings that window to
+// the front: it may be under a fullscreen program, where the pad cannot reach it
+func TestToggleRaisesHolder(t *testing.T) {
+	l := startThreaded(t, nil)
+	serveApp(t, l.app)
+	h := startKeyboardHold(holdRetry)
+	t.Cleanup(h.Close)
+	var raised atomic.Int32
+	h.OnRaise(func() { raised.Add(1) })
+	for want := int32(1); want <= 2; want++ {
+		ask(t, "toggle")
+		if !waitFor(func() bool { return raised.Load() == want }) {
+			t.Fatalf("raised %d times after toggle %d", raised.Load(), want)
+		}
+	}
+	if st := l.app.state(); st != "held" {
+		t.Errorf("state %q after the toggles, want held", st)
+	}
+	h.OnRaise(nil)
+	ask(t, "toggle")
+	time.Sleep(50 * time.Millisecond)
+	if !h.Held() || raised.Load() != 2 {
+		t.Errorf("held %v, raised %d times with no OnRaise; want true, 2", h.Held(), raised.Load())
+	}
+	h.Close()
+	if !waitFor(func() bool {
+		l.app.lock.Lock()
+		defer l.app.lock.Unlock()
+		return len(l.app.holders) == 0
+	}) {
+		t.Error("a closed hold is still kept as a holder")
+	}
+}

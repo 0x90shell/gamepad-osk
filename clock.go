@@ -3,20 +3,21 @@ package main
 import "math"
 
 // The hold clock: a ring with two hands, on the cursor's key and in the key
-// hint. On holds over 1 s a pie fills it, clockwise from 12.
+// hint. On holds over 1 s a pie takes the hands' place and fills it, clockwise from 12.
 
 // clockHandsMin is the smallest clock with hands: below it they are a blob
 const clockHandsMin = 12
 
 // clockMask is the alpha (0-255) of a size x size clock with steps of
-// holdSteps filled, from 4x4 samples per pixel. The pie grows over the hands.
+// holdSteps filled, from 4x4 samples per pixel. The hands show only before the
+// fill: they would stick out of a small pie.
 func clockMask(size int32, steps int) []uint8 {
 	const n = 4 // samples per pixel side
 	r := float64(size) / 2
 	stroke := max(1.2, float64(size)/9)
 	inner := r - stroke
 	pie := 2 * math.Pi * float64(steps) / holdSteps
-	hands := size >= clockHandsMin
+	hands := size >= clockHandsMin && steps == 0
 	mask := make([]uint8, size*size)
 	for y := range size {
 		for x := range size {

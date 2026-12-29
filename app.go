@@ -73,11 +73,12 @@ type App struct {
 	ungrabUntil   time.Time
 
 	// IPC hold and restart (holds, holdWait under lock)
-	holds      int             // open hold connections: no show while > 0
-	holdWait   []chan struct{} // new holds waiting for the hide
-	restart    atomic.Bool     // Run returned for a restart: main runs the binary again
-	startSpot  string          // cursorSpot before the restart that started this run; "" is none
-	restartErr error           // why a restart cannot find the binary, set at start
+	holds      int                        // open hold connections: no show while > 0
+	holdWait   []chan struct{}            // new holds waiting for the hide
+	holders    map[chan struct{}]struct{} // answered holds, each woken to send a raiseLine
+	restart    atomic.Bool                // Run returned for a restart: main runs the binary again
+	startSpot  string                     // cursorSpot before the restart that started this run; "" is none
+	restartErr error                      // why a restart cannot find the binary, set at start
 
 	// the Theme key's hold opens the settings window: nil when the binary is not found
 	settings      *settingsLaunch
@@ -392,6 +393,9 @@ func (app *App) handleAction(a Action, kb *KeyboardState, inj *Injector, rend sc
 		app.stopRepeat()
 	case ActionPress:
 		// A button released
+		if kb.themeHoldLeft() {
+			app.checkHold(app.config.Gamepad.ModeHoldMs) // read in the pass the hold ran out: it still counts
+		}
 		switch {
 		case kb.SkipPress:
 			// Accent popup was canceled while held: type nothing
@@ -399,6 +403,8 @@ func (app *App) handleAction(a Action, kb *KeyboardState, inj *Injector, rend sc
 		case app.repeatAction != ActionNone:
 			// Was repeating: just stop, don't fire again
 			app.stopRepeat()
+		case kb.themeHoldLeft():
+			// let go before the settings window: no tap, so the theme stays
 		default:
 			// Accent popup select, vowel short-press, or modifier: fire on release
 			kb.PressCurrent(inj)

@@ -447,10 +447,18 @@ func TestClockMask(t *testing.T) {
 		}
 		return sum
 	}
+	// the fill starts without the hands: nothing left of 12 or past the pie's edge
+	first := clockMask(size, 1)
+	if at(first, size/2-1, size/2-4) != 0 || at(first, size/2+2, size/2) != 0 {
+		t.Error("a hand sticks out of the first step's pie")
+	}
+	if at(first, size/2, 4) == 0 {
+		t.Error("the first step has no pie")
+	}
 	last := clockMask(size, holdSteps-1)
-	even := (ink(last) - ink(empty)) / (holdSteps - 1)
-	prev := empty
-	for k := 1; k < holdSteps; k++ {
+	even := (ink(last) - ink(first)) / (holdSteps - 2)
+	prev := first
+	for k := 2; k < holdSteps; k++ {
 		m := clockMask(size, k)
 		for i := range m {
 			if m[i] < prev[i] {

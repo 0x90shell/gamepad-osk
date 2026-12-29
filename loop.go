@@ -408,6 +408,7 @@ func (app *App) applyToggle() {
 	app.togglePending = false
 	if app.holds > 0 && !app.visible {
 		Debugf("Show ignored: the keyboard is held")
+		app.raiseHolders()
 		return
 	}
 	app.visible = !app.visible
@@ -582,16 +583,9 @@ func (app *App) notePadPath() {
 	app.lock.Unlock()
 }
 
-// checkTimers: long press, the Alt+Tab auto-release (3 s idle) and key repeat.
-func (app *App) checkTimers() {
-	kb, cfg := app.kb, app.config
-	hold := kb.HoldMs(cfg.Gamepad.LongPressMs, cfg.Gamepad.ModeHoldMs)
-	if app.visible && kb.HoldStepDue(hold) {
-		if kb.HoldStep >= holdSteps/8 {
-			app.out().Flash("") // a message would cover the hint; a tap leaves it
-		}
-		app.out().MarkDirty()
-	}
+// checkHold does what the held key's hold is for, once it has run out
+func (app *App) checkHold(hold int) {
+	kb := app.kb
 	if app.visible && kb.CheckLongPress(hold) {
 		if kb.LoneSuper {
 			kb.LoneSuper = false
@@ -607,6 +601,19 @@ func (app *App) checkTimers() {
 		}
 		app.out().MarkDirty()
 	}
+}
+
+// checkTimers: long press, the Alt+Tab auto-release (3 s idle) and key repeat.
+func (app *App) checkTimers() {
+	kb, cfg := app.kb, app.config
+	hold := kb.HoldMs(cfg.Gamepad.LongPressMs, cfg.Gamepad.ModeHoldMs)
+	if app.visible && kb.HoldStepDue(hold) {
+		if kb.HoldStep >= holdSteps/8 {
+			app.out().Flash("") // a message would cover the hint; a tap leaves it
+		}
+		app.out().MarkDirty()
+	}
+	app.checkHold(hold)
 	if app.visible && !app.closeAt.IsZero() && !app.closeTapOnly {
 		app.checkModeHold()
 	}

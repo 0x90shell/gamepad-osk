@@ -90,15 +90,28 @@ func TestThemeHoldOpensSettings(t *testing.T) {
 	}
 }
 
-// Let go late but before the hold ends: still a tap
+// Let go before the hold ends: a tap up to 499 ms, as on the close button; later it changes
+// nothing. The next tap counts again.
 func TestThemeHoldLetGoEarly(t *testing.T) {
-	app, now, started, cycles := themeHoldApp(t, 2000)
-	app.handleAction(Action{Type: ActionPressStart}, app.kb, nil, app.out())
-	*now = now.Add(1200 * time.Millisecond)
-	app.checkTimers()
-	app.handleAction(Action{Type: ActionPress}, app.kb, nil, app.out())
-	if *cycles != 1 || len(*started) != 0 {
-		t.Errorf("%d theme changes and %d starts, want 1 and 0", *cycles, len(*started))
+	for _, tc := range []struct{ ms, want int }{{499, 1}, {500, 0}, {1999, 0}} {
+		app, now, started, cycles := themeHoldApp(t, 2000)
+		press := func(ms int) {
+			app.handleAction(Action{Type: ActionPressStart}, app.kb, nil, app.out())
+			*now = now.Add(time.Duration(ms) * time.Millisecond)
+			app.checkTimers()
+			app.handleAction(Action{Type: ActionPress}, app.kb, nil, app.out())
+		}
+		press(tc.ms)
+		if *cycles != tc.want || len(*started) != 0 {
+			t.Errorf("%d ms: %d theme changes and %d starts, want %d and 0", tc.ms, *cycles, len(*started), tc.want)
+		}
+		if app.kb.LongPressActive || app.kb.HoldFill() != 0 {
+			t.Errorf("%d ms: the hold still runs after the release", tc.ms)
+		}
+		press(100)
+		if *cycles != tc.want+1 {
+			t.Errorf("a tap after %d ms: %d theme changes, want %d", tc.ms, *cycles, tc.want+1)
+		}
 	}
 }
 
@@ -177,5 +190,33 @@ func TestThemeHoldClockFillsByModeHold(t *testing.T) {
 	app.checkTimers()
 	if app.kb.HoldStep != holdSteps/4 || app.kb.HoldFill() != holdSteps/4 {
 		t.Errorf("Theme at 500 ms of 2000: step %d fill %d, want %d", app.kb.HoldStep, app.kb.HoldFill(), holdSteps/4)
+	}
+}
+
+// The release read before the timer in the pass the hold ran out: the window
+// opens all the same, once, and the theme stays
+func TestThemeHoldReleaseReadLate(t *testing.T) {
+	app, now, started, cycles := themeHoldApp(t, 2000)
+	app.handleAction(Action{Type: ActionPressStart}, app.kb, nil, app.out())
+	*now = now.Add(2 * time.Second)
+	app.handleAction(Action{Type: ActionPress}, app.kb, nil, app.out())
+	app.checkTimers()
+	if len(*started) != 1 || *cycles != 0 || app.kb.SkipPress {
+		t.Errorf("%d starts, %d theme changes, skip %v; want 1, 0, false", len(*started), *cycles, app.kb.SkipPress)
+	}
+}
+
+// Only Theme's hold is dropped when let go midway: with a longer long_press_ms
+// a slow tap on Super still arms it
+func TestSlowTapStillTaps(t *testing.T) {
+	app, now, _, _ := themeHoldApp(t, 2000)
+	app.config.Gamepad.LongPressMs = 2000
+	cursorOn(t, app.kb, "Super")
+	app.handleAction(Action{Type: ActionPressStart}, app.kb, nil, app.out())
+	*now = now.Add(1200 * time.Millisecond)
+	app.checkTimers()
+	app.handleAction(Action{Type: ActionPress}, app.kb, nil, app.out())
+	if !app.kb.MetaActive {
+		t.Error("Super let go after 1.2 s of 2 did not arm")
 	}
 }

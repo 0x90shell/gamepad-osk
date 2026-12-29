@@ -314,6 +314,19 @@ func (app *App) serveHold(conn io.ReadWriter) {
 		reply(conn, "error: timeout")
 		return
 	}
+	front, gone := app.addHolder(), make(chan struct{})
+	defer app.dropHolder(front)
+	defer close(gone)
+	go func() {
+		for {
+			select {
+			case <-front:
+				reply(conn, raiseLine)
+			case <-gone:
+				return
+			}
+		}
+	}()
 	r := bufio.NewReader(conn)
 	for {
 		line, err := r.ReadString('\n')
@@ -323,6 +336,34 @@ func (app *App) serveHold(conn io.ReadWriter) {
 		if err != nil {
 			return
 		}
+	}
+}
+
+// raiseLine asks the client of a hold to bring its window to the front: a
+// toggle came while the hold keeps the keyboard hidden
+const raiseLine = "raise"
+
+func (app *App) addHolder() chan struct{} {
+	front := make(chan struct{}, 1)
+	app.lock.Lock()
+	defer app.lock.Unlock()
+	if app.holders == nil {
+		app.holders = map[chan struct{}]struct{}{}
+	}
+	app.holders[front] = struct{}{}
+	return front
+}
+
+func (app *App) dropHolder(front chan struct{}) {
+	app.lock.Lock()
+	delete(app.holders, front)
+	app.lock.Unlock()
+}
+
+// raiseHolders sends every hold a raiseLine. Call with the lock.
+func (app *App) raiseHolders() {
+	for front := range app.holders {
+		notify(front)
 	}
 }
 

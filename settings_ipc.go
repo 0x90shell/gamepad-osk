@@ -68,6 +68,7 @@ type keyboardHold struct {
 	held      bool
 	gen       uint64        // count of holds taken; a restart is over when it grows
 	restarted bool          // a restart was asked for: the keyboard may be between two holds
+	onRaise   func()        // the keyboard's toggle came: bring the window to the front
 	quiet     bool          // Close has begun: the window is gone, report nothing
 	restartOn chan struct{} // closed when the restart running now ends; nil: none
 	again     bool          // a Save came during the restart: one more after it
@@ -133,7 +134,32 @@ func (h *keyboardHold) holdOnce() {
 	h.gen++
 	h.mu.Unlock()
 	h.setReady()
-	_, _ = io.Copy(io.Discard, conn) // until the keyboard ends it or Close closes it
+	h.listen(conn)
+}
+
+// listen reads the hold until the keyboard ends it or Close closes it
+func (h *keyboardHold) listen(conn net.Conn) {
+	for lines := bufio.NewScanner(conn); lines.Scan(); {
+		if lines.Text() == raiseLine {
+			h.raise()
+		}
+	}
+}
+
+// raise runs onRaise with the lock: OnRaise(nil) returns once no call runs
+func (h *keyboardHold) raise() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.onRaise != nil {
+		h.onRaise()
+	}
+}
+
+// OnRaise sets what a raiseLine does; nil: nothing. f must not call the hold.
+func (h *keyboardHold) OnRaise(f func()) {
+	h.mu.Lock()
+	h.onRaise = f
+	h.mu.Unlock()
 }
 
 func (h *keyboardHold) setReady() { h.readyOnce.Do(func() { close(h.ready) }) }

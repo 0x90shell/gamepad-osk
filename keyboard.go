@@ -432,6 +432,13 @@ func (kb *KeyboardState) CancelLongPress() {
 	kb.HoldStep = 0
 }
 
+// themeHoldLeft says whether Theme is let go too late for a tap: the settings
+// window was wanted, then not
+func (kb *KeyboardState) themeHoldLeft() bool {
+	return kb.LongPressActive && kb.CurrentKey().Label == themeKeyLabel &&
+		kb.longPressAt == [2]int{kb.CursorRow, kb.CursorCol} && kb.clock().Sub(kb.LongPressStart) >= holdHintAfter
+}
+
 // HoldMs is the held key's hold time: Theme's is a mode switch (the settings
 // window), the others' (accent popup, lone Super) a long press. The key is the
 // one the hold started on, not the cursor's: a moved cursor cancels the hold

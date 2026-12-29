@@ -32,18 +32,21 @@ type padSnapshot struct {
 }
 
 type settingsWindow struct {
-	cfg     Config   // as read: the window edits a copy in state
-	file    saveFile // the file Save edits, as read
-	src     settingsSources
-	focused atomic.Bool
-	onTest  atomic.Bool   // the pad test is shown with no dialog: its hold leaves
-	focusCh chan struct{} // wakes the input side on a focus change
-	stop    chan struct{}
-	snaps   chan padSnapshot
-	wakeOn  atomic.Bool // a wake event is queued: do not push another
-	push    func() bool // wakes main: SDL3PushWake; tests count it
-	hold    *keyboardHold
-	notes   chan string // how a restart went, for main
+	cfg      Config   // as read: the window edits a copy in state
+	file     saveFile // the file Save edits, as read
+	src      settingsSources
+	focused  atomic.Bool
+	onTest   atomic.Bool   // the pad test is shown with no dialog: its hold leaves
+	focusCh  chan struct{} // wakes the input side on a focus change
+	stop     chan struct{}
+	snaps    chan padSnapshot
+	wakeOn   atomic.Bool // a wake event is queued: do not push another
+	push     func() bool // wakes main: SDL3PushWake; tests count it
+	hold     *keyboardHold
+	raise    func()      // brings the window to the front, with the focus; main only
+	front    frontKeeper // main only
+	frontAsk atomic.Bool // for main: the keyboard's toggle wants the window at the front
+	notes    chan string // how a restart went, for main
 }
 
 // runSettings runs the settings window until it is closed. Returns the exit code.
@@ -143,6 +146,42 @@ func (w *settingsWindow) note(n string) {
 	}
 }
 
+// frontKeep and frontTries bound how a window that just came to the front
+// takes the focus back: a fullscreen program under it (Steam Big Picture) may
+// grab it, and without focus the pad does nothing here
+const (
+	frontKeep  = 2 * time.Second
+	frontTries = 5
+)
+
+type frontKeeper struct {
+	until time.Time
+	tries int
+}
+
+func (f *frontKeeper) start(now time.Time) { f.until, f.tries = now.Add(frontKeep), frontTries }
+
+// lost says whether to take a lost focus back
+func (f *frontKeeper) lost(now time.Time) bool {
+	if f.tries == 0 || !now.Before(f.until) {
+		return false
+	}
+	f.tries--
+	return true
+}
+
+// askFront has main bring the window to the front
+func (w *settingsWindow) askFront() {
+	w.frontAsk.Store(true)
+	w.wake()
+}
+
+func (w *settingsWindow) toFront() {
+	Debugf("Settings: to the front")
+	w.front.start(time.Now())
+	w.raise()
+}
+
 func (w *settingsWindow) run() error {
 	if os.Getenv("WAYLAND_DISPLAY") != "" && os.Getenv("SDL_VIDEODRIVER") == "" {
 		// a normal window: never layer-shell, never the keyboard's XWayland choice
@@ -171,6 +210,12 @@ func (w *settingsWindow) run() error {
 		return err
 	}
 	defer SDL3DestroyWindow(window)
+	w.raise = func() { SDL3RaiseWindow(window) }
+	w.front.start(time.Now())
+	if w.hold != nil {
+		w.hold.OnRaise(w.askFront)
+		defer w.hold.OnRaise(nil) // no wake once SDL is down
+	}
 	renderer, err := SDL3CreateRenderer(window)
 	if err != nil {
 		return err
@@ -249,6 +294,9 @@ func (w *settingsWindow) run() error {
 			ev, ok = SDL3PollEventFull()
 		}
 		w.wakeOn.Store(false)
+		if w.frontAsk.Swap(false) {
+			w.toFront()
+		}
 	drain:
 		for {
 			select {
@@ -369,6 +417,9 @@ func (w *settingsWindow) handleEvent(ev sdlEvent, state *settingsState, rend *Re
 		}
 	case sdlEventFocusGained, sdlEventFocusLost:
 		Debugf("Settings: focus %v", ev.Type == sdlEventFocusGained)
+		if ev.Type == sdlEventFocusLost && w.front.lost(time.Now()) {
+			w.raise()
+		}
 		w.focused.Store(ev.Type == sdlEventFocusGained)
 		notify(w.focusCh)
 		rend.MarkDirty()

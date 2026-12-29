@@ -550,3 +550,56 @@ func TestSettingsWake(t *testing.T) {
 		w.send(padSnapshot{})
 	}
 }
+
+// Focus lost just after the window came to the front is taken back, a few
+// times at most; later the window lets it go. A toggle starts it over.
+func TestFrontKeeper(t *testing.T) {
+	now := time.Unix(1000, 0)
+	var f frontKeeper
+	if f.lost(now) {
+		t.Error("took focus back before it ever came to the front")
+	}
+	f.start(now)
+	if f.lost(now.Add(frontKeep)) {
+		t.Error("took focus back after frontKeep")
+	}
+	n := 0
+	for f.lost(now.Add(frontKeep - time.Millisecond)) {
+		if n++; n > 100 {
+			break
+		}
+	}
+	if n != frontTries {
+		t.Errorf("took focus back %d times, want %d", n, frontTries)
+	}
+	f.start(now.Add(time.Minute))
+	if !f.lost(now.Add(time.Minute)) {
+		t.Error("a second start does not take focus back")
+	}
+}
+
+// Main raises the window on a lost focus and for a toggle, not on a gained one
+func TestSettingsWindowRaises(t *testing.T) {
+	w, rend := newSettingsWindow(DefaultConfig(), settingsSources{}), &Renderer{}
+	raises, pushes := 0, 0
+	w.raise = func() { raises++ }
+	w.push = func() bool { pushes++; return true }
+	st := newSettingsState(DefaultConfig())
+	w.handleEvent(sdlEvent{Type: sdlEventFocusLost}, st, rend)
+	if raises != 0 {
+		t.Error("raised with no start")
+	}
+	w.askFront()
+	if !w.frontAsk.Load() || pushes != 1 {
+		t.Errorf("a toggle: asked %v, %d wakes; want true and 1", w.frontAsk.Load(), pushes)
+	}
+	w.toFront()
+	w.handleEvent(sdlEvent{Type: sdlEventFocusGained}, st, rend)
+	if raises != 1 {
+		t.Errorf("%d raises after a toggle and a gained focus, want 1", raises)
+	}
+	w.handleEvent(sdlEvent{Type: sdlEventFocusLost}, st, rend)
+	if raises != 2 {
+		t.Errorf("%d raises after losing the focus at once, want 2", raises)
+	}
+}
