@@ -1,7 +1,7 @@
 package main
 
-// The settings window (--settings): a normal window that edits the config
-// with the pad, the keyboard or both, while the keyboard is held hidden.
+// The settings window (--settings): an overlay like the keyboard, which is held
+// hidden meanwhile. It edits the config with the pad.
 
 import (
 	"errors"
@@ -43,8 +43,9 @@ type settingsWindow struct {
 	wakeOn   atomic.Bool // a wake event is queued: do not push another
 	push     func() bool // wakes main: SDL3PushWake; tests count it
 	hold     *keyboardHold
+	overlay  bool        // over everything, with the pad always its own; else a normal window
+	layer    bool        // a Wayland layer surface: drawn once it is configured
 	raise    func()      // brings the window to the front, with the focus; main only
-	front    frontKeeper // main only
 	frontAsk atomic.Bool // for main: the keyboard's toggle wants the window at the front
 	notes    chan string // how a restart went, for main
 }
@@ -146,28 +147,41 @@ func (w *settingsWindow) note(n string) {
 	}
 }
 
-// frontKeep and frontTries bound how a window that just came to the front
-// takes the focus back: a fullscreen program under it (Steam Big Picture) may
-// grab it, and without focus the pad does nothing here
-const (
-	frontKeep  = 2 * time.Second
-	frontTries = 5
-)
+// layerWait is how long the compositor may take to show the window
+const layerWait = 5 * time.Second
 
-type frontKeeper struct {
-	until time.Time
-	tries int
+// open makes the window: over everything, as the keyboard, in the middle of
+// the usable screen. Where neither kind of overlay works it is a normal one.
+func (w *settingsWindow) open(monID uint32, ww, wh int32) (*Window, error) {
+	const title = "gamepad-osk settings"
+	w.layer = SDL3GetCurrentVideoDriver() == "wayland" && waylandLayerShell
+	w.overlay = w.layer || hasX11
+	if !w.overlay {
+		return SDL3CreateNormalWindow(title, ww, wh)
+	}
+	w.focused.Store(true)
+	if w.layer {
+		setTargetDisplay(monID)
+		window, err := createWaylandWindow(title, ww, wh)
+		if err == nil {
+			attachLayerShellCentered(window, ww, wh, settingsAppID)
+		}
+		return window, err
+	}
+	// a raise or a show must not take the focus from a game
+	SDL3SetHint("SDL_WINDOW_ACTIVATE_WHEN_SHOWN", "0")
+	SDL3SetHint("SDL_WINDOW_ACTIVATE_WHEN_RAISED", "0")
+	return SDL3CreateWindow(title, ww, wh, SDL_WINDOW_HIDDEN|SDL_WINDOW_BORDERLESS)
 }
 
-func (f *frontKeeper) start(now time.Time) { f.until, f.tries = now.Add(frontKeep), frontTries }
-
-// lost says whether to take a lost focus back
-func (f *frontKeeper) lost(now time.Time) bool {
-	if f.tries == 0 || !now.Before(f.until) {
-		return false
-	}
-	f.tries--
-	return true
+// showX11 shows the overlay. Call it after the renderer is made: that can
+// replace the X window, and the hints would go with the old one.
+func showX11(window *Window, usable MonitorRect, ww, wh int32) {
+	SetNoFocusHints(window)
+	x, y := usable.X+(usable.W-ww)/2, usable.Y+(usable.H-wh)/2
+	SDL3SetWindowPosition(window, x, y)
+	SDL3ShowWindow(window)
+	SDL3SetWindowPosition(window, x, y)
 }
 
 // askFront has main bring the window to the front
@@ -176,17 +190,19 @@ func (w *settingsWindow) askFront() {
 	w.wake()
 }
 
-func (w *settingsWindow) toFront() {
+// toggled is the keyboard's toggle. With no pad it closes the window: a key
+// bound to --toggle is then the way out without a mouse.
+func (w *settingsWindow) toggled(state *settingsState) {
+	if state.noPad {
+		state.requestClose()
+		return
+	}
 	Debugf("Settings: to the front")
-	w.front.start(time.Now())
 	w.raise()
 }
 
 func (w *settingsWindow) run() error {
-	if os.Getenv("WAYLAND_DISPLAY") != "" && os.Getenv("SDL_VIDEODRIVER") == "" {
-		// a normal window: never layer-shell, never the keyboard's XWayland choice
-		_ = os.Setenv("SDL_VIDEODRIVER", "wayland,x11") // x11 if the socket takes no normal window
-	}
+	setVideoDriver() // as the keyboard's
 	SDL3SetHint("SDL_APP_ID", settingsAppID)
 	_ = os.Setenv("SDL_APP_ID", settingsAppID)
 	SDL3SetHint("SDL_VIDEO_ALLOW_SCREENSAVER", "1")
@@ -195,23 +211,26 @@ func (w *settingsWindow) run() error {
 		return err
 	}
 	defer SDL3Quit()
+	initX11Detection()
 	if SDL3RegisterWake() == 0 {
 		return errors.New("SDL_RegisterEvents failed")
 	}
 
-	usable, ok := SDL3GetDisplayUsableBounds(SDL3GetPrimaryDisplay())
+	mon, monID := GetPrimaryMonitor()
+	usable, ok := SDL3GetDisplayUsableBounds(monID)
 	if !ok {
-		mon, _ := GetPrimaryMonitor()
 		usable = mon
 	}
 	u, ww, wh := settingsSize(usable.W, usable.H)
-	window, err := SDL3CreateNormalWindow("gamepad-osk settings", ww, wh)
+	window, err := w.open(monID, ww, wh)
 	if err != nil {
 		return err
 	}
-	defer SDL3DestroyWindow(window)
+	defer func() {
+		cleanupLayerShell()
+		SDL3DestroyWindow(window)
+	}()
 	w.raise = func() { SDL3RaiseWindow(window) }
-	w.front.start(time.Now())
 	if w.hold != nil {
 		w.hold.OnRaise(w.askFront)
 		defer w.hold.OnRaise(nil) // no wake once SDL is down
@@ -221,6 +240,9 @@ func (w *settingsWindow) run() error {
 		return err
 	}
 	defer SDL3DestroyRenderer(renderer)
+	if w.overlay && !w.layer {
+		showX11(window, usable, ww, wh)
+	}
 	SDL3SetRenderVSync(renderer, 1)
 	SDL3SetRenderDrawBlendMode(renderer, 1)
 	fnt, err := openFonts(settingsFontUnit(u))
@@ -241,7 +263,6 @@ func (w *settingsWindow) run() error {
 	rend.keyShadow, rend.roundKeys = look.shadow, look.round
 	monW := w.src.monW
 	if monW <= 0 {
-		mon, _ := GetPrimaryMonitor()
 		monW = mon.W
 	}
 	prev := &preview{sdl: renderer, dump: os.Getenv("GAMEPAD_OSK_TEST_DUMP")}
@@ -281,13 +302,15 @@ func (w *settingsWindow) run() error {
 
 	lastLayout, lastNote, lastDialog, lastBoxes := "", "", "none", ""
 	lastPage, lastTest, lastPopup := state.page, "", "none"
+	var lastClose time.Time // of the layer surface
+	attached := time.Now()
 	for !state.closing {
 		var ev sdlEvent
 		var ok bool
 		if rend.dirtyFrames > 0 {
 			ev, ok = SDL3PollEventFull()
 		} else {
-			ev, ok = SDL3WaitEvent()
+			ev, ok = SDL3WaitEvent(w.layer)
 		}
 		for ok {
 			w.handleEvent(ev, state, rend)
@@ -295,7 +318,7 @@ func (w *settingsWindow) run() error {
 		}
 		w.wakeOn.Store(false)
 		if w.frontAsk.Swap(false) {
-			w.toFront()
+			w.toggled(state)
 		}
 	drain:
 		for {
@@ -335,6 +358,22 @@ func (w *settingsWindow) run() error {
 			rend.keyShadow, rend.roundKeys = l.shadow, l.round
 			Debugf("Settings look: %s shadow=%v round=%v", th.Name, l.shadow, l.round)
 			rend.MarkDirty()
+		}
+		if w.layer && takeLayerSurfaceClosed() { // its screen went away
+			if !reattachAfterClose(time.Now(), lastClose) {
+				return errors.New("the compositor closed the settings window twice")
+			}
+			lastClose, attached = time.Now(), time.Now()
+			forgetTargetOutput()
+			attachLayerShellCentered(window, ww, wh, settingsAppID)
+			rend.MarkDirty()
+		}
+		if rend.dirtyFrames > 0 && w.layer && !IsLayerShellReady() {
+			if !hasLayerShell() || time.Since(attached) > layerWait {
+				return errors.New("the compositor does not show the settings window")
+			}
+			SDL3Delay(2)
+			continue
 		}
 		if rend.dirtyFrames > 0 {
 			ow, oh := SDL3GetRenderOutputSize(renderer)
@@ -410,16 +449,16 @@ func (w *settingsWindow) handleEvent(ev sdlEvent, state *settingsState, rend *Re
 	case sdlEventCloseRequested:
 		state.requestClose()
 		rend.MarkDirty()
-	case sdlEventKeyDown:
-		// the window is for the pad. Esc is the way out without one
-		if ev.Key == sdlkEscape && state.noPad {
+	case sdlEventKeyDown, sdlEventMouseDown:
+		// the window is for the pad. A click, or Esc where it has the keyboard, is the way out without one
+		if state.noPad && (ev.Type == sdlEventMouseDown || ev.Key == sdlkEscape) {
 			state.requestClose()
 		}
 	case sdlEventFocusGained, sdlEventFocusLost:
-		Debugf("Settings: focus %v", ev.Type == sdlEventFocusGained)
-		if ev.Type == sdlEventFocusLost && w.front.lost(time.Now()) {
-			w.raise()
+		if w.overlay {
+			return // over everything, the pad is its own whatever has the keyboard focus
 		}
+		Debugf("Settings: focus %v", ev.Type == sdlEventFocusGained)
 		w.focused.Store(ev.Type == sdlEventFocusGained)
 		notify(w.focusCh)
 		rend.MarkDirty()
@@ -482,7 +521,7 @@ func (w *settingsWindow) inputLoop() {
 	if gp.Open(w.src.device) || w.src.device != "" && !w.src.deviceFlag && gp.Open("") {
 		opened()
 	} else {
-		log.Printf("Settings: no gamepad. Connect one, or press Esc to close")
+		log.Printf("Settings: no gamepad. Connect one, or click the window to close it")
 		w.send(snapshot())
 	}
 	lastTry := time.Now()

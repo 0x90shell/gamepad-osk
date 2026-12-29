@@ -133,24 +133,7 @@ func (app *App) Run() error {
 	layout := layoutFor(cfg.Keys.Layout)
 	theme := GetTheme(cfg.Theme.Name)
 
-	// Prefer native Wayland over XWayland when running in a Wayland session,
-	// unless the compositor lacks layer-shell (GNOME). There a Wayland window
-	// can't place itself, stay on top or refuse focus. An XWayland
-	// override-redirect one can.
-	if os.Getenv("WAYLAND_DISPLAY") != "" && os.Getenv("SDL_VIDEODRIVER") == "" {
-		layerShell := probeLayerShell()
-		driver := chooseVideoDriver(layerShell, os.Getenv("DISPLAY") != "")
-		switch {
-		case layerShell == 0 && driver == "x11":
-			log.Printf("Compositor has no wlr-layer-shell (GNOME?), using XWayland for the overlay")
-		case layerShell == 0:
-			log.Printf("Warning: compositor has no wlr-layer-shell and XWayland is not available, using a normal window")
-		}
-		if err := os.Setenv("SDL_VIDEODRIVER", driver); err != nil {
-			log.Printf("Warning: cannot set SDL_VIDEODRIVER: %v", err)
-		}
-		waylandLayerShell = layerShell == 1
-	}
+	setVideoDriver()
 
 	// SDL turns the screensaver off by default, which on X11 blocks blanking,
 	// DPMS and suspend. A keyboard has no use for that, so allow it before init.
@@ -754,6 +737,28 @@ func applyOpacity(window *Window, rend *Renderer, opacity float64) {
 		Debugf("Opacity %.2f drawn by the renderer: compositor has no alpha modifier", opacity)
 	case opacityOpaque:
 	}
+}
+
+// setVideoDriver prefers native Wayland over XWayland in a Wayland session,
+// unless the compositor lacks layer-shell (GNOME). There a Wayland window
+// can't place itself, stay on top or refuse focus. An XWayland
+// override-redirect one can. Call before SDL starts.
+func setVideoDriver() {
+	if os.Getenv("WAYLAND_DISPLAY") == "" || os.Getenv("SDL_VIDEODRIVER") != "" {
+		return
+	}
+	layerShell := probeLayerShell()
+	driver := chooseVideoDriver(layerShell, os.Getenv("DISPLAY") != "")
+	switch {
+	case layerShell == 0 && driver == "x11":
+		log.Printf("Compositor has no wlr-layer-shell (GNOME?), using XWayland for the overlay")
+	case layerShell == 0:
+		log.Printf("Warning: compositor has no wlr-layer-shell and XWayland is not available, using a normal window")
+	}
+	if err := os.Setenv("SDL_VIDEODRIVER", driver); err != nil {
+		log.Printf("Warning: cannot set SDL_VIDEODRIVER: %v", err)
+	}
+	waylandLayerShell = layerShell == 1
 }
 
 // chooseVideoDriver picks SDL's video driver in Wayland from the layer-shell probe

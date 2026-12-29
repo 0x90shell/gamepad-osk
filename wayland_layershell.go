@@ -204,7 +204,7 @@ static int discover_globals(SDL_Window *sdl_win) {
 // Configure arrives via SDL's event pump. Check is_layer_shell_ready() before rendering.
 // Returns 0 on success, -1 if layer_shell not available, -2 on other error.
 static int attach_layer_shell_async(SDL_Window *sdl_win, int width, int height,
-    int anchor_top, int margin, int panel_avoid) {
+    int anchor_top, int margin, int panel_avoid, const char *name) {
 
     // Get wl_display from SDL3
     SDL_PropertiesID gprops = SDL_GetGlobalProperties();
@@ -242,7 +242,7 @@ static int attach_layer_shell_async(SDL_Window *sdl_win, int width, int height,
     // Create layer surface on target output
     layer_surface = zwlr_layer_shell_v1_get_layer_surface(
         layer_shell, wl_surf, target_output,
-        ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, "gamepad-osk");
+        ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, name);
     if (!layer_surface) return -2;
 
     zwlr_layer_surface_v1_add_listener(layer_surface, &layer_surface_listener, NULL);
@@ -251,8 +251,10 @@ static int attach_layer_shell_async(SDL_Window *sdl_win, int width, int height,
     // Anchor only TOP or BOTTOM (no horizontal anchors) so the compositor
     // centers the surface. KDE left-aligns when LEFT|RIGHT are set with
     // an explicit width; omitting them gives consistent centering everywhere.
-    uint32_t anchor = 0;
-    if (anchor_top) {
+    uint32_t anchor = 0; // none: the middle of the screen
+    if (anchor_top < 0) {
+        zwlr_layer_surface_v1_set_margin(layer_surface, 0, 0, 0, 0);
+    } else if (anchor_top) {
         anchor = ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP;
         zwlr_layer_surface_v1_set_margin(layer_surface, margin, 0, 0, 0);
     } else {
@@ -374,6 +376,7 @@ import (
 	"log"
 	"math"
 	"time"
+	"unsafe"
 )
 
 var layerShellActive bool
@@ -416,10 +419,21 @@ func attachLayerShellAsync(window *Window, w, h int32, top bool, margin int32, p
 	if panelAvoid {
 		pa = 1
 	}
+	attachLayer(window, w, h, anchorTop, margin, pa, "gamepad-osk")
+}
+
+// attachLayerShellCentered is the same in the middle of the screen, clear of panels
+func attachLayerShellCentered(window *Window, w, h int32, name string) {
+	attachLayer(window, w, h, -1, 0, 1, name)
+}
+
+func attachLayer(window *Window, w, h int32, anchorTop int, margin int32, pa int, name string) {
+	cn := C.CString(name)
+	defer C.free(unsafe.Pointer(cn))
 	ret := int(C.attach_layer_shell_async(
 		(*C.SDL_Window)(window.ptr),
 		C.int(w), C.int(h),
-		C.int(anchorTop), C.int(margin), C.int(pa),
+		C.int(anchorTop), C.int(margin), C.int(pa), cn,
 	))
 
 	switch ret {

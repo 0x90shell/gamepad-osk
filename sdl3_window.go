@@ -35,9 +35,9 @@ static void osk_fill(SDL_Event *e, osk_event *out) {
     }
 }
 
-static bool osk_wait_event(osk_event *out) {
+static bool osk_wait_event(osk_event *out, Sint32 ms) {
     SDL_Event e;
-    if (!SDL_WaitEvent(&e)) return false;
+    if (!SDL_WaitEventTimeout(&e, ms)) return false;
     osk_fill(&e, out);
     return true;
 }
@@ -83,6 +83,7 @@ const (
 	sdlEventCloseRequested = uint32(C.SDL_EVENT_WINDOW_CLOSE_REQUESTED)
 	sdlEventFocusGained    = uint32(C.SDL_EVENT_WINDOW_FOCUS_GAINED)
 	sdlEventFocusLost      = uint32(C.SDL_EVENT_WINDOW_FOCUS_LOST)
+	sdlEventMouseDown      = uint32(C.SDL_EVENT_MOUSE_BUTTON_DOWN)
 	sdlEventExposed        = uint32(C.SDL_EVENT_WINDOW_EXPOSED)
 	sdlEventResized        = uint32(C.SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)
 )
@@ -97,10 +98,15 @@ func toEvent(e C.osk_event) sdlEvent {
 	return sdlEvent{Type: uint32(e._type), Key: uint32(e.key)}
 }
 
-// SDL3WaitEvent blocks until an event comes
-func SDL3WaitEvent() (sdlEvent, bool) {
+// SDL3WaitEvent blocks until an event comes; with tick a second at most, for
+// a layer surface: the compositor closing it is no SDL event
+func SDL3WaitEvent(tick bool) (sdlEvent, bool) {
+	ms := C.Sint32(-1)
+	if tick {
+		ms = 1000
+	}
 	var e C.osk_event
-	if !C.osk_wait_event(&e) {
+	if !C.osk_wait_event(&e, ms) {
 		return sdlEvent{}, false
 	}
 	return toEvent(e), true
@@ -125,7 +131,8 @@ func SDL3PushWake() bool { return bool(C.osk_push_wake()) }
 func SDL3PushQuit() bool { return bool(C.osk_push_quit()) }
 
 // settingsWindowFlags: like the keyboard, no title bar and not resizable, so the
-// compositor has nothing to maximise or tile; unlike it, not kept above other windows
+// compositor has nothing to maximise or tile. For the normal window only: an
+// overlay is out of the window manager's hands
 func settingsWindowFlags() (borderless, resizable bool) { return true, false }
 
 // SDL3CreateNormalWindow makes a centered window with settingsWindowFlags

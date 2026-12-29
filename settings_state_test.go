@@ -106,7 +106,7 @@ func TestSettingsStateMoved(t *testing.T) {
 	}
 }
 
-// Only Esc acts, and only with no pad. It closes at once: no pad, nobody to ask.
+// Only Esc and a click act, and only with no pad. They close at once: no pad, nobody to ask.
 func TestSettingsKeys(t *testing.T) {
 	w, rend := newSettingsWindow(DefaultConfig(), settingsSources{}), &Renderer{}
 	press := func(noPad bool, key uint32) *settingsState {
@@ -122,6 +122,14 @@ func TestSettingsKeys(t *testing.T) {
 	}
 	if s := press(false, sdlkEscape); s.closing || s.dialog == nil {
 		t.Error("with a pad: Esc acted")
+	}
+	for _, noPad := range []bool{true, false} {
+		s := newSettingsState(DefaultConfig())
+		s.noPad = noPad
+		w.handleEvent(sdlEvent{Type: sdlEventMouseDown}, s, rend)
+		if s.closing != noPad {
+			t.Errorf("a click, no pad %v: closing %v", noPad, s.closing)
+		}
 	}
 	s := newSettingsState(DefaultConfig()) // nothing to save, no dialog: a close would close
 	w.handleEvent(sdlEvent{Type: sdlEventKeyDown, Key: sdlkEscape}, s, rend)
@@ -186,7 +194,7 @@ func TestNoPadBanner(t *testing.T) {
 	if _, d := logSettingsChange(s, "", ""); d != noPadTitle {
 		t.Errorf("no pad: dialog %q", d)
 	}
-	if f := noPadFooter(); len(f) != 1 || f[0].places[0] != "Esc" || !f[0].keys {
+	if f := noPadFooter(); len(f) != 1 || f[0].places[0] != "Click" || !f[0].keys {
 		t.Errorf("footer %+v", f)
 	}
 }
@@ -551,55 +559,34 @@ func TestSettingsWake(t *testing.T) {
 	}
 }
 
-// Focus lost just after the window came to the front is taken back, a few
-// times at most; later the window lets it go. A toggle starts it over.
-func TestFrontKeeper(t *testing.T) {
-	now := time.Unix(1000, 0)
-	var f frontKeeper
-	if f.lost(now) {
-		t.Error("took focus back before it ever came to the front")
-	}
-	f.start(now)
-	if f.lost(now.Add(frontKeep)) {
-		t.Error("took focus back after frontKeep")
-	}
-	n := 0
-	for f.lost(now.Add(frontKeep - time.Millisecond)) {
-		if n++; n > 100 {
-			break
-		}
-	}
-	if n != frontTries {
-		t.Errorf("took focus back %d times, want %d", n, frontTries)
-	}
-	f.start(now.Add(time.Minute))
-	if !f.lost(now.Add(time.Minute)) {
-		t.Error("a second start does not take focus back")
-	}
-}
-
-// Main raises the window on a lost focus and for a toggle, not on a gained one
-func TestSettingsWindowRaises(t *testing.T) {
+// The window goes to the front for the keyboard's toggle, and an overlay keeps
+// the pad whatever has the keyboard focus
+func TestSettingsWindowFront(t *testing.T) {
 	w, rend := newSettingsWindow(DefaultConfig(), settingsSources{}), &Renderer{}
 	raises, pushes := 0, 0
 	w.raise = func() { raises++ }
 	w.push = func() bool { pushes++; return true }
-	st := newSettingsState(DefaultConfig())
-	w.handleEvent(sdlEvent{Type: sdlEventFocusLost}, st, rend)
-	if raises != 0 {
-		t.Error("raised with no start")
-	}
 	w.askFront()
-	if !w.frontAsk.Load() || pushes != 1 {
-		t.Errorf("a toggle: asked %v, %d wakes; want true and 1", w.frontAsk.Load(), pushes)
+	if !w.frontAsk.Load() || pushes != 1 || raises != 0 {
+		t.Errorf("a toggle: asked %v, %d wakes, %d raises; want true, 1 and 0 (main raises)", w.frontAsk.Load(), pushes, raises)
 	}
-	w.toFront()
-	w.handleEvent(sdlEvent{Type: sdlEventFocusGained}, st, rend)
-	if raises != 1 {
-		t.Errorf("%d raises after a toggle and a gained focus, want 1", raises)
+	st := newSettingsState(DefaultConfig())
+	w.toggled(st)
+	if raises != 1 || st.closing {
+		t.Errorf("%d raises, closing %v; want 1 and open", raises, st.closing)
 	}
-	w.handleEvent(sdlEvent{Type: sdlEventFocusLost}, st, rend)
-	if raises != 2 {
-		t.Errorf("%d raises after losing the focus at once, want 2", raises)
+	alone := newSettingsState(DefaultConfig())
+	alone.noPad = true
+	w.toggled(alone)
+	if !alone.closing || raises != 1 {
+		t.Errorf("no pad: closing %v, %d raises; want closed, not raised", alone.closing, raises)
+	}
+	for _, overlay := range []bool{true, false} {
+		w.overlay = overlay
+		w.focused.Store(true)
+		w.handleEvent(sdlEvent{Type: sdlEventFocusLost}, st, rend)
+		if w.focused.Load() != overlay {
+			t.Errorf("overlay %v: has the pad %v after the focus went", overlay, w.focused.Load())
+		}
 	}
 }

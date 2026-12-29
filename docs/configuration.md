@@ -4,7 +4,7 @@ Your config is `~/.config/gamepad-osk/config`, created on the first run. [`confi
 
 ## Settings window
 
-Open it with `gamepad-osk --settings`, or hold the Theme key. It works with the pad only.
+Open it with `gamepad-osk --settings`, or hold the Theme key. It works with the pad only. Like the keyboard it shows over everything, and other programs keep the keyboard focus.
 
 | | Pad |
 |---|---|
@@ -17,7 +17,7 @@ Open it with `gamepad-osk --settings`, or hold the Theme key. It works with the 
 | Save | Start |
 
 - If you put Type (`press`) on B, A and B trade places.
-- If the pad drops out, connect it again to go on, or press Esc to close the window. Closing it that way loses unsaved changes.
+- If the pad drops out, connect it again to go on, or click the window (or run `gamepad-osk --toggle`) to close it. Closing it that way loses unsaved changes.
 - Up on the top row goes to the bottom row, and down on the bottom row to the top. Holding the direction stops at the end.
 - A value past a limit counts as the nearest one allowed: `opacity` 0.5 to 1, `padding` 0 to 20, `repeat_delay_ms` 200 to 2000.
 - The Edge Gap slider (`margin`) stops at 200 pixels unless your config already has more. For more, edit the file.

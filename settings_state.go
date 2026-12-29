@@ -300,14 +300,14 @@ type footerItem struct {
 
 // noPadFooter is the one control with no pad
 func noPadFooter() []footerItem {
-	return []footerItem{{places: []string{"Esc"}, text: "Close", keys: true}}
+	return []footerItem{{places: []string{"Click"}, text: "Close", keys: true}}
 }
 
 // The banner over the window while no pad is connected
 const (
 	noPadTitle   = "Gamepad Required"
 	noPadConnect = "Connect a gamepad to change settings."
-	noPadClose   = "Press Esc to close."
+	noPadClose   = "Click here to close."
 	noPadLoss    = "Closing now loses your unsaved changes."
 )
 
