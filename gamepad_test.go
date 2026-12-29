@@ -766,6 +766,7 @@ func TestDisconnectResetsState(t *testing.T) {
 	gp.ltActive, gp.trigActive[ABS_RZ] = true, true
 	gp.btnHeld[BTN_SOUTH], gp.modeDown[BTN_SOUTH], gp.comboSwallow[BTN_EAST] = true, true, true
 	gp.axisState[ABS_RZ] = 255
+	gp.clickDown[BTN_TR] = ActionLeftClick
 	gp.closeCancelled = true
 	gp.ReadEvents()
 	if gp.fd != nil {
@@ -774,7 +775,7 @@ func TestDisconnectResetsState(t *testing.T) {
 	if gp.mouseX != 0 || gp.mouseY != 0 || gp.mouseRawX != 0 || gp.navRawY != 0 || gp.navX.Direction != 0 || gp.dpadY.Direction != 0 {
 		t.Error("a stick or the d-pad is still pushed")
 	}
-	if gp.ltActive || len(gp.trigActive)+len(gp.btnHeld)+len(gp.modeDown)+len(gp.comboSwallow)+len(gp.axisState) != 0 || gp.closeCancelled {
+	if gp.ltActive || len(gp.trigActive)+len(gp.btnHeld)+len(gp.modeDown)+len(gp.comboSwallow)+len(gp.axisState)+len(gp.clickDown) != 0 || gp.closeCancelled {
 		t.Error("a button or trigger is still held")
 	}
 }

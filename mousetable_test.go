@@ -141,6 +141,27 @@ func TestReaderTwoLeftClicks(t *testing.T) {
 	}
 }
 
+// RB held into mouse mode sent its click before the switch, which let go of it: it does not keep A's click down.
+// Nor does a button whose release the toggle combo swallowed.
+func TestReaderClickAfterSwitchLetsGo(t *testing.T) {
+	want := []ActionType{ActionLeftClickRelease}
+	gp := newTestGamepad()
+	gp.feed(evdevEV_KEY, BTN_TR, 1)
+	gp.SetMouseMode(true)
+	gp.feed(evdevEV_KEY, BTN_SOUTH, 1)
+	if got := actionTypes(gp.feed(evdevEV_KEY, BTN_SOUTH, 0)); !slices.Equal(got, want) {
+		t.Errorf("A let go with RB held since the keyboard = %v, want the release", got)
+	}
+	gp = newModeGamepad()
+	gp.feed(evdevEV_KEY, BTN_TR, 1)
+	gp.comboSwallow[BTN_TR] = true
+	gp.feed(evdevEV_KEY, BTN_TR, 0)
+	gp.feed(evdevEV_KEY, BTN_SOUTH, 1)
+	if got := actionTypes(gp.feed(evdevEV_KEY, BTN_SOUTH, 0)); !slices.Equal(got, want) {
+		t.Errorf("A let go after a swallowed RB = %v, want the release", got)
+	}
+}
+
 // Left click on a trigger counts too, in both orders
 func TestReaderTriggerLeftClick(t *testing.T) {
 	cfg := DefaultConfig()
