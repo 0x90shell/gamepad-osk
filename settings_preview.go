@@ -23,6 +23,7 @@ type previewKey struct {
 	monW       int32
 	daemon     bool
 	boxW, boxH int32
+	screen     bool // draw the keyboard to scale on a small screen
 }
 
 // pictureConfig keeps what changes the keyboard's picture. New fields are
@@ -69,6 +70,42 @@ func fitPreview(w, h int32, box irect) irect {
 	s := min(1, float64(box.W)/float64(w), float64(box.H)/float64(h))
 	fw, fh := int32(math.Round(float64(w)*s)), int32(math.Round(float64(h)*s))
 	return irect{box.X + (box.W-fw)/2, box.Y + (box.H-fh)/2, fw, fh}
+}
+
+// screenBox is the small screen the Width and Position rows show, as large as fits in box.
+// Its height only has to look like a screen, so 16:9 does for every monitor.
+func screenBox(box irect) irect { return fitPreview(1<<14, 9<<10, box) }
+
+// onScreenAt places a w x h keyboard to scale on a small screen that stands for one monW wide
+func onScreenAt(w, h, monW int32, screen irect, top bool) irect {
+	if monW <= 0 {
+		return irect{screen.X, screen.Y, 0, 0}
+	}
+	s := float64(screen.W) / float64(monW)
+	kw := min(screen.W, int32(math.Round(float64(w)*s)))
+	kh := min(screen.H, int32(math.Round(float64(h)*s)))
+	at := irect{screen.X + (screen.W-kw)/2, screen.Y, kw, kh}
+	if !top {
+		at.Y += screen.H - kh
+	}
+	return at
+}
+
+// place is where the picture goes in box
+func (p *preview) place(box irect, top bool) irect {
+	if p.key.screen {
+		return onScreenAt(p.w, p.h, p.key.monW, screenBox(box), top)
+	}
+	return fitPreview(p.w, p.h, box)
+}
+
+// onScreen is whether the focused row is about the keyboard's place on the screen
+func (s *settingsState) onScreen() bool {
+	if s.page != pageLook {
+		return false
+	}
+	key := s.focused().key
+	return key == "scale" || key == "position"
 }
 
 // halvings is how many times to halve a w-wide picture before one linear
@@ -161,7 +198,7 @@ func (p *preview) update(k previewKey) bool {
 	if p.dump != "" {
 		dumpTarget(p.sdl, p.dump)
 	}
-	p.shrink(fitPreview(w, h, irect{0, 0, k.boxW, k.boxH}).W)
+	p.shrink(p.place(irect{0, 0, k.boxW, k.boxH}, false).W)
 	SDL3SetRenderTarget(p.sdl, nil)
 	Debugf("Preview: %dx%d unit=%d legend=%d pad=%q", w, h, unit, rows, k.pad.detected)
 	return true
@@ -191,13 +228,20 @@ func (p *preview) shrink(want int32) {
 	}
 }
 
-// draw shows the picture in box at opacity, over a checker when see-through
-func (p *preview) draw(box irect, opacity float64, u int32, border Color) {
-	dst := fitPreview(p.w, p.h, box)
+// draw shows the picture in box at the window's opacity, over a checker when see-through
+func (p *preview) draw(box irect, win WindowConfig, u int32, border Color) {
+	opacity := win.Opacity
+	dst := p.place(box, win.Position == "top")
 	if p.small == nil || dst.W <= 0 || dst.H <= 0 {
 		return
 	}
-	if checkerOn(opacity) {
+	if p.key.screen {
+		s := screenBox(box)
+		setColor(p.sdl, Color{0x5a, 0x5a, 0x5a, 0xff})
+		SDL3RenderFillRect(p.sdl, s.f())
+		setColor(p.sdl, border)
+		SDL3RenderRect(p.sdl, irect{s.X - 1, s.Y - 1, s.W + 2, s.H + 2}.f())
+	} else if checkerOn(opacity) {
 		cell := max(4, u/4)
 		dark, light := Color{0x5a, 0x5a, 0x5a, 0xff}, Color{0x8c, 0x8c, 0x8c, 0xff}
 		for y := dst.Y; y < dst.Y+dst.H; y += cell {

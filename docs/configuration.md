@@ -9,14 +9,16 @@ Open it with `gamepad-osk --settings`, or hold the Theme key. It works with the 
 | | Pad |
 |---|---|
 | Move | Stick or D-pad |
-| Confirm | A |
-| Back | B |
+| Change the value | Left / right or A |
+| Open a list (Theme, Part, Pick a Color) | A |
+| Close, or leave a list without a change | B |
 | Change page | LB / RB or Select |
 | Fine slider steps | Hold X |
 | Save | Start |
 
-- If you put Type (`press`) on B, Confirm and Back trade places.
+- If you put Type (`press`) on B, A and B trade places.
 - If the pad drops out, connect it again to go on, or press Esc to close the window. Closing it that way loses unsaved changes.
+- `opacity` goes down to 0.5: below that you can't read the keys.
 - Saving writes only what you changed and restarts the running keyboard.
 - On the Pad Test page, hold B or press LB and RB together to leave.
 - If the file changed while the window was open, choose Keep Mine or Use File.

@@ -406,7 +406,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString("[window]\n")
 	b.WriteString(line(kv("position", cfg.Window.Position), "bottom or top (saved when changed on the keyboard)"))
 	b.WriteString(line(kvf("margin", cfg.Window.Margin), "pixels from screen edge (0-10000)"))
-	b.WriteString(line(kv("opacity", strconv.FormatFloat(cfg.Window.Opacity, 'f', -1, 64)), "0.2-1.0 (1.0 = fully opaque)"))
+	b.WriteString(line(kv("opacity", strconv.FormatFloat(cfg.Window.Opacity, 'f', -1, 64)), "0.5-1.0 (1.0 = fully opaque)"))
 	b.WriteString(line(kv("panel_avoid", strconv.FormatBool(cfg.Window.PanelAvoid)), "Wayland: respect panel spacing (false = always screen edge)"))
 	b.WriteString("\n")
 
@@ -1148,8 +1148,8 @@ type configRule struct {
 	fix   func(c *Config, def Config) string // sets the fallback, returns it as text; nil = warn only
 }
 
-// Opacity 0 would be invisible but still take the controller
-const minOpacity = 0.2
+// Below half the keys cannot be read, and the keyboard still takes the controller
+const minOpacity = 0.5
 
 // Ends that would lock out the pad: at 0 stick drift moves the focus, at 1
 // the sticks never move it. Under 200 ms a tap reads as a long press.

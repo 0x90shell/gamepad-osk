@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 )
 
-var pageLabels = []string{pageLook: "Look", pageColors: "Colors", pagePad: "Pad and Typing", pageButtons: "Buttons", pageTest: "Pad Test"}
+var pageLabels = []string{pageLook: "Look", pageColors: "Colors", pagePad: "Pad & Keys", pageMouse: "Mouse", pageButtons: "Buttons", pageTest: "Pad Test"}
 
 var rowLabels = map[string]string{
 	"theme":            "Theme",
@@ -41,8 +41,9 @@ var rowLabels = map[string]string{
 	"enter":            "Enter",
 	"left_click":       "Left Click",
 	"right_click":      "Right Click",
-	"position_toggle":  textFlip,
+	"position_toggle":  "Flip View",
 	"part":             "Part",
+	"pick_color":       "Pick a Color",
 	"hue":              "Hue",
 	"saturation":       "Saturation",
 	"lightness":        "Lightness",
@@ -51,6 +52,62 @@ var rowLabels = map[string]string{
 	"delete_theme":     "Delete Theme",
 	"slot":             "Custom Slot",
 	"layout":           "Key Layout",
+}
+
+// rowHelp is the line about the focused row
+var rowHelp = map[string]string{
+	"theme":            "The colors of the keyboard.",
+	"key_style":        "The corners of the keys.",
+	"key_shadow":       "A shadow under each key.",
+	"opacity":          "How solid the keyboard is. Lower lets the screen show through.",
+	"position":         "The edge of the screen the keyboard opens at.",
+	"scale":            "How much of the screen's width the keyboard takes.",
+	"key_hints":        "The pad's buttons, shown on the keys that have one.",
+	"legend":           "A line under the keys that says what each button does.",
+	"follow_caps_lock": "Watch the Caps Lock of a real keyboard, so letters come out as shown.",
+	"controller":       "Which names and icons the buttons have. Auto asks the pad.",
+	"toggle_combo":     "Press these together to show or hide the keyboard.",
+	"mouse":            "The stick that moves the pointer. The other one moves on the keys.",
+	"sensitivity":      "How fast the pointer moves with the stick all the way over.",
+	"curve":            "Higher makes small pushes slower, for exact aim.",
+	"nav_curve":        "Higher makes small pushes move slower over the keys.",
+	"deadzone":         "How far a stick moves before it counts. Raise it if anything drifts.",
+	"long_press_ms":    "How long to hold for accents and for Super alone.",
+	"mode_hold_ms":     "How long to hold for mouse mode, for settings and to leave Pad Test.",
+	"repeat_delay_ms":  "How long to hold a key before it repeats.",
+	"repeat_rate_ms":   "The time between repeats. Lower is faster.",
+	"press":            "Types the key under the cursor.",
+	"close":            "Tap to close the keyboard. Hold for mouse mode.",
+	"backspace":        "Deletes the last letter.",
+	"space":            "Types a space.",
+	"shift":            "Hold it for capitals and symbols, and for accents.",
+	"enter":            "Presses Enter.",
+	"left_click":       "Clicks. Hold it to drag.",
+	"right_click":      "Opens the menu under the pointer.",
+	"position_toggle":  "Moves the keyboard between the bottom and the top of the screen.",
+	"part":             "What to color. Press to see them all.",
+	"pick_color":       "Choose from a chart, then adjust it below.",
+	"hue":              "Which color: red, green, blue and all between.",
+	"saturation":       "From gray to the full color.",
+	"lightness":        "From black to white.",
+	"fix_contrast":     "Changes colors that are hard to see until they are not.",
+	"reset_part":       "Gives this part the color of the theme it started from.",
+	"delete_theme":     "Removes this custom theme. Built-in themes stay.",
+	"slot":             "Where a new theme is kept. There is room for five.",
+	"layout":           "Match it to your desktop's keyboard layout.",
+}
+
+// helpLine is the line under the rows: what is wrong with the theme, else about the focused row
+func (s *settingsState) helpLine() string {
+	if s.page == pageColors {
+		if warn := s.colors.warning(&s.cfg); warn != "" {
+			return warn
+		}
+	}
+	if len(s.pageRows()) == 0 {
+		return ""
+	}
+	return rowHelp[s.focused().key]
 }
 
 // choiceTexts: words for config values, where the value itself is not one

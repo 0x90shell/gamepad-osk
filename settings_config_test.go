@@ -372,8 +372,8 @@ func TestSettingsPages(t *testing.T) {
 	want := map[int][]string{
 		pageLook: {"theme", "key_style", "key_shadow", "opacity", "position", "scale", "key_hints", "legend", "follow_caps_lock",
 			"layout"},
-		pagePad: {"controller", "mouse", "sensitivity", "curve", "nav_curve", "deadzone",
-			"long_press_ms", "mode_hold_ms", "repeat_delay_ms", "repeat_rate_ms"},
+		pagePad:   {"controller", "nav_curve", "deadzone", "long_press_ms", "mode_hold_ms", "repeat_delay_ms", "repeat_rate_ms"},
+		pageMouse: {"mouse", "sensitivity", "curve"},
 		pageButtons: {"press", "close", "backspace", "space", "shift", "enter", "left_click", "right_click", "position_toggle",
 			"toggle_combo"},
 	}

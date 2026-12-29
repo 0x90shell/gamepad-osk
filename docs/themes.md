@@ -26,7 +26,7 @@ If your pad gets the generic icons, set `controller` in `[gamepad]`. Without [Pr
 
 ## Your own theme
 
-Open the settings window and go to the Colors page. Pick the theme to start from and a part of the keyboard, then set its hue, saturation and lightness. Hold X for small steps. The preview below shows the change.
+Open the settings window and go to the Colors page. Pick the theme to start from and a part of the keyboard. Choose a color with Pick a Color, then adjust its hue, saturation and lightness if you like. Hold X for small steps. The preview below shows the change.
 
 Built-in themes never change. Your first change to one makes a copy in a custom slot, and Save keeps it. There are five slots. When all are used, delete a theme to make room. Your themes come first in the theme list, with the theme they started from: Custom 1 (from Nord). Custom Slot goes straight to one of them, or picks the empty slot for your next one. Reset Part undoes one part, and Delete Theme removes a theme you made.
 

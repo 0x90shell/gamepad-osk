@@ -271,7 +271,7 @@ func (e *themeEditor) unusable(orig, cfg *Config) string {
 	return ""
 }
 
-// warning is the line under the rows: that there is no room for a new theme, why nobody could type with this one,
+// warning is the help line on this page when there is one: that there is no room for a new theme, why nobody could type with this one,
 // else what is hard to see in it, "" for nothing
 func (e *themeEditor) warning(c *Config) string {
 	ct, ok := customThemes[c.Theme.Name]
@@ -320,7 +320,11 @@ func (e *themeEditor) rows() []settingsRow {
 		{key: "part", page: pageColors, kind: rowChoice, choices: fixed(partKeys()),
 			get:    func(*Config) int { return e.part },
 			set:    func(_ *Config, v int) { e.part = v },
-			swatch: func(c *Config) Color { return themeParts[e.part].get(GetTheme(c.Theme.Name)) }},
+			swatch: func(c *Config) Color { return themeParts[e.part].get(GetTheme(c.Theme.Name)) },
+			open:   (*settingsState).openList,
+			marks:  func(c *Config, v int) []Color { return []Color{themeParts[v].get(GetTheme(c.Theme.Name))} }},
+		{key: "pick_color", page: pageColors, kind: rowAction, open: (*settingsState).openGrid,
+			text: func(c *Config) string { return hexColor(themeParts[e.part].get(GetTheme(c.Theme.Name))) }},
 		slider("hue", 0, 359),
 		slider("saturation", 1, 100),
 		slider("lightness", 2, 100),

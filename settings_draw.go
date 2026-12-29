@@ -89,20 +89,17 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 			r.fillBorderedShape(sw.f(), keyRadius(h), row.swatch(&s.cfg), tc, 1, false)
 		}
 	}
-	if s.page == pageColors {
-		// in the last row, which the page leaves free
-		if rc, warn := l.rows[settingsMaxRows-1], s.colors.warning(&s.cfg); warn != "" {
-			r.renderText(r.font, fitText(warn, rc.W, func(s string) int32 {
-				w, _ := TTF3GetStringSize(r.font, s)
-				return w
-			}), t.KeyText, rc.f(), AlignCenter)
-		}
+	if text := s.helpLine(); text != "" {
+		r.renderText(r.fontSmall, fitText(text, l.help.W, func(s string) int32 {
+			w, _ := TTF3GetStringSize(r.fontSmall, s)
+			return w
+		}), t.KeyText, l.help.f(), AlignCenter)
 	}
 
 	footer := settingsFooter(snap.confirm, snap.back, snap.hasWest)
 	if s.page == pageTest {
 		drawPadTest(r, pv, padTestArea(l), l.u, snap, s.cfg.Gamepad.Deadzone, s.cfg.Gamepad.MouseStick, s.cfg.Theme.KeyHints)
-		footer = testFooter(snap.back, snap.leaveMs)
+		footer = testFooter(snap.back)
 	}
 	var boxes *dialogBoxes
 	switch {
@@ -110,6 +107,9 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 		b := drawBanner(r, l, noPadTitle, s.noPadLines())
 		boxes = &b
 		footer = noPadFooter()
+	case s.popup != nil && s.dialog == nil:
+		drawPopup(r, l, s)
+		footer = s.popup.footer(snap.confirm, snap.back, len(s.popup.items(&s.cfg)))
 	case s.dialog != nil:
 		b := drawDialog(r, l, s.dialog)
 		boxes = &b
@@ -188,6 +188,7 @@ func drawSettingsFooter(r *Renderer, rc irect, items []footerItem, p ControllerP
 		chip  string
 		chipW int32
 		text  texCacheEntry
+		clock bool
 		after float32 // space after the part
 	}
 	var parts [][]part
@@ -211,15 +212,19 @@ func drawSettingsFooter(r *Renderer, rc irect, items []footerItem, p ControllerP
 		}
 		if it.arrows {
 			// X held with the d-pad's left and right, as the accent popup shows them
-			plus := r.cachedText(r.fontSmall, "+", t.ModifierText)
-			arrows := r.cachedText(r.fontSmall, r.drawable(r.fontSmall, "\u25c0\u25b6"), t.ModifierText)
+			plus := r.cachedText(r.fontSmall, "+", t.KeyText)
+			arrows := r.cachedText(r.fontSmall, r.drawable(r.fontSmall, "\u25c0\u25b6"), t.KeyText)
 			if r.hasPromptfont {
-				arrows = r.cachedText(r.fontGlyph, dpadLeftRight, t.ModifierText)
+				arrows = r.cachedText(r.fontGlyph, dpadLeftRight, t.KeyText)
 			}
 			ps = append(ps, part{text: plus}, part{text: arrows, after: gap})
 			w += plus.w + arrows.w + gap
 		}
-		e := r.cachedText(r.fontSmall, it.text, t.ModifierText)
+		if it.clock {
+			ps = append(ps, part{clock: true, after: gap})
+			w += float32(chipH) + gap
+		}
+		e := r.cachedText(r.fontSmall, it.text, t.KeyText)
 		ps = append(ps, part{text: e})
 		w += e.w
 		parts = append(parts, ps)
@@ -250,6 +255,11 @@ func drawSettingsFooter(r *Renderer, rc irect, items []footerItem, p ControllerP
 			if pt.chip != "" {
 				r.drawChip(KeyBadge{Label: pt.chip}, int32(x), int32(mid)-chipH/2, pt.chipW, t.Bg)
 				x += float32(pt.chipW) + pt.after
+				continue
+			}
+			if pt.clock {
+				r.drawClock(int32(x), int32(mid)-chipH/2, chipH, t.KeyText, 0)
+				x += float32(chipH) + pt.after
 				continue
 			}
 			if pt.text.tex != nil {

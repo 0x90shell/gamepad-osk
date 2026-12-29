@@ -346,13 +346,36 @@ func padMarks(kb *KeyboardState, cfg Config, p ControllerProfile, sticks padStic
 	kb.PopupHint = BuildPopupHint(cfg.Gamepad, hints, p)
 	kb.SuperHint = BuildSuperHint(cfg.Gamepad, hints, p)
 	kb.CloseHint = buttonChip(cfg.Gamepad, cfg.Gamepad.Buttons.Close, hints, p)
+	kb.IdleHint = nil
+	if cfg.Mouse.Enabled && hints != "off" && !cfg.Theme.Legend { // the legend says it
+		kb.IdleHint = modeHint(kb.CloseHint, daemon)
+	}
 	kb.MouseOff = !cfg.Mouse.Enabled
 	if cfg.Theme.Legend {
 		kb.Legend = BuildLegend(cfg, hints, p, daemon, sticks)
 	}
 	if cfg.Mouse.Enabled {
-		kb.MouseLegend = BuildMouseLegend(cfg, hints, p, daemon, sticks)
+		kb.MouseLegend = BuildMouseLegend(cfg, hints, p, sticks)
 	}
+}
+
+// modeHint says what the close button does, tapped and held
+func modeHint(closeChip []HintItem, daemon bool) []HintItem {
+	if len(closeChip) == 0 {
+		return nil
+	}
+	tap, hold := closeChip[0], closeChip[0]
+	tap.Label = closeText(daemon)
+	hold.Clock, hold.Label = true, "Mouse Mode"
+	return []HintItem{tap, hold}
+}
+
+// closeText is what a tap of the close button does to the keyboard
+func closeText(daemon bool) string {
+	if daemon {
+		return "Hide"
+	}
+	return "Close"
 }
 
 // BuildKeyHints returns what the keys show with key_hints = generic. Other values leave only the Theme gear.
@@ -376,8 +399,11 @@ type HintItem struct {
 	Fill  int      // eighths of the clock filled while held
 }
 
-// dpadLeftRight is Promptfont's d-pad with left and right lit
-const dpadLeftRight = "\u21a2"
+// Promptfont's d-pad with left and right lit, and with up and down lit
+const (
+	dpadLeftRight = "\u21a2"
+	dpadUpDown    = "\u21a3"
+)
 
 // BuildPopupHint lists the accent popup controls with their buttons.
 func BuildPopupHint(cfg GamepadConfig, hints string, p ControllerProfile) []HintItem {

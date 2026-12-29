@@ -14,18 +14,15 @@ func legendTexts(items []LegendItem) []string {
 	return out
 }
 
-// The strip lists the mode's buttons, most needed first; Hide or Close by daemon
+// The strip lists the mode's buttons, most needed first, the way back last
 func TestBuildMouseLegend(t *testing.T) {
 	cfg := DefaultConfig()
 	p := GetControllerProfile("xbox")
-	for _, daemon := range []bool{true, false} {
-		last := map[bool]string{true: "Hide", false: "Close"}[daemon]
-		want := []string{"Keyboard (Hold)", "Click", "Right", "Scroll", "Back", "Forward", "Middle", "Speed", last}
-		if got := legendTexts(BuildMouseLegend(cfg, "pad", p, daemon, bothSticks)); !slices.Equal(got, want) {
-			t.Errorf("daemon %v: %q, want %q", daemon, got, want)
-		}
+	want := []string{"L Click", "R Click", "Scroll", "Back", "Forward", "Mid Click", "Speed", "Keyboard"}
+	if got := legendTexts(BuildMouseLegend(cfg, "pad", p, bothSticks)); !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
 	}
-	items := BuildMouseLegend(cfg, "pad", p, true, bothSticks)
+	items := BuildMouseLegend(cfg, "pad", p, bothSticks)
 	chips := func(text string) []string {
 		it, _ := legendItem(items, text)
 		var out []string
@@ -40,15 +37,14 @@ func TestBuildMouseLegend(t *testing.T) {
 		text string
 		want []string
 	}{
-		{"Keyboard (Hold)", []string{label("b")}},
-		{"Click", []string{label("rb"), label("r3")}},
-		{"Right", []string{label("lb")}},
+		{"Keyboard", []string{label("b")}},
+		{"L Click", []string{label("rb"), label("r3")}},
+		{"R Click", []string{label("lb")}},
 		{"Scroll", []string{"LS"}},
 		{"Back", []string{label("x")}},
 		{"Forward", []string{label("y")}},
-		{"Middle", []string{label("l3")}},
-		{"Speed", []string{label("lt"), "D-pad"}},
-		{"Hide", []string{label("b")}},
+		{"Mid Click", []string{label("l3")}},
+		{"Speed", []string{label("lt"), textUpDown}},
 	} {
 		if got := chips(c.text); !slices.Equal(got, c.want) {
 			t.Errorf("%s: chips %q, want %q", c.text, got, c.want)
@@ -56,6 +52,11 @@ func TestBuildMouseLegend(t *testing.T) {
 	}
 	if it, _ := legendItem(items, "Speed"); !it.Combo {
 		t.Error("Speed: not shown as a combo (+)")
+	} else if it.Chips[1].Icon != dpadUpDown {
+		t.Errorf("Speed: icon %q, want up and down lit", it.Chips[1].Icon)
+	}
+	if it, _ := legendItem(BuildMouseLegend(cfg, "text", p, bothSticks), "Speed"); it.Chips[1] != (KeyBadge{Label: textUpDown}) {
+		t.Errorf("text hints: Speed %+v, want arrows without an icon", it.Chips[1])
 	}
 }
 
@@ -70,42 +71,42 @@ func TestMouseLegendFollowsModeTable(t *testing.T) {
 	}{
 		{"left click on x", func(b *ButtonsConfig) { b.LeftClick = "x" }, "Back"},
 		{"right click on y", func(b *ButtonsConfig) { b.RightClick = "y" }, "Forward"},
-		{"enter on l3", func(b *ButtonsConfig) { b.Enter = "l3" }, "Middle"},
+		{"enter on l3", func(b *ButtonsConfig) { b.Enter = "l3" }, "Mid Click"},
 	} {
 		cfg := DefaultConfig()
 		c.set(&cfg.Gamepad.Buttons)
-		got := legendTexts(BuildMouseLegend(cfg, "pad", p, true, bothSticks))
+		got := legendTexts(BuildMouseLegend(cfg, "pad", p, bothSticks))
 		if slices.Contains(got, c.missing) {
 			t.Errorf("%s: %q still lists %s", c.name, got, c.missing)
 		}
-		if len(got) != 8 {
+		if len(got) != 7 {
 			t.Errorf("%s: %q, want only %s gone", c.name, got, c.missing)
 		}
 	}
 }
 
 // The mouse stick on the left: the wheel and middle click are on the right stick.
-// No wheel stick: no Scroll, no Middle.
+// No wheel stick: no Scroll, no Mid Click.
 func TestMouseLegendSticks(t *testing.T) {
 	p := GetControllerProfile("xbox")
 	cfg := DefaultConfig()
 	cfg.Gamepad.MouseStick = "left"
-	items := BuildMouseLegend(cfg, "pad", p, true, bothSticks)
+	items := BuildMouseLegend(cfg, "pad", p, bothSticks)
 	table := padTable(cfg.Gamepad)
 	if it, ok := legendItem(items, "Scroll"); !ok || it.Chips[0].Label != "RS" || it.Chips[0].Icon != iconRStick {
 		t.Errorf("mouse stick left: Scroll %+v, want the right stick", it)
 	}
-	if it, ok := legendItem(items, "Middle"); !ok || it.Chips[0] != buttonBadge("r3", "pad", p, table) {
+	if it, ok := legendItem(items, "Mid Click"); !ok || it.Chips[0] != buttonBadge("r3", "pad", p, table) {
 		t.Errorf("mouse stick left: Middle %+v, want r3", it)
 	}
-	if it, ok := legendItem(items, "Click"); !ok || it.Chips[len(it.Chips)-1] != buttonBadge("l3", "pad", p, table) {
+	if it, ok := legendItem(items, "L Click"); !ok || it.Chips[len(it.Chips)-1] != buttonBadge("l3", "pad", p, table) {
 		t.Errorf("mouse stick left: Click %+v, want l3 last", it)
 	}
-	got := legendTexts(BuildMouseLegend(DefaultConfig(), "pad", p, true, padSticks{left: false, right: true}))
-	if slices.Contains(got, "Scroll") || slices.Contains(got, "Middle") {
+	got := legendTexts(BuildMouseLegend(DefaultConfig(), "pad", p, padSticks{left: false, right: true}))
+	if slices.Contains(got, "Scroll") || slices.Contains(got, "Mid Click") {
 		t.Errorf("no left stick: %q", got)
 	}
-	if it, _ := legendItem(BuildMouseLegend(DefaultConfig(), "text", p, true, bothSticks), "Scroll"); it.Chips[0].Icon != "" {
+	if it, _ := legendItem(BuildMouseLegend(DefaultConfig(), "text", p, bothSticks), "Scroll"); it.Chips[0].Icon != "" {
 		t.Errorf("text hints: Scroll has an icon %+v", it.Chips[0])
 	}
 }
@@ -130,7 +131,7 @@ func TestPadMarksMouseLegend(t *testing.T) {
 
 // stripLine keeps one line, dropping from the end
 func TestStripLine(t *testing.T) {
-	items := BuildMouseLegend(DefaultConfig(), "text", GetControllerProfile("xbox"), true, bothSticks)
+	items := BuildMouseLegend(DefaultConfig(), "text", GetControllerProfile("xbox"), bothSticks)
 	m := legendMeasure{
 		chip:    func(KeyBadge) int32 { return 10 },
 		text:    func(s string) int32 { return int32(len(s)) * 5 }, //nolint:gosec // short
@@ -140,19 +141,47 @@ func TestStripLine(t *testing.T) {
 	if got, _ := stripLine(items, lineWidth(full, 1<<20, m), m); len(got) != len(items) {
 		t.Errorf("room for all: %q", legendTexts(got))
 	}
-	for n := len(items) - 1; n >= 1; n-- {
-		maxW := lineWidth(items[:n], 1<<20, m) // the first n at full gaps
+	last := items[len(items)-1]
+	for n := len(items) - 2; n >= 0; n-- {
+		want := append(slices.Clone(items[:n]), last)
+		maxW := lineWidth(want, 1<<20, m) // the first n and the way back at full gaps
 		got, fm := stripLine(items, maxW, m)
-		if len(got) < n || !slices.Equal(legendTexts(got), legendTexts(items[:len(got)])) {
-			t.Errorf("room for %d: %q", n, legendTexts(got))
+		if k := len(got) - 1; k < n || got[k].Text != last.Text || !slices.Equal(legendTexts(got[:k]), legendTexts(items[:k])) {
+			t.Errorf("room for %d and the way back: %q", n, legendTexts(got))
 		}
 		if lineWidth(got, maxW, fm) > maxW {
 			t.Errorf("room for %d: %q is %d wide, over %d", n, legendTexts(got), lineWidth(got, maxW, fm), maxW)
 		}
 	}
-	// too narrow for anything: the first item alone, drawn as its buttons
-	if got, _ := stripLine(items, 1, m); len(got) != 1 || got[0].Text != items[0].Text {
+	// too narrow for anything: the way back alone, drawn as its buttons
+	if got, _ := stripLine(items, 1, m); len(got) != 1 || got[0].Text != "Keyboard" {
 		t.Errorf("no room: %q", legendTexts(got))
+	}
+	if got, _ := stripLine(nil, 100, m); got != nil {
+		t.Errorf("no items: %q", legendTexts(got))
+	}
+}
+
+// With real fonts, mouse mode's line keeps every item from 1280 to 3840 px
+func TestStripKeepsAll(t *testing.T) {
+	cfg := DefaultConfig()
+	for _, sw := range []int32{1280, 1920, 2560, 3840} {
+		unit := CalcUnitSize(LayoutQWERTY, sw, cfg)
+		width, _ := CalcWindowSize(LayoutQWERTY, unit, 4, 20)
+		f := openTestFonts(t, unit)
+		for _, legend := range []bool{false, true} {
+			cfg.Theme.Legend = legend
+			for _, hints := range []string{"pad", "pad_color", "generic", "text", "off"} {
+				cfg.Theme.KeyHints = hints
+				f.fitIcons(cfg, false, width, unit, 4)
+				for id, p := range ControllerProfiles {
+					items := BuildMouseLegend(cfg, hints, p, bothSticks)
+					if got, _ := stripLine(items, width-8, f.legendMeasure(unit)); len(got) != len(items) {
+						t.Errorf("%d px %s %s: %q, want all of %q", sw, hints, id, legendTexts(got), legendTexts(items))
+					}
+				}
+			}
+		}
 	}
 }
 

@@ -29,7 +29,6 @@ type padSnapshot struct {
 	pad      previewPad // what auto picks on this pad, for the preview
 	live     padLive    // the pad now, for the pad test
 	testHint bool       // the pad test's back place is held: show the hint
-	leaveMs  int        // the pad test's leave hold, as the input side times it
 }
 
 type settingsWindow struct {
@@ -179,7 +178,7 @@ func (w *settingsWindow) run() error {
 	defer SDL3DestroyRenderer(renderer)
 	SDL3SetRenderVSync(renderer, 1)
 	SDL3SetRenderDrawBlendMode(renderer, 1)
-	fnt, err := openFonts(u)
+	fnt, err := openFonts(settingsFontUnit(u))
 	if err != nil {
 		return err
 	}
@@ -236,7 +235,7 @@ func (w *settingsWindow) run() error {
 	}()
 
 	lastLayout, lastNote, lastDialog, lastBoxes := "", "", "none", ""
-	lastPage, lastTest := state.page, ""
+	lastPage, lastTest, lastPopup := state.page, "", "none"
 	for !state.closing {
 		var ev sdlEvent
 		var ok bool
@@ -266,6 +265,7 @@ func (w *settingsWindow) run() error {
 			}
 		}
 		lastNote, lastDialog = logSettingsChange(state, lastNote, lastDialog)
+		lastPopup = logPopup(state, lastPopup)
 		if t := state.page == pageTest && state.dialog == nil; t != w.onTest.Load() {
 			w.onTest.Store(t)
 			notify(w.focusCh) // the input side sends the pad as it is now
@@ -305,7 +305,7 @@ func (w *settingsWindow) run() error {
 			// the preview renders to its own target first, then the window's frame
 			if state.page != pageTest {
 				prev.update(previewKey{cfg: pictureConfig(state.cfg), theme: GetTheme(state.cfg.Theme.Name), part: state.editedPart(), pad: snap.pad, monW: monW,
-					daemon: w.src.daemon, boxW: l.preview.W, boxH: l.preview.H})
+					daemon: w.src.daemon, boxW: l.preview.W, boxH: l.preview.H, screen: state.onScreen()})
 			}
 			if b := drawSettings(rend, l, state, snap, padView); b != nil {
 				if s := fmt.Sprintf("panel=%v title=%v lines=%v choices=%v", b.panel, b.title, b.lines, b.choices); s != lastBoxes {
@@ -316,7 +316,7 @@ func (w *settingsWindow) run() error {
 				lastBoxes = ""
 			}
 			if state.page != pageTest {
-				prev.draw(l.preview, state.cfg.Window.Opacity, u, rend.theme.KeyBorder)
+				prev.draw(l.preview, state.cfg.Window, u, rend.theme.KeyBorder)
 			}
 			SDL3RenderPresent(renderer)
 		}
@@ -341,6 +341,18 @@ func logSettingsChange(state *settingsState, note, dialog string) (string, strin
 		Debugf("Settings dialog: %s", d)
 	}
 	return state.note, d
+}
+
+// logPopup logs the popup and its cursor when they change
+func logPopup(state *settingsState, last string) string {
+	s := "none"
+	if p := state.popup; p != nil {
+		s = fmt.Sprintf("%s %d", p.row.key, p.sel)
+	}
+	if s != last {
+		Debugf("Settings popup: %s", s)
+	}
+	return s
 }
 
 func (w *settingsWindow) handleEvent(ev sdlEvent, state *settingsState, rend *Renderer) {
@@ -395,7 +407,7 @@ func (w *settingsWindow) inputLoop() {
 	hint := false
 	snapshot := func() padSnapshot {
 		s := padSnapshot{open: gp.Fd() >= 0, profile: gp.Profile(), hasWest: gp.HasButton("x"),
-			confirm: "a", back: "b", live: gp.live(), testHint: hint, leaveMs: gp.config.Gamepad.ModeHoldMs}
+			confirm: "a", back: "b", live: gp.live(), testHint: hint}
 		s.pad = gp.previewPad()
 		if router != nil {
 			s.confirm, s.back = router.confirm, router.back

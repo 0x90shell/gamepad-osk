@@ -587,6 +587,7 @@ func (app *App) checkTimers() {
 	kb, cfg := app.kb, app.config
 	hold := kb.HoldMs(cfg.Gamepad.LongPressMs, cfg.Gamepad.ModeHoldMs)
 	if app.visible && kb.HoldStepDue(hold) {
+		app.out().Flash("") // a message would cover the hint
 		app.out().MarkDirty()
 	}
 	if app.visible && kb.CheckLongPress(hold) {
@@ -810,8 +811,11 @@ func (app *App) checkModeHold() {
 		app.setMouseMode(!kb.MouseMode)
 		return
 	}
-	show, fill := d >= holdHintAfter, 0
+	show, fill := d >= modeHintAfter, 0
 	if show {
+		if !kb.ModeHold {
+			app.out().Flash("") // a message would cover the hint
+		}
 		fill = min(holdSteps-1, int(d*holdSteps/hold))
 	}
 	if show != kb.ModeHold || fill != kb.ModeFill {
@@ -823,7 +827,7 @@ func (app *App) checkModeHold() {
 // modeHoldNext is when checkModeHold next has something to do
 func (app *App) modeHoldNext() time.Time {
 	if !app.kb.ModeHold {
-		return app.closeAt.Add(holdHintAfter)
+		return app.closeAt.Add(modeHintAfter)
 	}
 	return app.closeAt.Add(time.Duration(app.kb.ModeFill+1) * app.modeHold() / holdSteps)
 }

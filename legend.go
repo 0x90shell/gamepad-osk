@@ -6,6 +6,7 @@ import "slices"
 type LegendItem struct {
 	Chips []KeyBadge
 	Combo bool // + between buttons; else /
+	Clock bool // a clock after the buttons: hold them
 	Text  string
 }
 
@@ -15,16 +16,19 @@ const (
 	iconRStick = "⇲"
 	iconDpad   = "⇎"
 	textDpad   = "✛"
+	textUpDown = "▲▼"
 )
 
 // Items dropped first when the legend needs more than legendMaxLines
 const (
-	textFlip       = "Flip View"
+	textFlip       = "Flip" // the settings row says Flip View
+	textLClick     = "L Click"
+	textRClick     = "R Click"
 	textOnOff      = "On/Off"
 	legendMaxLines = 2
 )
 
-var legendDropOrder = []string{textFlip, textOnOff}
+var legendDropOrder = []string{textFlip, textOnOff, textRClick, textLClick} // never the ways out
 
 // A pad without a stick has no click on it either
 type padSticks struct{ left, right bool }
@@ -43,7 +47,7 @@ func chipStyle(hints string, p ControllerProfile) (string, ControllerProfile) {
 	return hints, p
 }
 
-// BuildLegend lists typing, then mouse, then show and hide.
+// BuildLegend lists typing, then mouse, then show and hide, the close button last.
 // Actions a key already shows are left out unless hints is off.
 func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool, sticks padSticks) []LegendItem {
 	keysShow := hints != "off"
@@ -105,17 +109,12 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool, sti
 		move = append(move, navStick)
 	}
 	items = append(items, LegendItem{Chips: move, Text: "Move"})
-	if daemon {
-		add("Hide", g.Buttons.Close)
-	} else {
-		add("Close", g.Buttons.Close)
-	}
 	if cfg.Mouse.Enabled {
 		if mouseHas {
 			items = append(items, LegendItem{Chips: []KeyBadge{mouseStick}, Text: "Mouse"})
 		}
-		add("Left Click", g.Buttons.LeftClick, mouseClick)
-		add("Right Click", g.Buttons.RightClick)
+		add(textLClick, g.Buttons.LeftClick, mouseClick)
+		add(textRClick, g.Buttons.RightClick)
 	}
 	add(textFlip, g.Buttons.PositionToggle)
 	if combo, err := parseComboString(g.ToggleCombo); err == nil && combo != nil {
@@ -126,13 +125,17 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool, sti
 		}
 		items = append(items, LegendItem{Chips: chips, Combo: true, Text: textOnOff})
 	}
+	add(closeText(daemon), g.Buttons.Close)
+	if _, ok := table[g.Buttons.Close]; ok && cfg.Mouse.Enabled {
+		items = append(items, LegendItem{Chips: []KeyBadge{chip(g.Buttons.Close)}, Clock: true, Text: "Mouse Mode"})
+	}
 	return items
 }
 
-// BuildMouseLegend lists what the buttons do in mouse mode, most needed first:
-// the strip drops items from the end. Back, Forward and Middle come from the
+// BuildMouseLegend lists what the buttons do in mouse mode, most needed first and
+// the way back last, as in the legend: the strip drops items from the end but that one. Back, Forward and Middle come from the
 // mode's own table, so a button whose place carries a click is left out.
-func BuildMouseLegend(cfg Config, hints string, p ControllerProfile, daemon bool, sticks padSticks) []LegendItem {
+func BuildMouseLegend(cfg Config, hints string, p ControllerProfile, sticks padSticks) []LegendItem {
 	hints, p = chipStyle(hints, p)
 	g := cfg.Gamepad
 	table := padTable(g)
@@ -169,9 +172,8 @@ func BuildMouseLegend(cfg Config, hints string, p ControllerProfile, daemon bool
 		click = append(click, mouseClick)
 	}
 
-	add("Keyboard (Hold)", g.Buttons.Close)
-	add("Click", click...)
-	add("Right", g.Buttons.RightClick)
+	add(textLClick, click...)
+	add(textRClick, g.Buttons.RightClick)
 	if navHas {
 		scroll := KeyBadge{Label: navStick}
 		if hints != "text" {
@@ -182,26 +184,31 @@ func BuildMouseLegend(cfg Config, hints string, p ControllerProfile, daemon bool
 	modeOnly("Back", "x", ActionBack)
 	modeOnly("Forward", "y", ActionForward)
 	if navHas {
-		modeOnly("Middle", navClick, ActionMiddleClick)
+		modeOnly("Mid Click", navClick, ActionMiddleClick)
 	}
 	if _, ok := table[g.Buttons.Shift]; ok {
-		dpad := KeyBadge{Label: textDpad}
+		dpad := KeyBadge{Label: textUpDown} // left and right stay arrow keys
 		if hints != "text" {
-			dpad = KeyBadge{Label: "D-pad", Icon: iconDpad}
+			dpad.Icon = dpadUpDown
 		}
 		items = append(items, LegendItem{Chips: []KeyBadge{chip(g.Buttons.Shift), dpad}, Text: "Speed", Combo: true})
 	}
-	add(map[bool]string{true: "Hide", false: "Close"}[daemon], g.Buttons.Close)
+	add("Keyboard", g.Buttons.Close)
 	return items
 }
 
-// stripLine is the one strip line: items dropped from the end until they fit.
-// The first item stays alone, as its buttons only, when nothing fits.
+// stripLine is the one strip line: items dropped from the end until they fit, but never the last
+// one, the way back. It stays alone, as its buttons only, when nothing else fits.
 func stripLine(items []LegendItem, maxW int32, m legendMeasure) ([]LegendItem, legendMeasure) {
-	for n := len(items); n > 0; n-- {
-		fm := fitMeasure(items[:n], maxW, m)
-		if len(wrapLegend(items[:n], maxW, fm)) == 1 {
-			return items[:n], fm
+	if len(items) == 0 {
+		return nil, m
+	}
+	last := len(items) - 1
+	for n := last; n >= 0; n-- {
+		kept := append(slices.Clone(items[:n]), items[last])
+		fm := fitMeasure(kept, maxW, m)
+		if len(wrapLegend(kept, maxW, fm)) == 1 {
+			return kept, fm
 		}
 	}
 	return nil, m
@@ -214,6 +221,8 @@ type legendMeasure struct {
 	sep     int32 // chipGap never goes below it
 	textGap int32 // between the last button and the text
 	itemGap int32 // between items on a line
+
+	clock, clockGap int32 // a hold's clock, and the gap before it
 }
 
 func (m legendMeasure) width(it LegendItem) int32 {
@@ -223,6 +232,9 @@ func (m legendMeasure) width(it LegendItem) int32 {
 			w += m.chipGap
 		}
 		w += m.chip(c)
+	}
+	if it.Clock {
+		w += m.clockGap + m.clock
 	}
 	return w + m.textGap + m.text(it.Text)
 }
@@ -260,8 +272,21 @@ func legendLines(cfg Config, hints string, daemon bool, maxW int32, m legendMeas
 	return n
 }
 
+// legendOneLine says whether every profile's legend fits one line, with squeezed gaps if squeeze
+func legendOneLine(cfg Config, daemon bool, maxW int32, m legendMeasure, squeeze bool) bool {
+	if squeeze {
+		return legendLines(cfg, cfg.Theme.KeyHints, daemon, maxW, m) <= 1
+	}
+	for _, p := range ControllerProfiles {
+		if len(wrapLegend(BuildLegend(cfg, cfg.Theme.KeyHints, p, daemon, bothSticks), maxW, m)) > 1 {
+			return false
+		}
+	}
+	return true
+}
+
 // layoutLegend wraps with the gaps fitMeasure picks, and returns them.
-// Past legendMaxLines it drops items in legendDropOrder, then cuts the rest.
+// Past legendMaxLines it drops items in legendDropOrder, then others from the end, the ways out last.
 func layoutLegend(items []LegendItem, maxW int32, m legendMeasure) ([][]LegendItem, legendMeasure) {
 	fm := fitMeasure(items, maxW, m)
 	lines := wrapLegend(items, maxW, fm)
@@ -273,7 +298,26 @@ func layoutLegend(items []LegendItem, maxW int32, m legendMeasure) ([][]LegendIt
 		fm = fitMeasure(items, maxW, m)
 		lines = wrapLegend(items, maxW, fm)
 	}
+	// still too long: the items before the ways out go, from the end
+	for out := waysOut(items); len(lines) > legendMaxLines && len(items) > out; {
+		i := len(items) - out - 1
+		items = slices.Delete(slices.Clone(items), i, i+1)
+		fm = fitMeasure(items, maxW, m)
+		lines = wrapLegend(items, maxW, fm)
+	}
 	return lines[:min(len(lines), legendMaxLines)], fm
+}
+
+// waysOut is how many items at the end say how to close the keyboard or reach mouse mode
+func waysOut(items []LegendItem) int {
+	n := 0
+	for n < len(items) {
+		if it := items[len(items)-1-n]; !it.Clock && it.Text != closeText(true) && it.Text != closeText(false) {
+			break
+		}
+		n++
+	}
+	return n
 }
 
 func legendCut(items []LegendItem, maxW int32, m legendMeasure) []string {

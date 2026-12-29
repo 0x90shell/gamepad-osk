@@ -94,6 +94,7 @@ func TestKeyHint(t *testing.T) {
 		{label: "Ctrl", want: "<none>"},
 	} {
 		kb, _ := holdKeyboard(t)
+		kb.IdleHint = nil // TestIdleHint
 		kb.ShiftActive, kb.CapsActive, kb.MetaActive, kb.MouseOff = tc.shift, tc.caps, tc.meta, tc.mouseOff
 		if tc.popup {
 			kb.AccentPopup = &AccentPopupState{Accents: accentE}
@@ -108,9 +109,57 @@ func TestKeyHint(t *testing.T) {
 	if kb.KeyHint()[0].Badge != kb.SuperHint[0].Badge {
 		t.Error("the hint's chip is not the press button's")
 	}
-	kb.SuperHint = nil
+	kb.SuperHint, kb.IdleHint = nil, nil
 	if got := hint(kb); got != "<none>" {
 		t.Errorf("no press chip: %q, want none", got)
+	}
+}
+
+// A key without a hint shows how to close and how to reach mouse mode. Not with hints or the mouse
+// off, and not with the legend on, which says it.
+func TestIdleHint(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		set    func(*Config)
+		daemon bool
+		want   string // the first item's label; "" for none
+	}{
+		{"default", func(*Config) {}, false, "Close"},
+		{"daemon", func(*Config) {}, true, "Hide"},
+		{"text hints", func(c *Config) { c.Theme.KeyHints = "text" }, false, "Close"},
+		{"hints off", func(c *Config) { c.Theme.KeyHints = "off" }, false, ""},
+		{"mouse off", func(c *Config) { c.Mouse.Enabled = false }, false, ""},
+	} {
+		cfg := DefaultConfig()
+		kb := NewKeyboardState(LayoutQWERTY)
+		padMarks(kb, cfg, ControllerProfiles[ProfileXbox], bothSticks, false)
+		tc.set(&cfg) // a second call, as after a reconnect: nothing old stays
+		padMarks(kb, cfg, ControllerProfiles[ProfileXbox], bothSticks, tc.daemon)
+		cursorOn(t, kb, "q")
+		h := kb.KeyHint()
+		if tc.want == "" {
+			if h != nil {
+				t.Errorf("%s: hint %+v, want none", tc.name, h)
+			}
+			continue
+		}
+		if len(h) != 2 || h[0].Label != tc.want || h[0].Clock || h[1].Label != "Mouse Mode" || !h[1].Clock ||
+			h[0].Badge != kb.CloseHint[0].Badge || h[1].Badge != h[0].Badge {
+			t.Errorf("%s: hint %+v, want B %s, B (clock) Mouse Mode", tc.name, h, tc.want)
+		}
+		cfg.Theme.Legend = true
+		padMarks(kb, cfg, ControllerProfiles[ProfileXbox], bothSticks, tc.daemon)
+		if l := kb.KeyHint(); l != nil {
+			t.Errorf("%s, legend on: hint %+v, want none", tc.name, l)
+		}
+		cursorOn(t, kb, "Super")
+		if h := kb.KeyHint(); len(h) != 1 || h[0].Label != "Super Alone" {
+			t.Errorf("%s: on Super %+v, want its own hint", tc.name, h)
+		}
+		kb.AccentPopup = &AccentPopupState{Accents: accentE}
+		if h := kb.KeyHint(); h != nil {
+			t.Errorf("%s: popup open: %+v, want none", tc.name, h)
+		}
 	}
 }
 

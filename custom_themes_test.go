@@ -938,7 +938,7 @@ func TestColorsPageTexts(t *testing.T) {
 	if s.editedPart() != "" {
 		t.Error("the Look page's preview shows a part in use")
 	}
-	if n := len(s.colors.rows()); n+1 > settingsMaxRows {
-		t.Errorf("%d rows leave no room for the warning", n)
+	if n := len(s.colors.rows()); n > settingsMaxRows {
+		t.Errorf("%d rows, the layout draws %d", n, settingsMaxRows)
 	}
 }

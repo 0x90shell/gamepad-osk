@@ -1,5 +1,7 @@
 package main
 
+import "slices"
+
 type Theme struct {
 	Name               string
 	Bg                 Color
@@ -629,4 +631,30 @@ func GetTheme(name string) Theme {
 		return t
 	}
 	return Themes["dark"]
+}
+
+// maxNotable is how many colors stand for a theme in a list
+const maxNotable = 6
+
+// notableColors are the colors a theme is known by, the one that stands out most first: strong and
+// bright ones, no two alike. The keys' color is always there: it says whether the theme is light or dark.
+func notableColors(t Theme) []Color {
+	stands := func(c Color) int {
+		hi, lo := max(c.R, c.G, c.B), min(c.R, c.G, c.B)
+		return int(hi-lo)*5 + int(hi)*2
+	}
+	alike := func(a, b Color) bool {
+		d := func(x, y uint8) int { return max(int(x), int(y)) - min(int(x), int(y)) }
+		return d(a.R, b.R)+d(a.G, b.G)+d(a.B, b.B) < 60
+	}
+	all := []Color{t.KeyText, t.HighlightBg, t.ModifierActiveBg, t.KeyBorder, t.ModifierText, t.HighlightBorder}
+	slices.SortStableFunc(all, func(a, b Color) int { return stands(b) - stands(a) })
+	out := []Color{t.KeyBg}
+	for _, c := range all {
+		if len(out) < maxNotable && !slices.ContainsFunc(out, func(o Color) bool { return alike(o, c) }) {
+			out = append(out, c)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Color) int { return stands(b) - stands(a) })
+	return out
 }

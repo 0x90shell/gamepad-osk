@@ -11,7 +11,7 @@ legend = false               # lines under the keys for the other buttons, style
 [window]
 position = bottom            # bottom or top (saved when changed on the keyboard)
 margin = 0                   # pixels from screen edge (0-10000)
-opacity = 0.95               # 0.2-1.0 (1.0 = fully opaque)
+opacity = 0.95               # 0.5-1.0 (1.0 = fully opaque)
 panel_avoid = true           # Wayland: respect panel spacing (false = always screen edge)
 
 [keys]

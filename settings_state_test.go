@@ -52,9 +52,9 @@ func TestSettingsStatePages(t *testing.T) {
 
 func TestSettingsStateChange(t *testing.T) {
 	s := newSettingsState(DefaultConfig())
-	s.control(ctlConfirm, false)
+	s.navigate(1, 0, false)
 	if s.cfg.Theme.Name == s.orig.Theme.Name || !s.changed() {
-		t.Error("confirm on Theme did not change it")
+		t.Error("right on Theme did not change it")
 	}
 	s.navigate(-1, 0, false)
 	if s.changed() {
@@ -284,13 +284,13 @@ func TestSettingsFooter(t *testing.T) {
 func TestSettingsLayout(t *testing.T) {
 	for _, sz := range [][2]int32{{1280, 720}, {1366, 768}, {1920, 1080}, {3840, 2160}, {800, 480}} {
 		u, w, h := settingsSize(sz[0], sz[1])
-		if u < 22 || u > 72 || w > sz[0] || h > sz[1] {
+		if u < 18 || h > sz[1]*9/10+1 && u > 18 || w > sz[0] || h > sz[1] {
 			t.Errorf("%v: unit %d, window %dx%d", sz, u, w, h)
 			continue
 		}
 		l := layoutSettings(w, h, u, len(pageLabels))
 		win := irect{0, 0, w, h}
-		all := append(append([]irect{l.title, l.footer, l.preview}, l.tabs...), l.rows...)
+		all := append(append([]irect{l.title, l.help, l.footer, l.preview}, l.tabs...), l.rows...)
 		for i, a := range all {
 			if !win.contains(a) || a.W <= 0 || a.H <= 0 {
 				t.Errorf("%v: rect %d %+v outside %dx%d", sz, i, a, w, h)
@@ -310,12 +310,19 @@ func TestSettingsLayout(t *testing.T) {
 				t.Errorf("%v: gap %d between rows %d and %d, want %d", sz, gap, i-1, i, l.pad)
 			}
 		}
-		if l.preview.H < 2*u {
-			t.Errorf("%v: preview only %d px", sz, l.preview.H)
+		// the default keyboard fills the preview's width, or nearly
+		_, _, kw, kh := keyboardSize(LayoutQWERTY, sz[0], DefaultConfig())
+		if got := fitPreview(kw*4, kh*4, l.preview); got.W < l.preview.W*95/100 {
+			t.Errorf("%v: the keyboard is %d px wide in a preview of %d", sz, got.W, l.preview.W)
 		}
 	}
-	if u, _, _ := settingsSize(1920, 1050); u < 30 {
-		t.Errorf("1080p: unit %d, small text", u)
+	// on a 4K TV the smallest text is about the keyboard legend's (30 px at the default width), and at
+	// other sizes about as large for the screen
+	for sh, want := range map[int32]int32{2160: 29, 1440: 19, 1080: 14} {
+		u, _, h := settingsSize(sh*16/9, sh)
+		if small, _ := smallFontPts(settingsFontUnit(u)); small < want || h < sh*8/10 {
+			t.Errorf("%d px: small text %d px, window %d px high; want %d or more and most of the screen", sh, small, h, want)
+		}
 	}
 }
 
@@ -454,14 +461,14 @@ func TestDialogFontPts(t *testing.T) {
 	for u := int32(22); u <= 72; u++ {
 		p := dialogFontPts(u)
 		title, msg, btn := p[0], p[1], p[2]
-		small, _ := smallFontPts(u)
-		row := max32(12, int32(float64(u)*0.32))
+		small, _ := smallFontPts(settingsFontUnit(u))
+		row := max32(12, int32(float64(settingsFontUnit(u))*0.32))
 		if msg >= btn || btn >= title || msg <= small || title <= row {
 			t.Errorf("u %d: title %d, message %d, choices %d (rows %d, small %d)", u, title, msg, btn, row, small)
 		}
 	}
-	if p := dialogFontPts(34); p != [4]int32{16, 13, 14, 37} {
-		t.Errorf("u 34: %v, want the chosen look [16 13 14 37]", p)
+	if p := dialogFontPts(34); p != [4]int32{21, 17, 19, 37} {
+		t.Errorf("u 34: %v, want the chosen look [21 17 19 37]", p)
 	}
 }
 

@@ -139,28 +139,34 @@ type fonts struct {
 	fontBadge     *Font
 	hasPromptfont bool // fontGlyph is Promptfont, not the label font
 
-	// Pad icon fonts: Promptfont at iconPct percent of fontGlyph, shoulders larger; nil without it
-	fontIcon, fontShoulder *Font
-	iconPct                int
-	faceInk                int32 // buttonInk, measured when the icon fonts open
-	promptPath             string
-	glyphSize              int32
+	iconFonts             // on the keys and in the hints, at iconPctMax
+	legendIcons iconFonts // in the legend and mouse mode's line: smaller where the legend needs it
+	promptPath  string
+	glyphSize   int32
 
 	// The settings window's dialog: title, message and choices, and the banner's title; nil in the keyboard
 	fontDlgTitle, fontDlgMsg, fontDlgBtn, fontBanner *Font
 }
 
-// Pad icon size range, in percent of the glyph font
+// iconFonts are Promptfont at iconPct percent of fontGlyph, shoulders larger; nil without it
+type iconFonts struct {
+	fontIcon, fontShoulder *Font
+	iconPct                int
+	faceInk                int32 // buttonInk, measured when the icon fonts open
+}
+
+// Legend icon size range, in percent of the glyph font
 const (
 	iconPctMax  = 150
 	iconPctMin  = 125
 	iconPctStep = 5
 )
 
-// Bumper icons have half the ink height of face buttons, so shoulderBoost scales them
+// Bumper icons have half the ink height of face buttons. shoulderBoost brings them near it: at the
+// full height they look too big, being wide
 var shoulderIcons = map[string]bool{"↘": true, "↙": true, "↰": true, "↱": true, "↜": true, "↝": true}
 
-const shoulderBoost = 2.0
+const shoulderBoost = 1.75
 
 // fontPaths finds the label font and Promptfont once: the settings preview
 // opens fonts again at each key size, and a search may run fc-match
@@ -215,7 +221,10 @@ func openFonts(unitSize int32) (fonts, error) {
 	TTF3SetBold(fontBadge)
 	f := fonts{font: font, fontSmall: fontSmall, fontGlyph: fontGlyph, fontBadge: fontBadge,
 		hasPromptfont: hasPromptfont, promptPath: p, glyphSize: glyphSize}
-	f.setIconPct(iconPctMax)
+	if hasPromptfont {
+		f.iconFonts = f.openIcons(iconPctMax)
+		f.legendIcons = f.iconFonts
+	}
 	return f, nil
 }
 
@@ -243,15 +252,8 @@ func smallFontPts(unit int32) (small, badge int32) {
 	return max32(10, unit/4), max32(9, unit/5)
 }
 
-// setIconPct opens the icon fonts at pct percent of the glyph font. If either fails, neither is kept.
-// Text is cached by font: after NewRenderer, flush the text cache (the
-// settings preview does).
-func (f *fonts) setIconPct(pct int) {
-	if !f.hasPromptfont || (pct == f.iconPct && f.fontIcon != nil) {
-		return
-	}
-	TTF3CloseFont(f.fontIcon)
-	TTF3CloseFont(f.fontShoulder)
+// openIcons opens the icon fonts at pct percent of the glyph font. If either fails, neither is kept.
+func (f *fonts) openIcons(pct int) iconFonts {
 	size := float64(f.glyphSize) * float64(pct) / 100
 	icon, err1 := TTF3OpenFont(f.promptPath, float32(size))
 	shoulder, err2 := TTF3OpenFont(f.promptPath, float32(size*shoulderBoost))
@@ -260,8 +262,41 @@ func (f *fonts) setIconPct(pct int) {
 		TTF3CloseFont(shoulder)
 		icon, shoulder = nil, nil
 	}
-	f.fontIcon, f.fontShoulder, f.iconPct = icon, shoulder, pct
-	f.faceInk = inkHeight(f.iconFont(faceButtonGlyph), []rune(faceButtonGlyph)[0])
+	set := iconFonts{fontIcon: icon, fontShoulder: shoulder, iconPct: pct}
+	t := *f
+	t.iconFonts = set
+	set.faceInk = inkHeight(t.iconFont(faceButtonGlyph), []rune(faceButtonGlyph)[0])
+	return set
+}
+
+// setLegendPct sizes the legend's icons; the keys' icons keep iconPctMax, whose fonts it shares.
+// Text is cached by font: after NewRenderer, flush the text cache (the
+// settings preview does).
+func (f *fonts) setLegendPct(pct int) {
+	if !f.hasPromptfont || pct == f.legendIcons.iconPct {
+		return
+	}
+	f.closeLegendIcons()
+	if pct == iconPctMax {
+		f.legendIcons = f.iconFonts
+		return
+	}
+	f.legendIcons = f.openIcons(pct)
+}
+
+// closeLegendIcons closes the legend's icon fonts unless they are the keys'
+func (f *fonts) closeLegendIcons() {
+	if f.legendIcons.fontIcon != f.fontIcon {
+		TTF3CloseFont(f.legendIcons.fontIcon)
+		TTF3CloseFont(f.legendIcons.fontShoulder)
+	}
+	f.legendIcons = iconFonts{}
+}
+
+// forLegend is f with the legend's icons as its icons
+func (f fonts) forLegend() fonts {
+	f.iconFonts = f.legendIcons
+	return f
 }
 
 // iconFont falls back to fontGlyph without Promptfont
@@ -276,11 +311,14 @@ func (f fonts) iconFont(icon string) *Font {
 	return font
 }
 
-// Largest icon percent at which the legend fits one line, else the max
-func iconPct(lines func(pct int) int) int {
-	for pct := iconPctMax; pct >= iconPctMin; pct -= iconPctStep {
-		if lines(pct) <= 1 {
-			return pct
+// Largest icon percent at which the legend fits one line, with full gaps if any percent allows
+// that: squeezed gaps run the items together. Else the max.
+func iconPct(fits func(pct int, squeeze bool) bool) int {
+	for _, squeeze := range []bool{false, true} {
+		for pct := iconPctMax; pct >= iconPctMin; pct -= iconPctStep {
+			if fits(pct, squeeze) {
+				return pct
+			}
 		}
 	}
 	return iconPctMax
@@ -289,19 +327,19 @@ func iconPct(lines func(pct int) int) int {
 // fitLegend sizes the icons and the legend for a window w wide: the legend's
 // lines and height. The keyboard and the settings preview both size by it.
 func (f *fonts) fitLegend(cfg Config, daemon bool, w, unit, pad int32) (int, int32) {
-	f.setIconPct(iconPctMax) // fitIcons keeps the last size when the legend is off
+	f.setLegendPct(iconPctMax) // fitIcons keeps the last size when the legend is off
 	f.fitIcons(cfg, daemon, w, unit, pad)
 	return f.legendSpace(cfg, daemon, w, unit, pad)
 }
 
-// fitIcons sizes icons for a window w wide. Keys share the legend's size.
+// fitIcons sizes the legend's icons for a window w wide
 func (f *fonts) fitIcons(cfg Config, daemon bool, w, unit, pad int32) {
 	if !cfg.Theme.Legend || !f.hasPromptfont {
 		return
 	}
-	f.setIconPct(iconPct(func(pct int) int {
-		f.setIconPct(pct)
-		return legendLines(cfg, cfg.Theme.KeyHints, daemon, w-2*pad, f.legendMeasure(unit))
+	f.setLegendPct(iconPct(func(pct int, squeeze bool) bool {
+		f.setLegendPct(pct)
+		return legendOneLine(cfg, daemon, w-2*pad, f.legendMeasure(unit), squeeze)
 	}))
 }
 
@@ -967,6 +1005,7 @@ func (r *Renderer) drawHint(items []HintItem, minX, maxX int32, optional bool) {
 }
 
 func (f fonts) legendMeasure(unit int32) legendMeasure {
+	f = f.forLegend()
 	space := max32(2, (unit+5)/10)
 	plus, _ := TTF3GetStringSize(f.fontSmall, "+")
 	slash, _ := TTF3GetStringSize(f.fontSmall, "/")
@@ -985,12 +1024,14 @@ func (f fonts) legendMeasure(unit int32) legendMeasure {
 			w, _ := TTF3GetStringSize(f.fontSmall, s)
 			return w
 		},
+		clock: hintMarkH(f.buttonInk(), f.chipHeight(), f.legendLineH()), clockGap: max32(2, space/2),
 		chipGap: sep + max32(2, space/3), textGap: space, itemGap: space * 2, sep: sep,
 	}
 }
 
 // Height of a legend line: its tallest part
 func (f fonts) legendLineH() int32 {
+	f = f.forLegend()
 	_, th := TTF3GetStringSize(f.fontSmall, "Ag")
 	_, gh := TTF3GetStringSize(f.fontGlyph, "\u21d3")
 	if f.fontIcon != nil {
@@ -1039,6 +1080,9 @@ func (r *Renderer) drawStrip(kb *KeyboardState, y int32) {
 
 // drawLegendLine draws one wrapped line, centered, with its top at y
 func (r *Renderer) drawLegendLine(line []LegendItem, m legendMeasure, y, sw int32) {
+	keys := r.fonts
+	r.fonts = keys.forLegend()
+	defer func() { r.fonts = keys }()
 	t := r.theme
 	lineH := r.legendLineH()
 	chipH := r.chipHeight()
@@ -1064,6 +1108,11 @@ func (r *Renderer) drawLegendLine(line []LegendItem, m legendMeasure, y, sw int3
 				r.drawChip(c, x, mid-chipH/2, w, t.Bg)
 			}
 			x += w
+		}
+		if it.Clock {
+			x += m.clockGap
+			r.drawClock(x, mid-m.clock/2, m.clock, t.KeyText, 0)
+			x += m.clock
 		}
 		if !tooWide(it, maxW, m) {
 			x += m.textGap
@@ -1270,6 +1319,7 @@ func (r *Renderer) Destroy() {
 }
 
 func (f fonts) closeFonts() {
+	f.closeLegendIcons()
 	for _, font := range []*Font{f.font, f.fontSmall, f.fontGlyph, f.fontBadge, f.fontIcon, f.fontShoulder,
 		f.fontDlgTitle, f.fontDlgMsg, f.fontDlgBtn, f.fontBanner} {
 		if font != nil {

@@ -54,7 +54,7 @@ Hold B and the keyboard shrinks to one line of hints at the screen edge.
 | X / Y | Back / Forward |
 | D-pad | Arrow keys |
 | LT + up/down | Mouse speed |
-| B | Hold: back to the keyboard. Tap: close |
+| B | Back to the keyboard. Tap again to close |
 
 - Clicks pass through the line to the window under it, except on GNOME Wayland.
 - If your config puts Enter, Shift, Close, Flip View or a click on X, Y or the nav stick click, that button keeps its action.

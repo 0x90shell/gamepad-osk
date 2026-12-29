@@ -20,12 +20,12 @@ func (r irect) overlaps(o irect) bool {
 // settingsMaxRows is the longest page
 const settingsMaxRows = 10
 
-// settingsUnits is the window height in row units: title, tabs, the rows,
-// the preview (3c2) and the footer; settingsPads the gaps between them
+// settingsUnits is the window height in row units: title, tabs, the rows, the help line,
+// the preview and the footer; settingsPads the gaps between them
 const (
-	settingsPreviewUnits = 4
-	settingsUnits        = 1 + 1 + settingsMaxRows + settingsPreviewUnits + 1
-	settingsPads         = 2 + 1 + 1 + settingsMaxRows + 1
+	settingsPreviewUnits = 7 // the keyboard as wide as the rows
+	settingsUnits        = 1 + 1 + settingsMaxRows + 1 + settingsPreviewUnits + 1
+	settingsPads         = 2 + 1 + 1 + settingsMaxRows + 1 + 1
 )
 
 // settingsMaxCols caps the content width in row units
@@ -34,19 +34,26 @@ const settingsMaxCols = 20
 func settingsPad(u int32) int32 { return max32(4, u/10) }
 
 // settingsSize picks the row unit and window size from the display's usable
-// area: 60 % of its height, width to fit, no wider than 90 % of it
+// area: 90 % of its height, to read from a couch, and no wider than 90 % of it
 func settingsSize(usableW, usableH int32) (u, w, h int32) {
-	h = usableH * 6 / 10
-	u = (h - settingsPads*4) / settingsUnits
-	u = min(max(u, 22), 72)
+	h = usableH * 9 / 10
+	u = min(max((h*10)/(settingsUnits*10+settingsPads), 18), 200)
+	for u > 18 && settingsUnits*u+settingsPads*settingsPad(u) > h {
+		u-- // the smallest pads are more than a tenth of a row
+	}
 	pad := settingsPad(u)
 	h = settingsUnits*u + settingsPads*pad
 	w = min(16*u+2*pad, usableW*9/10)
 	return u, w, h
 }
 
+// settingsFontUnit is the key size whose text the window uses: larger than its rows, so its
+// smallest text is about the keyboard legend's on the same screen
+func settingsFontUnit(u int32) int32 { return u * 7 / 5 }
+
 type settingsLayout struct {
 	u, pad  int32
+	help    irect // the line about the focused row
 	title   irect
 	tabs    []irect
 	rows    []irect // settingsMaxRows of them; a page uses the first ones
@@ -76,6 +83,8 @@ func layoutSettings(w, h, u int32, tabs int) settingsLayout {
 		y += u + pad
 	}
 	l.valueX = inner * 11 / 20
+	l.help = irect{x, y, inner, u}
+	y += u + pad
 	l.footer = irect{x, h - 2*pad - u, inner, u}
 	l.preview = irect{x, y, inner, l.footer.Y - pad - y}
 	return l
@@ -92,7 +101,7 @@ func dialogLineH(u int32) int32 { return u * 3 / 5 }
 // is the banner's title
 func dialogFontPts(u int32) [4]int32 {
 	pt := func(pct, least int32) int32 { return max32(least, (u*pct+50)/100) }
-	return [4]int32{pt(46, 14), pt(38, 11), pt(42, 12), pt(110, 24)}
+	return [4]int32{pt(62, 14), pt(50, 11), pt(56, 12), pt(110, 24)}
 }
 
 // capLines keeps the lines that fit; the last one then says how many are left out

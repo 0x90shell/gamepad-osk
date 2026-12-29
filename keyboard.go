@@ -47,6 +47,7 @@ type KeyboardState struct {
 	Glyphs               map[int]HintItem
 	PopupHint, SuperHint []HintItem
 	CloseHint            []HintItem // the close button's chip, for the mode hold's hint
+	IdleHint             []HintItem // shown when the cursor's key has no hint: close, and mouse mode
 	// Legend is what the other buttons do (legend = true).
 	Legend []LegendItem
 	// MouseLegend is the mouse mode strip, shown whatever legend says.
@@ -531,9 +532,9 @@ func (kb *KeyboardState) CloseAccentPopup() {
 }
 
 // KeyHint is the status bar hint for the cursor's key: its hold, with a
-// clock, and a Shift action no label shows. nil for other keys, with the
-// accent popup open, or when the press button has no chip. A close button
-// held for the mode switch shows its own clock instead.
+// clock, and a Shift action no label shows. Other keys show how to close and
+// how to reach mouse mode; nil with the accent popup open. A close button held
+// for the mode switch shows its own clock instead.
 func (kb *KeyboardState) KeyHint() []HintItem {
 	if kb.ModeHold && len(kb.CloseHint) > 0 {
 		it := kb.CloseHint[0]
@@ -543,8 +544,19 @@ func (kb *KeyboardState) KeyHint() []HintItem {
 		}
 		return []HintItem{it}
 	}
+	if kb.AccentPopup != nil {
+		return nil
+	}
+	if h := kb.cursorHint(); h != nil {
+		return h
+	}
+	return kb.IdleHint
+}
+
+// cursorHint is the hint of the cursor's key alone
+func (kb *KeyboardState) cursorHint() []HintItem {
 	key := kb.CurrentKey()
-	if len(kb.SuperHint) == 0 || kb.AccentPopup != nil {
+	if len(kb.SuperHint) == 0 {
 		return nil
 	}
 	shift := func(label string) []HintItem {

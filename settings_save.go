@@ -126,6 +126,7 @@ func (s *settingsState) showError(err error) {
 
 // requestClose closes, or asks first when there is something to save
 func (s *settingsState) requestClose() {
+	s.closePopup(false) // the window's close button, with a popup open
 	if s.noPad {
 		s.closing = true // with no pad nothing could answer the question
 		return

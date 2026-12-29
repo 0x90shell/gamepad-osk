@@ -59,31 +59,37 @@ func TestModeHoldZones(t *testing.T) {
 	}
 }
 
-const holdHintMs = int(holdHintAfter / time.Millisecond)
+const holdHintMs, modeHintMs = int(holdHintAfter / time.Millisecond), int(modeHintAfter / time.Millisecond)
 
-// The hint shows from holdHintAfter with the close button's chip and a
+// The hint shows from modeHintAfter with the close button's chip and a
 // filling clock; it names the mode the hold leads to
 func TestModeHoldHint(t *testing.T) {
 	l := newTestLoop(t)
 	app, kb := l.app, l.app.kb
 	kb.CloseHint = []HintItem{{Text: "B"}}
 	l.closeDown()
-	l.advance(holdHintMs - 1)
+	l.advance(modeHintMs - 1)
 	app.checkTimers()
 	if kb.ModeHold || kb.KeyHint() != nil && kb.KeyHint()[0].Text == "B" {
-		t.Fatal("hint shown before holdHintAfter")
+		t.Fatal("hint shown before modeHintAfter")
 	}
 	l.advance(1)
 	app.rend.dirtyFrames = 0
 	app.checkTimers()
 	h := kb.KeyHint()
-	if !kb.ModeHold || len(h) != 1 || h[0].Text != "B" || !h[0].Clock || h[0].Label != "Mouse Mode" || h[0].Fill != 2 {
-		t.Fatalf("at the hint: hold %v, hint %+v; want B, a clock 2/8 full, Mouse Mode", kb.ModeHold, h)
+	if !kb.ModeHold || len(h) != 1 || h[0].Text != "B" || !h[0].Clock || h[0].Label != "Mouse Mode" || h[0].Fill != 0 {
+		t.Fatalf("at the hint: hold %v, hint %+v; want B, an empty clock, Mouse Mode", kb.ModeHold, h)
 	}
 	if app.rend.dirtyFrames == 0 {
 		t.Error("the hint's start drew no frame")
 	}
-	l.advance(1499) // 1999 ms
+	l.advance(1000 - modeHintMs) // half the hold
+	app.rend.dirtyFrames = 0
+	app.checkTimers()
+	if h := kb.KeyHint(); h[0].Fill != holdSteps/2 || app.rend.dirtyFrames == 0 {
+		t.Errorf("at 1000 ms: clock %d, %d frames; want %d and a new frame", h[0].Fill, app.rend.dirtyFrames, holdSteps/2)
+	}
+	l.advance(999)
 	app.checkTimers()
 	if kb.ModeFill != holdSteps-1 {
 		t.Errorf("fill at 1999 ms = %d, want %d", kb.ModeFill, holdSteps-1)
@@ -95,18 +101,82 @@ func TestModeHoldHint(t *testing.T) {
 	}
 	l.closeUp()
 	l.closeDown()
-	l.advance(holdHintMs)
+	l.advance(modeHintMs)
 	app.checkTimers()
 	if h := kb.KeyHint(); len(h) != 1 || h[0].Label != "Keyboard" {
 		t.Errorf("hint in mouse mode = %+v, want Keyboard", h)
 	}
-	l.advance(2000 - holdHintMs)
+	l.advance(2000 - modeHintMs)
 	app.checkTimers()
 	if kb.MouseMode || app.rend.flashText != "Keyboard" {
 		t.Errorf("second hold: mouse %v, flash %q; want the keyboard back", kb.MouseMode, app.rend.flashText)
 	}
 	if !app.running.Load() {
 		t.Error("a hold quit the app")
+	}
+}
+
+// In mouse mode a tap goes back to the keyboard and the next one closes, also with a press that
+// can't be held. In both daemon and plain mode.
+func TestMouseModeTapGoesBack(t *testing.T) {
+	for _, daemon := range []bool{false, true} {
+		for _, tapOnly := range []bool{false, true} {
+			l := newTestLoop(t)
+			app := l.app
+			app.daemon = daemon
+			app.setMouseMode(true)
+			tap := func() {
+				app.handleAction(Action{Type: ActionCloseDown, NoHold: tapOnly}, app.kb, app.inj, app.out())
+				l.advance(holdHintMs - 1)
+				app.checkTimers()
+				l.closeUp()
+			}
+			tap()
+			if app.kb.MouseMode || !app.running.Load() || app.togglePending || app.rend.flashText != "Keyboard" {
+				t.Errorf("daemon %v, tap only %v: mouse mode %v, running %v, hide %v, message %q; want the keyboard",
+					daemon, tapOnly, app.kb.MouseMode, app.running.Load(), app.togglePending, app.rend.flashText)
+			}
+			tap()
+			if app.running.Load() != daemon || app.togglePending != daemon {
+				t.Errorf("daemon %v, tap only %v: the second tap did not close", daemon, tapOnly)
+			}
+		}
+	}
+}
+
+// A hold right after a message takes the message down, so its hint and clock show from the start
+func TestHoldEndsMessage(t *testing.T) {
+	l := newTestLoop(t)
+	app := l.app
+	app.setMouseMode(true)
+	l.closeDown()
+	l.advance(modeHintMs - 1)
+	app.checkTimers()
+	if app.rend.flashText != "Mouse Mode" {
+		t.Errorf("before the hint: message %q, want it left", app.rend.flashText)
+	}
+	l.advance(1)
+	app.checkTimers()
+	if app.rend.flashing() || !app.kb.ModeHold {
+		t.Errorf("at the hint: message %q, hint %v", app.rend.flashText, app.kb.ModeHold)
+	}
+	app.out().Flash("Saved") // a message during the hold is new: it stays
+	l.advance(100)
+	app.checkTimers()
+	if app.rend.flashText != "Saved" {
+		t.Error("the hold took down a later message")
+	}
+
+	l = newTestLoop(t)
+	app, now := l.app, l.app.clock
+	app.kb.now = now
+	cursorOn(t, app.kb, themeKeyLabel)
+	app.out().Flash("Theme")
+	app.kb.StartLongPress()
+	l.advance(1000)
+	app.checkTimers()
+	if app.rend.flashing() {
+		t.Error("the Theme key's hold left the message over its clock")
 	}
 }
 
@@ -260,8 +330,8 @@ func TestIdleWaitModeHold(t *testing.T) {
 	l := newTestLoop(t)
 	app := l.app
 	l.closeDown()
-	if got := app.idleWait(); got != holdHintAfter {
-		t.Errorf("wait at the press = %v, want %v", got, holdHintAfter)
+	if got := app.idleWait(); got != modeHintAfter {
+		t.Errorf("wait at the press = %v, want %v", got, modeHintAfter)
 	}
 	l.advance(holdHintMs)
 	app.checkTimers() // fill 2 of 8

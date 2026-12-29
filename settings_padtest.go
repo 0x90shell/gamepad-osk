@@ -101,9 +101,13 @@ func (gp *GamepadReader) live() padLive {
 	return p
 }
 
-// When a mode hold's hint shows: the Pad Test's leave hold and the close
-// button's switch to mouse mode. The hold itself is mode_hold_ms.
-const holdHintAfter = 500 * time.Millisecond
+// holdHintAfter ends a tap: a release from here on is no tap. The Pad Test's
+// leave hint shows then too. The holds themselves are mode_hold_ms.
+// modeHintAfter is when the close button's hint shows: at once, but not in a quick tap.
+const (
+	holdHintAfter = 500 * time.Millisecond
+	modeHintAfter = 150 * time.Millisecond
+)
 
 // padTest decides when the page is left: the back place held for leaveHold
 // (mode_hold_ms), or LB and RB down together. Pure: the clock is passed in.
@@ -158,14 +162,9 @@ func (t *padTest) reset() {
 	t.backSince = time.Time{}
 }
 
-// testFooter is the page's control hints; leaveMs is the back hold
-func testFooter(back string, leaveMs int) []footerItem {
-	return []footerItem{{places: []string{back}, text: "Hold " + holdSecs(leaveMs) + " s: Back"}, {places: []string{"lb", "rb"}, text: "Back"}}
-}
-
-// holdSecs is a hold in seconds, with one decimal only when it needs one: 2, 2.5
-func holdSecs(ms int) string {
-	return strconv.FormatFloat(math.Round(float64(ms)/100)/10, 'f', -1, 64)
+// testFooter is the page's control hints
+func testFooter(back string) []footerItem {
+	return []footerItem{{places: []string{back}, clock: true, text: "Back"}, {places: []string{"lb", "rb"}, text: "Back"}}
 }
 
 // testHintText is shown while the back place is held, before the leave

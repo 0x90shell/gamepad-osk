@@ -69,6 +69,7 @@ type settingsState struct {
 	note      string          // a line in the title bar, e.g. what Save did
 	closing   bool
 	dialog    *settingsDialog
+	popup     *settingsPopup
 	noPad     bool      // no pad is connected: nothing works but closing
 	closeNext bool      // Save from the close dialog met a conflict: close once it writes
 	store     saveStore // nil: Save does nothing
@@ -146,7 +147,10 @@ func (s *settingsState) control(c settingsControl, fine bool) {
 	n := len(pageLabels)
 	switch c {
 	case ctlConfirm:
-		if rows := s.pageRows(); len(rows) > 0 && s.focused().kind == rowAction {
+		if rows := s.pageRows(); len(rows) > 0 && s.focused().open != nil {
+			s.focused().open(s, s.focused())
+			return
+		} else if len(rows) > 0 && s.focused().kind == rowAction {
 			s.focused().run(&s.cfg)
 			s.note = ""
 			return
@@ -189,6 +193,10 @@ func (s *settingsState) apply(in settingsInput) {
 	}
 	if s.dialog != nil {
 		s.dialogInput(in)
+		return
+	}
+	if s.popup != nil {
+		s.popupInput(in)
 		return
 	}
 	if s.page == pageTest && in.ctl != ctlLeaveTest {
@@ -278,6 +286,7 @@ type footerItem struct {
 	text   string
 	keys   bool
 	arrows bool // "+" and the d-pad's left/right after the buttons: held with them
+	clock  bool // a clock after the buttons: hold them
 }
 
 // noPadFooter is the one control with no pad
@@ -306,8 +315,7 @@ func (s *settingsState) noPadLines() []string {
 func settingsFooter(confirm, back string, hasWest bool) []footerItem {
 	items := []footerItem{
 		{places: []string{confirm}, text: "Change"}, {places: []string{back}, text: "Close"},
-		{places: []string{"lb", "rb"}, text: "Page"}, {places: []string{"start"}, text: "Save"},
-		{places: []string{"select"}, text: "Next Page"}}
+		{places: []string{"lb", "rb"}, text: "Page"}, {places: []string{"start"}, text: "Save"}}
 	if hasWest {
 		items = append(items, footerItem{places: []string{"x"}, text: "Fine", arrows: true})
 	}

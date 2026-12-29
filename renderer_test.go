@@ -378,12 +378,11 @@ func TestIconPct(t *testing.T) {
 		{"never fits", 0, 150},
 	} {
 		var tried []int
-		got := iconPct(func(pct int) int {
-			tried = append(tried, pct)
-			if pct <= c.fits {
-				return 1
+		got := iconPct(func(pct int, squeeze bool) bool {
+			if !squeeze {
+				tried = append(tried, pct)
 			}
-			return 2
+			return pct <= c.fits
 		})
 		if got != c.want {
 			t.Errorf("%s: %d%%, want %d%%", c.name, got, c.want)
@@ -394,6 +393,13 @@ func TestIconPct(t *testing.T) {
 				break
 			}
 		}
+	}
+	// full gaps at a smaller size come before squeezed gaps at a larger one
+	if got := iconPct(func(pct int, squeeze bool) bool { return squeeze || pct <= 130 }); got != 130 {
+		t.Errorf("full gaps fit at 130%%, squeezed at 150%%: %d%%, want 130%%", got)
+	}
+	if got := iconPct(func(pct int, squeeze bool) bool { return squeeze && pct <= 140 }); got != 140 {
+		t.Errorf("only squeezed gaps fit, at 140%%: %d%%, want 140%%", got)
 	}
 }
 
@@ -485,7 +491,8 @@ func openTestFonts(t *testing.T, unit int32) *fonts {
 	return &f
 }
 
-// With real fonts, icons shrink only as far as one legend line needs
+// With real fonts, icons shrink only as far as one legend line with full gaps needs; the gaps are
+// squeezed only where no icon size leaves them full
 func TestFitIcons(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Theme.Legend = true
@@ -494,36 +501,42 @@ func TestFitIcons(t *testing.T) {
 	f := openTestFonts(t, unit)
 	const pad = 4
 	width, _ := CalcWindowSize(LayoutQWERTY, unit, pad, 20)
-	lines := func(w int32, pct int) int {
-		f.setIconPct(pct)
-		return legendLines(cfg, "pad", false, w-2*pad, f.legendMeasure(unit))
+	one := func(w int32, pct int, squeeze bool) bool {
+		f.setLegendPct(pct)
+		return legendOneLine(cfg, false, w-2*pad, f.legendMeasure(unit), squeeze)
 	}
-	f.fitIcons(cfg, false, width, unit, pad)
-	if f.iconPct != iconPctMax || lines(width, iconPctMax) != 1 {
-		t.Errorf("1920 px screen: icons %d%%, want 150%% on one line", f.iconPct)
-	}
-	if lh := f.legendLineH(); lh < f.glyphSize*iconPctMax/100 {
-		t.Errorf("line %d px, lower than the icons (%d px)", lh, f.glyphSize*iconPctMax/100)
-	}
-	shrunk, wrapped := false, false
-	for w := width; w > width/2; w -= 8 {
+	keyIcons := f.iconFont(faceButtonGlyph)
+	full, shrunk, squeezed, wrapped := false, false, false, false
+	for w := width * 5 / 4; w > width/2; w -= 8 {
 		f.fitIcons(cfg, false, w, unit, pad)
-		pct := f.iconPct
+		pct := f.legendIcons.iconPct
+		if lh := f.legendLineH(); lh < f.glyphSize*int32(pct)/100 { //nolint:gosec // a percent
+			t.Errorf("%d px: line %d px, lower than the icons", w, lh)
+		}
+		if f.iconPct != iconPctMax || f.iconFont(faceButtonGlyph) != keyIcons {
+			t.Fatalf("%d px: the legend's fit changed the keys' icons (%d%%)", w, f.iconPct)
+		}
+		squeeze := !one(w, iconPctMin, false)
 		switch {
-		case pct < iconPctMax:
-			shrunk = true
-			if pct < iconPctMin || lines(w, pct) != 1 || lines(w, pct+iconPctStep) == 1 {
-				t.Errorf("%d px: %d%%, not the largest size on one line", w, pct)
-			}
-		case lines(w, iconPctMax) > 1:
+		case !one(w, iconPctMin, true):
 			wrapped = true
-			if lines(w, iconPctMin) == 1 {
-				t.Errorf("%d px: 150%% on two lines, though 125%% fits one", w)
+			if pct != iconPctMax {
+				t.Errorf("%d px: two lines at %d%%, want 150%%", w, pct)
 			}
+			continue
+		case squeeze:
+			squeezed = true
+		case pct == iconPctMax:
+			full = true
+		default:
+			shrunk = true
+		}
+		if !one(w, pct, squeeze) || pct < iconPctMax && one(w, pct+iconPctStep, squeeze) {
+			t.Errorf("%d px, squeezed %v: %d%%, not the largest size on one line", w, squeeze, pct)
 		}
 	}
-	if !shrunk || !wrapped {
-		t.Errorf("narrowing the window never shrank the icons (%v) or wrapped them (%v)", shrunk, wrapped)
+	if !full || !shrunk || !squeezed || !wrapped {
+		t.Errorf("narrowing the window: full %v, shrunk %v, squeezed %v, wrapped %v; want each once", full, shrunk, squeezed, wrapped)
 	}
 }
 
@@ -553,8 +566,8 @@ func TestIconAndLegendSizes(t *testing.T) {
 	}
 	face := ink(f.iconFont("⇓"), "⇓")
 	for icon := range shoulderIcons {
-		if r := ink(f.iconFont(icon), icon) / face; r < 0.9 || r > 1.1 {
-			t.Errorf("%q: %.2f of a face button's height, want about 1", icon, r)
+		if r := ink(f.iconFont(icon), icon) / face; r < 0.8 || r > 1 {
+			t.Errorf("%q: %.2f of a face button's height, want a little less", icon, r)
 		}
 	}
 	f65 := openTestFonts(t, 65)
@@ -593,12 +606,13 @@ func textH(f *Font) int32 {
 	return h
 }
 
-// With real fonts, every legend fits one line with 150% icons from 1280 to 3840 px
+// With real fonts, every legend fits one line from 1280 to 3840 px, and the icons shrink before the
+// gaps between the items do: 150 % without a show/hide combo, else a little less
 func TestLegendOneLine(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Theme.Legend = true
-	cfg.Gamepad.ToggleCombo = "select+start"
-	for _, sw := range []int32{1280, 1920, 2560, 3840} {
+	for i, sw := range []int32{1280, 1920, 2560, 3840, 1280, 1920, 2560, 3840} {
+		cfg.Gamepad.ToggleCombo = map[bool]string{true: "select+start"}[i >= 4]
 		unit := CalcUnitSize(LayoutQWERTY, sw, cfg)
 		width, _ := CalcWindowSize(LayoutQWERTY, unit, 4, 20)
 		f := openTestFonts(t, unit)
@@ -607,9 +621,12 @@ func TestLegendOneLine(t *testing.T) {
 			f.fitIcons(cfg, false, width, unit, 4)
 			m := f.legendMeasure(unit)
 			for id, p := range ControllerProfiles {
-				lines, _ := layoutLegend(BuildLegend(cfg, hints, p, false, bothSticks), width-8, m)
-				if len(lines) != 1 || f.iconPct != iconPctMax {
-					t.Errorf("%d px %s %s: %d lines at %d%%, want 1 at 150%%", sw, hints, id, len(lines), f.iconPct)
+				lines, fm := layoutLegend(BuildLegend(cfg, hints, p, false, bothSticks), width-8, m)
+				if len(lines) != 1 || cfg.Gamepad.ToggleCombo == "" && f.legendIcons.iconPct != iconPctMax {
+					t.Errorf("%d px %s %s, combo %q: %d lines at %d%%", sw, hints, id, cfg.Gamepad.ToggleCombo, len(lines), f.legendIcons.iconPct)
+				}
+				if hints != "text" && fm.itemGap != m.itemGap {
+					t.Errorf("%d px %s %s, combo %q: gaps squeezed to %d, want %d", sw, hints, id, cfg.Gamepad.ToggleCombo, fm.itemGap, m.itemGap)
 				}
 			}
 		}
@@ -667,11 +684,11 @@ func TestLegendCapRealFonts(t *testing.T) {
 // fonts, and fitIcons leaves the last size alone when the legend is off
 func TestFitLegendResetsIcons(t *testing.T) {
 	f := openTestFonts(t, 60)
-	f.setIconPct(iconPctMin)
+	f.setLegendPct(iconPctMin)
 	cfg := DefaultConfig()
 	cfg.Theme.Legend = false
-	if rows, h := f.fitLegend(cfg, false, 1300, 60, 4); rows != 0 || h != 0 || f.iconPct != iconPctMax {
-		t.Errorf("legend off: %d lines, %d px, icons %d%%; want none and %d%%", rows, h, f.iconPct, iconPctMax)
+	if rows, h := f.fitLegend(cfg, false, 1300, 60, 4); rows != 0 || h != 0 || f.legendIcons.iconPct != iconPctMax {
+		t.Errorf("legend off: %d lines, %d px, icons %d%%; want none and %d%%", rows, h, f.legendIcons.iconPct, iconPctMax)
 	}
 }
 

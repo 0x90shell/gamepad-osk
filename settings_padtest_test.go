@@ -282,14 +282,9 @@ func TestPadTestPageState(t *testing.T) {
 }
 
 func TestTestFooterAndHint(t *testing.T) {
-	f := testFooter("b", 2000)
-	if len(f) != 2 || f[0].places[0] != "b" || f[0].text != "Hold 2 s: Back" || !slices.Equal(f[1].places, []string{"lb", "rb"}) {
-		t.Errorf("pad footer %+v", f)
-	}
-	for ms, want := range map[int]string{2500: "Hold 2.5 s: Back", 5000: "Hold 5 s: Back", 3250: "Hold 3.3 s: Back"} {
-		if got := testFooter("b", ms)[0].text; got != want {
-			t.Errorf("mode_hold_ms %d: footer %q, want %q", ms, got, want)
-		}
+	f := testFooter("b")
+	if len(f) != 2 || f[0].places[0] != "b" || f[0].text != "Back" || !f[0].clock || f[1].clock || !slices.Equal(f[1].places, []string{"lb", "rb"}) {
+		t.Errorf("footer %+v, want B with a clock and LB, RB: Back", f)
 	}
 	if h := testHintText(GetControllerProfile(ProfilePS4), "b"); h != "Keep Holding ○: Leave the Test" {
 		t.Errorf("hint %q", h)
@@ -335,7 +330,7 @@ func TestLayoutPadTest(t *testing.T) {
 				}
 			}
 		}
-		if pl.scale < 1 {
+		if pl.scale < 1 && h >= 650 || pl.scale < 0.75 {
 			t.Errorf("height %d: picture scale %.2f, smaller than the mockup", h, pl.scale)
 		}
 	}

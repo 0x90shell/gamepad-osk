@@ -177,7 +177,7 @@ func (app *App) Run() error {
 	legendRows, legendH := fnt.fitLegend(cfg, app.daemon, width, unit, pad)
 	height += legendH
 	if legendRows > 0 {
-		Debugf("Legend: %d lines, %d px, icons %d%%", legendRows, legendH, fnt.iconPct)
+		Debugf("Legend: %d lines, %d px, icons %d%%", legendRows, legendH, fnt.legendIcons.iconPct)
 	}
 	Debugf("Monitor: %dx%d+%d+%d, scale=%d%%, unit=%d, window=%dx%d",
 		mon.W, mon.H, mon.X, mon.Y, cfg.Keys.Scale, unit, width, height)
@@ -504,6 +504,8 @@ func (app *App) handleAction(a Action, kb *KeyboardState, inj *Injector, rend sc
 		timed, tapOnly := !app.closeAt.IsZero(), app.closeTapOnly
 		app.endModeHold()
 		switch {
+		case timed && d < holdHintAfter && kb.MouseMode:
+			app.setMouseMode(false) // back means the keyboard; the next tap closes
 		case timed && d < holdHintAfter:
 			app.closeButton(kb)
 		case timed && !tapOnly && d >= app.modeHold():

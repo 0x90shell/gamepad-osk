@@ -132,7 +132,7 @@ func TestSliderRow(t *testing.T) {
 		{key: "scale", from: 50, dir: 1, want: 55},
 		{key: "opacity", from: 0.95, dir: 1, want: 1},
 		{key: "opacity", from: 1, dir: 1, want: 1},
-		{key: "opacity", from: 0.2, dir: -1, want: 0.2},
+		{key: "opacity", from: 0.5, dir: -1, want: 0.5},
 		{key: "opacity", from: 0.93, dir: -1, want: 0.9},
 		{key: "opacity", from: 0.93, dir: 1, want: 0.95},
 		{key: "deadzone", from: 0.27, dir: 1, want: 0.3},

@@ -19,12 +19,13 @@ const (
 	rowAction // no value: confirm runs it
 )
 
-// Settings pages: the look, the theme's colors, the pad and typing, the button
-// mapping, the pad test (no rows)
+// Settings pages: the look, the theme's colors, the pad and keys, the mouse, the
+// button mapping, the pad test (no rows)
 const (
 	pageLook = iota
 	pageColors
 	pagePad
+	pageMouse
 	pageButtons
 	pageTest
 )
@@ -43,6 +44,16 @@ type settingsRow struct {
 	run            func(c *Config)        // action: what confirm does
 	text           func(c *Config) string // action: a word where the others show a value
 	swatch         func(c *Config) Color  // a color shown by the value, or nil
+
+	open  func(s *settingsState, r settingsRow) // confirm opens a popup, or nil
+	marks func(c *Config, v int) []Color        // the colors beside a choice in its list, or nil
+}
+
+func (r settingsRow) swatches(c *Config, v int) []Color {
+	if r.marks == nil {
+		return nil
+	}
+	return r.marks(c, v)
 }
 
 // comboChoices: show/hide combos to pick from, empty = off
@@ -156,8 +167,12 @@ func mappingRow(orig *Config, a buttonAction) settingsRow {
 func themeRow(page int) settingsRow {
 	choices := func(c *Config) []string { return withCurrent(themeOrder, c.Theme.Name) }
 	return settingsRow{key: "theme", page: page, kind: rowChoice, choices: choices,
-		get: func(c *Config) int { return slices.Index(choices(c), c.Theme.Name) },
-		set: func(c *Config, v int) { c.Theme.Name = choices(c)[v] },
+		get:  func(c *Config) int { return slices.Index(choices(c), c.Theme.Name) },
+		set:  func(c *Config, v int) { c.Theme.Name = choices(c)[v] },
+		open: (*settingsState).openList,
+		marks: func(c *Config, v int) []Color {
+			return notableColors(GetTheme(choices(c)[v]))
+		},
 	}
 }
 
@@ -181,7 +196,7 @@ func settingsRows(orig Config) []settingsRow {
 			func(c *Config) *string { return &c.Keys.Layout }),
 		choiceRow(o, "controller", pagePad, fixed(controllerChoices),
 			func(c *Config) *string { return &c.Gamepad.Controller }),
-		{key: "mouse", page: pagePad, kind: rowChoice, choices: fixed(mouseChoices),
+		{key: "mouse", page: pageMouse, kind: rowChoice, choices: fixed(mouseChoices),
 			get: func(c *Config) int { return slices.Index(mouseChoices, mouseValue(c)) },
 			set: func(c *Config, v int) {
 				// off keeps the stick: the nav stick stays where it was
@@ -190,8 +205,8 @@ func settingsRows(orig Config) []settingsRow {
 					c.Gamepad.MouseStick = mouseChoices[v]
 				}
 			}},
-		sliderRow("sensitivity", pagePad, 1, func(c *Config) *int { return &c.Mouse.Sensitivity }),
-		sliderRow("curve", pagePad, 10, func(c *Config) *int { return &c.Mouse.Curve }),
+		sliderRow("sensitivity", pageMouse, 1, func(c *Config) *int { return &c.Mouse.Sensitivity }),
+		sliderRow("curve", pageMouse, 10, func(c *Config) *int { return &c.Mouse.Curve }),
 		sliderRow("nav_curve", pagePad, 10, func(c *Config) *int { return &c.Gamepad.NavCurve }),
 		floatSliderRow("deadzone", pagePad, 5, func(c *Config) *float64 { return &c.Gamepad.Deadzone }),
 		sliderRow("long_press_ms", pagePad, 50, func(c *Config) *int { return &c.Gamepad.LongPressMs }),
@@ -202,7 +217,7 @@ func settingsRows(orig Config) []settingsRow {
 	for _, a := range buttonActions {
 		rows = append(rows, mappingRow(o, a))
 	}
-	// the combo is buttons too: the Pad page is full (settingsMaxRows)
+	// the combo is buttons too
 	return append(rows, choiceRow(o, "toggle_combo", pageButtons, fixed(comboChoices),
 		func(c *Config) *string { return &c.Gamepad.ToggleCombo }))
 }
