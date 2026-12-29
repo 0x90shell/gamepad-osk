@@ -250,7 +250,7 @@ func TestPadTestPageState(t *testing.T) {
 		}
 	}
 	// the page has no rows: a move or a change on it does nothing
-	s.navigate(1, 1, false)
+	s.navigate(1, 1, false, false)
 	s.control(ctlConfirm, false)
 	if s.focus[pageTest] != 0 {
 		t.Errorf("a move on a page with no rows set its focus to %d", s.focus[pageTest])

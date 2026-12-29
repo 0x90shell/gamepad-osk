@@ -369,7 +369,7 @@ func TestSettingsSave(t *testing.T) {
 	// a change while the keyboard restarts: its note does not hide the change
 	s.cfg.Theme.KeyStyle = "square"
 	s.control(ctlSave, false)
-	s.navigate(1, 0, false)
+	s.navigate(1, 0, false, false)
 	s.restarted(notBackNote)
 	if s.note != "" || !s.changed() {
 		t.Errorf("late note: %q, want none (the title shows Unsaved Changes)", s.note)

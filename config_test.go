@@ -455,8 +455,8 @@ func TestValidateRepeatConfig(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.Keys.RepeatDelayMs = 50 // too low
 	ValidateConfig(&cfg)
-	if cfg.Keys.RepeatDelayMs != 400 {
-		t.Errorf("repeat_delay_ms = %d, want 400 after validation", cfg.Keys.RepeatDelayMs)
+	if cfg.Keys.RepeatDelayMs != 200 {
+		t.Errorf("repeat_delay_ms = %d, want 200 after validation", cfg.Keys.RepeatDelayMs)
 	}
 
 	cfg.Keys.RepeatRateMs = 5 // too low
@@ -1853,11 +1853,13 @@ func TestConfigRules(t *testing.T) {
 		{"unit_size", func(c *Config) { c.Keys.UnitSize = 1200 }, func(c *Config) { c.Keys.UnitSize = 1000 },
 			func(c Config) string { return strconv.Itoa(c.Keys.UnitSize) }, "1000"},
 		{"padding", func(c *Config) { c.Keys.Padding = -2 }, func(c *Config) { c.Keys.Padding = 6 },
-			func(c Config) string { return strconv.Itoa(c.Keys.Padding) }, "4"},
+			func(c Config) string { return strconv.Itoa(c.Keys.Padding) }, "0"},
+		{"padding", func(c *Config) { c.Keys.Padding = 21 }, func(c *Config) { c.Keys.Padding = 20 },
+			func(c Config) string { return strconv.Itoa(c.Keys.Padding) }, "20"},
 		{"scale", func(c *Config) { c.Keys.Scale = 200 }, func(c *Config) { c.Keys.Scale = 70 },
 			func(c Config) string { return strconv.Itoa(c.Keys.Scale) }, "50"},
-		{"repeat_delay_ms", func(c *Config) { c.Keys.RepeatDelayMs = 50 }, func(c *Config) { c.Keys.RepeatDelayMs = 300 },
-			func(c Config) string { return strconv.Itoa(c.Keys.RepeatDelayMs) }, "400"},
+		{"repeat_delay_ms", func(c *Config) { c.Keys.RepeatDelayMs = 199 }, func(c *Config) { c.Keys.RepeatDelayMs = 200 },
+			func(c Config) string { return strconv.Itoa(c.Keys.RepeatDelayMs) }, "200"},
 		{"repeat_rate_ms", func(c *Config) { c.Keys.RepeatRateMs = 5 }, func(c *Config) { c.Keys.RepeatRateMs = 60 },
 			func(c Config) string { return strconv.Itoa(c.Keys.RepeatRateMs) }, "80"},
 		{"layout", func(c *Config) { c.Keys.Layout = "uk" }, func(c *Config) { c.Keys.Layout = "de" },

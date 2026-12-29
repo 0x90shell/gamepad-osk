@@ -39,7 +39,8 @@ func settingsStarts() map[string]Config {
 	hand.Gamepad.Deadzone = 0.27
 	hand.Keys.RepeatDelayMs = 333
 	hand.Gamepad.LongPressMs = 230
-	hand.Keys.FollowCapsLock = false
+	hand.Keys.Padding = 7
+	hand.Window.Margin = 333
 	posL3 := mouseOff
 	posL3.Gamepad.MouseStick = "left"
 	posL3.Gamepad.Buttons.PositionToggle = "l3"
@@ -145,6 +146,12 @@ func TestSliderRow(t *testing.T) {
 		{key: "long_press_ms", from: 2000, dir: 1, want: 2000},
 		{key: "long_press_ms", from: 5000, dir: -1, want: 2000},
 		{key: "repeat_delay_ms", from: 2000, dir: 1, want: 2000},
+		{key: "repeat_delay_ms", from: 200, dir: -1, want: 200},
+		{key: "margin", from: 0, dir: -1, want: 0},
+		{key: "margin", from: 15, dir: 1, want: 20},
+		{key: "margin", from: 200, dir: 1, want: 200},
+		{key: "padding", from: 4, dir: 1, want: 5},
+		{key: "padding", from: 20, dir: 1, want: 20},
 		{key: "repeat_delay_ms", from: 333, dir: -1, want: 300},
 		{key: "repeat_rate_ms", from: 20, dir: -1, want: 20},
 		{key: "repeat_rate_ms", from: 40, dir: 1, want: 50},
@@ -170,6 +177,19 @@ func TestSliderRow(t *testing.T) {
 		}
 		if got != tc.want {
 			t.Errorf("%s from %v %+d: %v, want %v", tc.key, tc.from, tc.dir, got, tc.want)
+		}
+	}
+}
+
+// A larger edge gap set by hand can be left and reached again, and is not lowered by a step up
+func TestMarginByHand(t *testing.T) {
+	c := DefaultConfig()
+	c.Window.Margin = 500
+	r := settingsRowOn(t, c, "margin")
+	for i, want := range []int{500, 490, 500} {
+		changeRow(r, &c, []int{1, -1, 1}[i])
+		if c.Window.Margin != want {
+			t.Errorf("step %d: margin %d, want %d", i, c.Window.Margin, want)
 		}
 	}
 }

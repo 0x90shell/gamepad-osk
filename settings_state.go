@@ -131,11 +131,19 @@ func (s *settingsState) change(dir int, fine bool) {
 	s.note = ""
 }
 
-// navigate moves the focus up and down (stopping at the ends) and changes
-// the value left and right
-func (s *settingsState) navigate(dx, dy int, fine bool) {
+// stepRow is the row dy from at, of n. A push past an end goes to the other end; a held
+// direction stops there, so it cannot run past the row it was held for.
+func stepRow(at, dy, n int, held bool) int {
+	if held {
+		return min(max(at+dy, 0), n-1)
+	}
+	return ((at+dy)%n + n) % n
+}
+
+// navigate moves the focus up and down and changes the value left and right
+func (s *settingsState) navigate(dx, dy int, fine, held bool) {
 	if n := len(s.pageRows()); dy != 0 && n > 0 {
-		s.focus[s.page] = min(max(s.focus[s.page]+dy, 0), n-1)
+		s.focus[s.page] = stepRow(s.focus[s.page], dy, n, held)
 	}
 	if dx != 0 {
 		s.change(dx, fine)
@@ -177,6 +185,7 @@ type settingsInput struct {
 	ctl    settingsControl
 	dx, dy int
 	fine   bool
+	held   bool // dx, dy: from holding the direction
 }
 
 // padReport takes the pad's state, then its inputs
@@ -206,7 +215,7 @@ func (s *settingsState) apply(in settingsInput) {
 		s.control(in.ctl, in.fine)
 		return
 	}
-	s.navigate(in.dx, in.dy, in.fine)
+	s.navigate(in.dx, in.dy, in.fine, in.held)
 }
 
 const sdlkEscape = 0x1b // SDL's key code

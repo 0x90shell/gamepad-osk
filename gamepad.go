@@ -113,6 +113,7 @@ type Action struct {
 	DY      int
 	Code    uint16 // ActionButton: the evdev code
 	Pressed bool   // ActionButton: down or up
+	Repeat  bool   // ActionNavigate: from holding the direction, not a new push
 	NoHold  bool   // ActionCloseDown: another button was down already: a tap only
 }
 
@@ -1030,7 +1031,9 @@ func (gp *GamepadReader) ReadEvents() []Action {
 	} {
 		if pair.nav.Direction != 0 && now.Sub(pair.nav.LastMove) >= gp.navInterval(pair.nav, pair.stick) {
 			pair.nav.LastMove = now
-			actions = append(actions, gp.navAction(pair.isX, pair.nav.Direction, !pair.stick))
+			a := gp.navAction(pair.isX, pair.nav.Direction, !pair.stick)
+			a.Repeat = true
+			actions = append(actions, a)
 		}
 	}
 

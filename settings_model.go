@@ -176,6 +176,16 @@ func themeRow(page int) settingsRow {
 	}
 }
 
+// marginMax is the slider's end: the config allows more, for unusual setups
+const marginMax = 200
+
+// marginRow's slider reaches past marginMax only to a larger value set by hand
+func marginRow(orig *Config) settingsRow {
+	r := sliderRow("margin", pageLook, 10, func(c *Config) *int { return &c.Window.Margin })
+	r.max = max(marginMax, orig.Window.Margin)
+	return r
+}
+
 // settingsRows lists every row but the Colors page's (themeEditor.rows), in page order, for a window opened on orig
 func settingsRows(orig Config) []settingsRow {
 	o := &orig
@@ -185,15 +195,16 @@ func settingsRows(orig Config) []settingsRow {
 			func(c *Config) *string { return &c.Theme.KeyStyle }),
 		toggleRow("key_shadow", pageLook, func(c *Config) *bool { return &c.Theme.KeyShadow }),
 		floatSliderRow("opacity", pageLook, 5, func(c *Config) *float64 { return &c.Window.Opacity }),
+		sliderRow("scale", pageLook, 5, func(c *Config) *int { return &c.Keys.Scale }),
 		choiceRow(o, "position", pageLook, fixed([]string{"bottom", "top"}),
 			func(c *Config) *string { return &c.Window.Position }),
-		sliderRow("scale", pageLook, 5, func(c *Config) *int { return &c.Keys.Scale }),
+		marginRow(o),
 		choiceRow(o, "key_hints", pageLook, fixed(keyHintChoices),
 			func(c *Config) *string { return &c.Theme.KeyHints }),
 		toggleRow("legend", pageLook, func(c *Config) *bool { return &c.Theme.Legend }),
-		toggleRow("follow_caps_lock", pageLook, func(c *Config) *bool { return &c.Keys.FollowCapsLock }),
 		choiceRow(o, "layout", pageLook, fixed(layoutNames),
 			func(c *Config) *string { return &c.Keys.Layout }),
+		sliderRow("padding", pageLook, 1, func(c *Config) *int { return &c.Keys.Padding }),
 		choiceRow(o, "controller", pagePad, fixed(controllerChoices),
 			func(c *Config) *string { return &c.Gamepad.Controller }),
 		{key: "mouse", page: pageMouse, kind: rowChoice, choices: fixed(mouseChoices),
@@ -321,9 +332,10 @@ var settingsKeys = func() []configKey {
 		{"theme", "key_hints", func(c Config) string { return c.Theme.KeyHints }},
 		{"theme", "legend", func(c Config) string { return strconv.FormatBool(c.Theme.Legend) }},
 		{"window", "position", func(c Config) string { return c.Window.Position }},
+		{"window", "margin", func(c Config) string { return strconv.Itoa(c.Window.Margin) }},
 		{"window", "opacity", func(c Config) string { return fmtFloat(c.Window.Opacity) }},
 		{"keys", "scale", func(c Config) string { return strconv.Itoa(c.Keys.Scale) }},
-		{"keys", "follow_caps_lock", func(c Config) string { return strconv.FormatBool(c.Keys.FollowCapsLock) }},
+		{"keys", "padding", func(c Config) string { return strconv.Itoa(c.Keys.Padding) }},
 		{"keys", "layout", func(c Config) string { return c.Keys.Layout }},
 		{"keys", "repeat_delay_ms", func(c Config) string { return strconv.Itoa(c.Keys.RepeatDelayMs) }},
 		{"keys", "repeat_rate_ms", func(c Config) string { return strconv.Itoa(c.Keys.RepeatRateMs) }},

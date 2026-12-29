@@ -329,10 +329,16 @@ func TestSliderRangeFromRules(t *testing.T) {
 		if r.key == "opacity" || r.key == "deadzone" {
 			scale = 100
 		}
+		if r.key == "margin" {
+			if r.max != marginMax || float64(r.max) >= hi {
+				t.Errorf("margin: slider ends at %d, want %d, under the rule's %v", r.max, marginMax, hi)
+			}
+			hi = float64(r.max) // the rule allows more
+		}
 		if float64(r.min) != math.Round(lo*scale) || float64(r.max) != math.Round(hi*scale) {
 			t.Errorf("%s: slider %d..%d, rule %v..%v", r.key, r.min, r.max, lo, hi)
 		}
-		for v, bad := range map[int]bool{r.min: false, r.max: false, r.min - 1: true, r.max + 1: true} {
+		for v, bad := range map[int]bool{r.min: false, r.max: false, r.min - 1: true, r.max + 1: r.key != "margin"} {
 			c := DefaultConfig()
 			r.set(&c, v)
 			if got := len(checkConfig(c)) > 0; got != bad {
@@ -343,13 +349,14 @@ func TestSliderRangeFromRules(t *testing.T) {
 			t.Errorf("%s: step %d does not reach %d from %d", r.key, r.step, r.max, r.min)
 		}
 	}
-	for key, want := range map[string][2]int{"deadzone": {5, 65}, "long_press_ms": {200, 2000}, "mode_hold_ms": {2000, 5000}} {
+	for key, want := range map[string][2]int{"deadzone": {5, 65}, "long_press_ms": {200, 2000}, "mode_hold_ms": {2000, 5000},
+		"padding": {0, 20}, "repeat_delay_ms": {200, 2000}} {
 		if r := settingsRow1(t, key); r.min != want[0] || r.max != want[1] {
 			t.Errorf("%s: slider %d..%d, want %v (no lock-out ends)", key, r.min, r.max, want)
 		}
 	}
-	if sliders != 10 {
-		t.Errorf("%d sliders, want 10", sliders)
+	if sliders != 12 {
+		t.Errorf("%d sliders, want 12", sliders)
 	}
 }
 
@@ -363,15 +370,15 @@ func TestRuleRangeMissing(t *testing.T) {
 }
 
 // Rows per page: three pages of rows and the pad test with none, none over
-// ten rows, the new rows where the plan puts them
+// eleven rows, the new rows where the plan puts them
 func TestSettingsPages(t *testing.T) {
 	pages := map[int][]string{}
 	for _, r := range settingsRows(DefaultConfig()) {
 		pages[r.page] = append(pages[r.page], r.key)
 	}
 	want := map[int][]string{
-		pageLook: {"theme", "key_style", "key_shadow", "opacity", "position", "scale", "key_hints", "legend", "follow_caps_lock",
-			"layout"},
+		pageLook: {"theme", "key_style", "key_shadow", "opacity", "scale", "position", "margin", "key_hints", "legend",
+			"layout", "padding"},
 		pagePad:   {"controller", "nav_curve", "deadzone", "long_press_ms", "mode_hold_ms", "repeat_delay_ms", "repeat_rate_ms"},
 		pageMouse: {"mouse", "sensitivity", "curve"},
 		pageButtons: {"press", "close", "backspace", "space", "shift", "enter", "left_click", "right_click", "position_toggle",

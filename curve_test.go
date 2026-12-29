@@ -2,8 +2,10 @@ package main
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Curve 0 is linear, full tilt is unchanged, a small tilt gets slower the stronger the curve
@@ -176,5 +178,22 @@ func TestStickTiltFullDeadzone(t *testing.T) {
 		if got := stickTilt(m, 1); got != 0 {
 			t.Errorf("deadzone 1, m=%.1f: tilt %v, want 0", m, got)
 		}
+	}
+}
+
+// A held direction's moves are marked: the first one is a push, the rest repeats
+func TestNavRepeatMarked(t *testing.T) {
+	gp := padWithEvents(t, 10, [3]int32{evdevEV_ABS, ABS_HAT0Y, 1})
+	var got []bool
+	for range 3 {
+		for _, a := range gp.ReadEvents() {
+			if a.Type == ActionNavigate && a.DY == 1 {
+				got = append(got, a.Repeat)
+			}
+		}
+		gp.dpadY.LastMove = gp.dpadY.LastMove.Add(-time.Second) // the next repeat is due
+	}
+	if !slices.Equal(got, []bool{false, true, true}) {
+		t.Errorf("repeats %v, want a push and two repeats", got)
 	}
 }

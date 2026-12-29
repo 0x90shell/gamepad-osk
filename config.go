@@ -412,9 +412,9 @@ func writeINI(w io.Writer, cfg Config) error {
 
 	b.WriteString("[keys]\n")
 	b.WriteString(line(kvf("unit_size", cfg.Keys.UnitSize), "0 = auto-scale, or fixed pixel size (40-1000)"))
-	b.WriteString(line(kvf("padding", cfg.Keys.Padding), "pixels between keys (0-100)"))
+	b.WriteString(line(kvf("padding", cfg.Keys.Padding), "pixels between keys (0-20)"))
 	b.WriteString(line(kvf("scale", cfg.Keys.Scale), "percentage of screen width (30-100)"))
-	b.WriteString(line(kvf("repeat_delay_ms", cfg.Keys.RepeatDelayMs), "ms before key repeat starts (100-2000)"))
+	b.WriteString(line(kvf("repeat_delay_ms", cfg.Keys.RepeatDelayMs), "ms before key repeat starts (200-2000)"))
 	b.WriteString(line(kvf("repeat_rate_ms", cfg.Keys.RepeatRateMs), "ms between repeats (20-500)"))
 	b.WriteString(line(kvf("follow_caps_lock", cfg.Keys.FollowCapsLock), "follow a physical Caps Lock (false = send letters as shown)"))
 	b.WriteString(line(kv("layout", cfg.Keys.Layout), "us, gb, de or fr; set the desktop to the same layout"))
@@ -1270,9 +1270,9 @@ var configRules = []configRule{
 			return strconv.Itoa(c.Keys.UnitSize)
 		},
 	},
-	rangeRule("padding", 0, 100, func(c *Config) *int { return &c.Keys.Padding }),
+	clampRule("padding", 0, 20, func(c *Config) *int { return &c.Keys.Padding }),
 	rangeRule("scale", 30, 100, func(c *Config) *int { return &c.Keys.Scale }),
-	rangeRule("repeat_delay_ms", 100, 2000, func(c *Config) *int { return &c.Keys.RepeatDelayMs }),
+	clampRule("repeat_delay_ms", 200, 2000, func(c *Config) *int { return &c.Keys.RepeatDelayMs }),
 	rangeRule("repeat_rate_ms", 20, 500, func(c *Config) *int { return &c.Keys.RepeatRateMs }),
 	{
 		bad: func(c Config) bool { l := c.Keys.Layout; return l != "" && !slices.Contains(layoutNames, l) },

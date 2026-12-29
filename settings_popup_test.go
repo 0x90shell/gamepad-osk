@@ -97,6 +97,10 @@ func TestListPopup(t *testing.T) {
 	if s.popup.sel != n-1 {
 		t.Errorf("up from the first: item %d, want the last", s.popup.sel)
 	}
+	s.apply(settingsInput{dy: 1, held: true})
+	if s.popup.sel != n-1 {
+		t.Errorf("down held on the last: item %d, want it stays", s.popup.sel)
+	}
 	s.press(ctlSave)
 	if s.popup == nil {
 		t.Error("Start closed the list")
@@ -283,19 +287,19 @@ func TestCloseWithPopup(t *testing.T) {
 }
 
 func TestPopupTop(t *testing.T) {
-	for _, tc := range []struct{ sel, n, want int }{{0, 90, 0}, {4, 90, 0}, {5, 90, 1}, {89, 90, 81}, {85, 90, 81}, {3, 4, 0}, {10, 11, 2}} {
+	for _, tc := range []struct{ sel, n, want int }{{0, 90, 0}, {5, 90, 0}, {6, 90, 1}, {89, 90, 80}, {85, 90, 80}, {3, 4, 0}, {10, 11, 1}} {
 		if got := popupTop(tc.sel, tc.n); got != tc.want {
 			t.Errorf("popupTop(%d, %d) = %d, want %d", tc.sel, tc.n, got, tc.want)
 		}
 	}
 }
 
-// Width and Position show the keyboard to scale on a small screen; other rows show it as large as fits
+// Width, Position and Edge Gap show the keyboard to scale on a small screen; other rows show it as large as fits
 func TestOnScreen(t *testing.T) {
 	s := newSettingsState(DefaultConfig())
 	for _, r := range s.pageRows() {
 		focusRow(t, s, r.key)
-		if want := r.key == "scale" || r.key == "position"; s.onScreen() != want {
+		if want := r.key == "scale" || r.key == "position" || r.key == "margin"; s.onScreen() != want {
 			t.Errorf("%s: on a small screen %v, want %v", r.key, s.onScreen(), want)
 		}
 	}
@@ -304,15 +308,25 @@ func TestOnScreen(t *testing.T) {
 		t.Fatalf("screen %v", screen)
 	}
 	for _, pct := range []int32{30, 50, 100} {
-		at := onScreenAt(3840*pct/100, 800*pct/100, 3840, screen, false)
+		at := onScreenAt(3840*pct/100, 800*pct/100, 3840, 0, screen, false)
 		if d := at.W - screen.W*pct/100; d < -1 || d > 1 || at.Y+at.H != screen.Y+screen.H || !screen.contains(at) {
 			t.Errorf("%d %%: %v on %v", pct, at, screen)
 		}
-		if top := onScreenAt(3840*pct/100, 800*pct/100, 3840, screen, true); top.Y != screen.Y || top.H != at.H {
+		if top := onScreenAt(3840*pct/100, 800*pct/100, 3840, 0, screen, true); top.Y != screen.Y || top.H != at.H {
 			t.Errorf("%d %% at the top: %v", pct, top)
 		}
 	}
-	if at := onScreenAt(100, 100, 0, screen, false); at.W != 0 {
+	// the screen is 800 wide for 3840: a gap of 192 is 40, and a huge one stops at the far edge
+	for _, tc := range []struct {
+		margin int32
+		top    bool
+		y      int32
+	}{{192, false, screen.Y + screen.H - 83 - 40}, {192, true, screen.Y + 40}, {10000, false, screen.Y}, {10000, true, screen.Y + screen.H - 83}} {
+		if at := onScreenAt(1920, 400, 3840, tc.margin, screen, tc.top); at.Y != tc.y || !screen.contains(at) {
+			t.Errorf("margin %d, top %v: %v, want y %d", tc.margin, tc.top, at, tc.y)
+		}
+	}
+	if at := onScreenAt(100, 100, 0, 0, screen, false); at.W != 0 {
 		t.Errorf("no monitor width: %v", at)
 	}
 }

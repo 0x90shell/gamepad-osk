@@ -472,7 +472,7 @@ func (w *settingsWindow) inputLoop() {
 				}
 				switch a.Type { //nolint:exhaustive // raw mode: the reader sends only these two
 				case ActionNavigate:
-					ins = append(ins, settingsInput{dx: a.DX, dy: a.DY, fine: router != nil && router.fine})
+					ins = append(ins, settingsInput{dx: a.DX, dy: a.DY, held: a.Repeat, fine: router != nil && router.fine})
 				case ActionButton:
 					if router != nil {
 						leave = test.button(a.Code, a.Pressed, time.Now()) || leave

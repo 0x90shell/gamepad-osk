@@ -18,11 +18,13 @@ Open it with `gamepad-osk --settings`, or hold the Theme key. It works with the 
 
 - If you put Type (`press`) on B, A and B trade places.
 - If the pad drops out, connect it again to go on, or press Esc to close the window. Closing it that way loses unsaved changes.
-- `opacity` can't go below 0.5. A lower value in your config counts as 0.5.
+- Up on the top row goes to the bottom row, and down on the bottom row to the top. Holding the direction stops at the end.
+- A value past a limit counts as the nearest one allowed: `opacity` 0.5 to 1, `padding` 0 to 20, `repeat_delay_ms` 200 to 2000.
+- The Edge Gap slider (`margin`) stops at 200 pixels unless your config already has more. For more, edit the file.
 - Saving writes only what you changed and restarts the running keyboard.
 - On the Pad Test page, hold B or press LB and RB together to leave.
 - If the file changed while the window was open, choose Keep Mine or Use File.
-- Not in the window, so edit the file: `margin`, `panel_avoid`, `unit_size`, `padding`, `device`, `grab`, `swap_xy`, `swap_ab`, `accents`, `combo_period_ms`, and any toggle combo beyond the four it offers.
+- Not in the window, so edit the file: `panel_avoid`, `unit_size`, `follow_caps_lock`, `device`, `grab`, `swap_xy`, `swap_ab`, `accents`, `combo_period_ms`, and any toggle combo beyond the four it offers.
 
 ## Which file is used
 

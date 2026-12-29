@@ -13,8 +13,8 @@ func TestSettingsStatePages(t *testing.T) {
 	if s.page != pageLook || s.focused().key != "theme" {
 		t.Fatalf("opens on page %d row %s", s.page, s.focused().key)
 	}
-	s.navigate(0, 1, false)
-	s.navigate(0, 1, false)
+	s.navigate(0, 1, false, false)
+	s.navigate(0, 1, false, false)
 	s.control(ctlNextPage, false)
 	if s.page != pageColors || s.focused().key != "theme" {
 		t.Fatalf("next page: page %d focus %q, want Colors on its first row", s.page, s.focused().key)
@@ -36,42 +36,51 @@ func TestSettingsStatePages(t *testing.T) {
 	if s.page != pageLook {
 		t.Errorf("after the last page: %d, want Look", s.page)
 	}
+	last := len(s.pageRows()) - 1
 	for range 20 {
-		s.navigate(0, -1, false)
+		s.apply(settingsInput{dy: -1, held: true})
 	}
 	if s.focus[s.page] != 0 {
-		t.Errorf("up past the top: row %d", s.focus[s.page])
+		t.Errorf("up held past the top: row %d", s.focus[s.page])
+	}
+	s.apply(settingsInput{dy: -1})
+	if s.focus[s.page] != last {
+		t.Errorf("up on the top row: row %d, want the last, %d", s.focus[s.page], last)
+	}
+	s.apply(settingsInput{dy: 1})
+	if s.focus[s.page] != 0 {
+		t.Errorf("down on the last row: row %d, want the first", s.focus[s.page])
 	}
 	for range 20 {
-		s.navigate(0, 1, false)
+		s.apply(settingsInput{dy: 1, held: true})
 	}
-	if s.focus[s.page] != len(s.pageRows())-1 {
-		t.Errorf("down past the end: row %d of %d", s.focus[s.page], len(s.pageRows()))
+	if s.focus[s.page] != last {
+		t.Errorf("down held past the end: row %d, want %d", s.focus[s.page], last)
 	}
 }
 
 func TestSettingsStateChange(t *testing.T) {
 	s := newSettingsState(DefaultConfig())
-	s.navigate(1, 0, false)
+	s.navigate(1, 0, false, false)
 	if s.cfg.Theme.Name == s.orig.Theme.Name || !s.changed() {
 		t.Error("right on Theme did not change it")
 	}
-	s.navigate(-1, 0, false)
+	s.navigate(-1, 0, false, false)
 	if s.changed() {
 		t.Error("one step back: still changed")
 	}
 	s.focus[pageLook] = slices.IndexFunc(s.pageRows(), func(r settingsRow) bool { return r.key == "opacity" })
 	s.cfg.Window.Opacity = 0.8
-	s.navigate(1, 0, true)
+	s.navigate(1, 0, true, false)
 	if s.cfg.Window.Opacity != 0.81 {
 		t.Errorf("fine step: %v", s.cfg.Window.Opacity)
 	}
-	s.navigate(1, 0, false)
+	s.navigate(1, 0, false, false)
 	if s.cfg.Window.Opacity != 0.85 {
 		t.Errorf("step: %v", s.cfg.Window.Opacity)
 	}
 	s.note = noChangesNote
-	s.navigate(1, 0, false)
+	s.navigate(1, 0, false, false)
 	if s.note != "" {
 		t.Error("the note stays after a change")
 	}
@@ -90,8 +99,8 @@ func TestSettingsStateMoved(t *testing.T) {
 	if !s.moved["close"] || s.moved["press"] {
 		t.Errorf("after press a->b: moved %v, want close only", s.moved)
 	}
-	s.focus[pageButtons] = 2 // backspace, on x
-	s.navigate(-1, 0, false) // backspace to b? to the button before x
+	s.focus[pageButtons] = 2        // backspace, on x
+	s.navigate(-1, 0, false, false) // backspace to b? to the button before x
 	if len(s.moved) < 2 || !s.moved["close"] {
 		t.Errorf("after a second swap: moved %v, want both kept", s.moved)
 	}
@@ -284,7 +293,7 @@ func TestSettingsFooter(t *testing.T) {
 func TestSettingsLayout(t *testing.T) {
 	for _, sz := range [][2]int32{{1280, 720}, {1366, 768}, {1920, 1080}, {3840, 2160}, {800, 480}} {
 		u, w, h := settingsSize(sz[0], sz[1])
-		if u < 18 || h > sz[1]*9/10+1 && u > 18 || w > sz[0] || h > sz[1] {
+		if u < 18 || h > sz[1]*19/20+1 && u > 18 || w > sz[0] || h > sz[1] {
 			t.Errorf("%v: unit %d, window %dx%d", sz, u, w, h)
 			continue
 		}

@@ -72,29 +72,31 @@ func fitPreview(w, h int32, box irect) irect {
 	return irect{box.X + (box.W-fw)/2, box.Y + (box.H-fh)/2, fw, fh}
 }
 
-// screenBox is the small screen the Width and Position rows show, as large as fits in box.
+// screenBox is the small screen the Width, Position and Edge Gap rows show, as large as fits in box.
 // Its height only has to look like a screen, so 16:9 does for every monitor.
 func screenBox(box irect) irect { return fitPreview(1<<14, 9<<10, box) }
 
-// onScreenAt places a w x h keyboard to scale on a small screen that stands for one monW wide
-func onScreenAt(w, h, monW int32, screen irect, top bool) irect {
+// onScreenAt places a w x h keyboard to scale on a small screen that stands for one monW wide,
+// margin from its edge and never off it
+func onScreenAt(w, h, monW, margin int32, screen irect, top bool) irect {
 	if monW <= 0 {
 		return irect{screen.X, screen.Y, 0, 0}
 	}
 	s := float64(screen.W) / float64(monW)
 	kw := min(screen.W, int32(math.Round(float64(w)*s)))
 	kh := min(screen.H, int32(math.Round(float64(h)*s)))
-	at := irect{screen.X + (screen.W-kw)/2, screen.Y, kw, kh}
+	gap := int32(math.Round(min(float64(margin)*s, float64(screen.H-kh))))
+	at := irect{screen.X + (screen.W-kw)/2, screen.Y + gap, kw, kh}
 	if !top {
-		at.Y += screen.H - kh
+		at.Y = screen.Y + screen.H - kh - gap
 	}
 	return at
 }
 
 // place is where the picture goes in box
-func (p *preview) place(box irect, top bool) irect {
+func (p *preview) place(box irect, win WindowConfig) irect {
 	if p.key.screen {
-		return onScreenAt(p.w, p.h, p.key.monW, screenBox(box), top)
+		return onScreenAt(p.w, p.h, p.key.monW, int32(win.Margin), screenBox(box), win.Position == "top") //nolint:gosec // G115: margin fits in int32
 	}
 	return fitPreview(p.w, p.h, box)
 }
@@ -105,7 +107,7 @@ func (s *settingsState) onScreen() bool {
 		return false
 	}
 	key := s.focused().key
-	return key == "scale" || key == "position"
+	return key == "scale" || key == "position" || key == "margin"
 }
 
 // halvings is how many times to halve a w-wide picture before one linear
@@ -198,7 +200,7 @@ func (p *preview) update(k previewKey) bool {
 	if p.dump != "" {
 		dumpTarget(p.sdl, p.dump)
 	}
-	p.shrink(p.place(irect{0, 0, k.boxW, k.boxH}, false).W)
+	p.shrink(p.place(irect{0, 0, k.boxW, k.boxH}, WindowConfig{}).W)
 	SDL3SetRenderTarget(p.sdl, nil)
 	Debugf("Preview: %dx%d unit=%d legend=%d pad=%q", w, h, unit, rows, k.pad.detected)
 	return true
@@ -231,7 +233,7 @@ func (p *preview) shrink(want int32) {
 // draw shows the picture in box at the window's opacity, over a checker when see-through
 func (p *preview) draw(box irect, win WindowConfig, u int32, border Color) {
 	opacity := win.Opacity
-	dst := p.place(box, win.Position == "top")
+	dst := p.place(box, win)
 	if p.small == nil || dst.W <= 0 || dst.H <= 0 {
 		return
 	}

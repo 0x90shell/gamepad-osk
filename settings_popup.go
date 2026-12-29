@@ -115,7 +115,7 @@ func (s *settingsState) popupInput(in settingsInput) {
 			return
 		}
 		n := len(p.row.choices(&s.cfg))
-		s.popupMove((p.sel + in.dy + n) % n)
+		s.popupMove(stepRow(p.sel, in.dy, n, in.held))
 	case ctlSave, ctlLeaveTest:
 	}
 }

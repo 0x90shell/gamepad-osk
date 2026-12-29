@@ -18,7 +18,7 @@ func (r irect) overlaps(o irect) bool {
 }
 
 // settingsMaxRows is the longest page
-const settingsMaxRows = 10
+const settingsMaxRows = 11
 
 // settingsUnits is the window height in row units: title, tabs, the rows, the help line,
 // the preview and the footer; settingsPads the gaps between them
@@ -34,9 +34,9 @@ const settingsMaxCols = 20
 func settingsPad(u int32) int32 { return max32(4, u/10) }
 
 // settingsSize picks the row unit and window size from the display's usable
-// area: 90 % of its height, to read from a couch, and no wider than 90 % of it
+// area: 95 % of its height, to read from a couch, and no wider than 90 % of it
 func settingsSize(usableW, usableH int32) (u, w, h int32) {
-	h = usableH * 9 / 10
+	h = usableH * 19 / 20
 	u = min(max((h*10)/(settingsUnits*10+settingsPads), 18), 200)
 	for u > 18 && settingsUnits*u+settingsPads*settingsPad(u) > h {
 		u-- // the smallest pads are more than a tenth of a row
@@ -91,7 +91,7 @@ func layoutSettings(w, h, u int32, tabs int) settingsLayout {
 }
 
 // dialogMaxLines is how many text lines a dialog shows over the rows
-const dialogMaxLines = settingsMaxRows - 2
+const dialogMaxLines = settingsMaxRows - 3
 
 // dialogLineH is the height of one dialog text line: closer than the rows
 func dialogLineH(u int32) int32 { return u * 3 / 5 }
