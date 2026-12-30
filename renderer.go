@@ -151,6 +151,7 @@ type fonts struct {
 // iconFonts are Promptfont at iconPct percent of fontGlyph, shoulders larger; nil without it
 type iconFonts struct {
 	fontIcon, fontShoulder *Font
+	fontSmallIcon          *Font // the legend's smallIcons
 	iconPct                int
 	faceInk                int32 // buttonInk, measured when the icon fonts open
 }
@@ -164,9 +165,18 @@ const (
 
 // Bumper icons have half the ink height of face buttons. shoulderBoost brings them near it: at the
 // full height they look too big, being wide
-var shoulderIcons = map[string]bool{"↘": true, "↙": true, "↰": true, "↱": true, "↜": true, "↝": true}
+var shoulderIcons = map[string]bool{"↘": true, "↙": true, "↰": true, "↱": true, "↜": true, "↝": true,
+	iconLStick: true, iconRStick: true}
 
-const shoulderBoost = 1.75
+// smallIcons look small beside the others, so the legend draws them larger: the PlayStation stick clicks and
+// the Start and Select with their word under them
+var smallIcons = map[string]bool{"⇯": true, "⇰": true, "⇸": true, "⇷": true}
+
+const (
+	shoulderBoost       = 1.75
+	legendShoulderBoost = 1.55 // beside words the wide icons look larger
+	legendSmallBoost    = 1.2
+)
 
 // fontPaths finds the label font and Promptfont once: the settings preview
 // opens fonts again at each key size, and a search may run fc-match
@@ -222,8 +232,8 @@ func openFonts(unitSize int32) (fonts, error) {
 	f := fonts{font: font, fontSmall: fontSmall, fontGlyph: fontGlyph, fontBadge: fontBadge,
 		hasPromptfont: hasPromptfont, promptPath: p, glyphSize: glyphSize}
 	if hasPromptfont {
-		f.iconFonts = f.openIcons(iconPctMax)
-		f.legendIcons = f.iconFonts
+		f.iconFonts = f.openIcons(iconPctMax, false)
+		f.legendIcons = f.openIcons(iconPctMax, true)
 	}
 	return f, nil
 }
@@ -253,23 +263,29 @@ func smallFontPts(unit int32) (small, badge int32) {
 }
 
 // openIcons opens the icon fonts at pct percent of the glyph font. If either fails, neither is kept.
-func (f *fonts) openIcons(pct int) iconFonts {
+func (f *fonts) openIcons(pct int, legend bool) iconFonts {
 	size := float64(f.glyphSize) * float64(pct) / 100
+	boost, small := shoulderBoost, 1.0
+	if legend {
+		boost, small = legendShoulderBoost, legendSmallBoost
+	}
 	icon, err1 := TTF3OpenFont(f.promptPath, float32(size))
-	shoulder, err2 := TTF3OpenFont(f.promptPath, float32(size*shoulderBoost))
-	if err1 != nil || err2 != nil {
+	shoulder, err2 := TTF3OpenFont(f.promptPath, float32(size*boost))
+	smallIcon, err3 := TTF3OpenFont(f.promptPath, float32(size*small))
+	if err1 != nil || err2 != nil || err3 != nil {
 		TTF3CloseFont(icon)
 		TTF3CloseFont(shoulder)
-		icon, shoulder = nil, nil
+		TTF3CloseFont(smallIcon)
+		icon, shoulder, smallIcon = nil, nil, nil
 	}
-	set := iconFonts{fontIcon: icon, fontShoulder: shoulder, iconPct: pct}
+	set := iconFonts{fontIcon: icon, fontShoulder: shoulder, fontSmallIcon: smallIcon, iconPct: pct}
 	t := *f
 	t.iconFonts = set
 	set.faceInk = inkHeight(t.iconFont(faceButtonGlyph), []rune(faceButtonGlyph)[0])
 	return set
 }
 
-// setLegendPct sizes the legend's icons; the keys' icons keep iconPctMax, whose fonts it shares.
+// setLegendPct sizes the legend's icons; the keys' icons keep iconPctMax.
 // Text is cached by font: after NewRenderer, flush the text cache (the
 // settings preview does).
 func (f *fonts) setLegendPct(pct int) {
@@ -277,19 +293,13 @@ func (f *fonts) setLegendPct(pct int) {
 		return
 	}
 	f.closeLegendIcons()
-	if pct == iconPctMax {
-		f.legendIcons = f.iconFonts
-		return
-	}
-	f.legendIcons = f.openIcons(pct)
+	f.legendIcons = f.openIcons(pct, true)
 }
 
-// closeLegendIcons closes the legend's icon fonts unless they are the keys'
 func (f *fonts) closeLegendIcons() {
-	if f.legendIcons.fontIcon != f.fontIcon {
-		TTF3CloseFont(f.legendIcons.fontIcon)
-		TTF3CloseFont(f.legendIcons.fontShoulder)
-	}
+	TTF3CloseFont(f.legendIcons.fontIcon)
+	TTF3CloseFont(f.legendIcons.fontShoulder)
+	TTF3CloseFont(f.legendIcons.fontSmallIcon)
 	f.legendIcons = iconFonts{}
 }
 
@@ -304,6 +314,9 @@ func (f fonts) iconFont(icon string) *Font {
 	font := f.fontIcon
 	if shoulderIcons[icon] {
 		font = f.fontShoulder
+	}
+	if smallIcons[icon] {
+		font = f.fontSmallIcon
 	}
 	if font == nil {
 		return f.fontGlyph
@@ -912,7 +925,7 @@ func (r *Renderer) drawHint(items []HintItem, minX, maxX int32, optional bool) {
 	icon := func(glyph string, c Color) part {
 		p := part{icon: glyph, iconC: c}
 		if rs := []rune(glyph); len(rs) == 1 {
-			if ink, ok := TTF3GlyphInk(r.iconFont(glyph), rs[0]); ok {
+			if ink, ok := iconInk(r.iconFont(glyph), rs[0]); ok {
 				p.iconW = (ink.MaxX - ink.MinX) * inkScale(ink.MaxY-ink.MinY, iconMax)
 				return p
 			}
@@ -1014,6 +1027,11 @@ func (f fonts) legendMeasure(unit int32) legendMeasure {
 		chip: func(b KeyBadge) int32 {
 			if f.hasPromptfont && b.Icon != "" {
 				w, _ := TTF3GetStringSize(f.iconFont(b.Icon), b.Icon)
+				if b.Icon == iconLStick || b.Icon == iconRStick { // wide blank sides
+					if ink, ok := iconInk(f.iconFont(b.Icon), []rune(b.Icon)[0]); ok {
+						w = int32(ink.MaxX-ink.MinX) + 2
+					}
+				}
 				return w
 			}
 			tw, _ := TTF3GetStringSize(f.fontBadge, f.drawable(f.fontBadge, b.Label))
@@ -1192,27 +1210,59 @@ func (r *Renderer) renderIconMax(icon string, color Color, rect FRect, align Tex
 	r.renderIconOn(icon, color, Color{}, rect, align, maxH)
 }
 
+// iconInk is an icon's ink. Promptfont's L and R sticks report a taller box
+// than they draw, each to another side: the stick with no letter has the same ring.
+func iconInk(font *Font, r rune) (GlyphInk, bool) {
+	if r == '⇋' || r == '⇌' {
+		r = '⇍'
+	}
+	return TTF3GlyphInk(font, r)
+}
+
+// wordDrop is how far down Start and Select go for their button, not the word
+// under it, to be level with the other icons; never out of a line h tall
+func wordDrop(icon string, inkH, h float32) float32 {
+	if icon != "⇸" && icon != "⇷" {
+		return 0
+	}
+	return max(0, min(inkH*0.17, (h-inkH)/2)) // the word and its gap are a third of the ink
+}
+
 // renderIconOn is renderIconMax over a disc in under (none when under is zero)
 func (r *Renderer) renderIconOn(icon string, color, under Color, rect FRect, align TextAlign, maxH float32) {
 	font := r.iconFont(icon)
-	rs := []rune(icon)
-	ink, ok := GlyphInk{}, len(rs) == 1
-	if ok {
-		ink, ok = TTF3GlyphInk(font, rs[0])
-	}
-	if !ok {
-		r.renderText(font, icon, color, rect, align)
-		return
-	}
 	entry := r.cachedText(font, icon, color)
 	if entry.tex == nil {
 		return
 	}
-	dst, disc := iconRects(rect, entry.w, entry.h, float32(TTF3FontAscent(font)), ink, align, maxH)
+	dst, disc, ok := placeIcon(font, icon, entry.w, entry.h, rect, align, maxH)
+	if !ok {
+		r.renderText(font, icon, color, rect, align)
+		return
+	}
 	if under.A > 0 {
 		r.fillDisc(disc, under)
 	}
 	SDL3RenderTexture(r.renderer, entry.tex, nil, &dst)
+}
+
+// placeIcon is where an icon's w x h texture and the disc under it go in rect;
+// not ok when the icon has no ink to go by
+func placeIcon(font *Font, icon string, w, h float32, rect FRect, align TextAlign, maxH float32) (dst, disc FRect, ok bool) {
+	rs := []rune(icon)
+	if len(rs) != 1 {
+		return dst, disc, false
+	}
+	ink, ok := iconInk(font, rs[0])
+	if !ok {
+		return dst, disc, false
+	}
+	if align == AlignCenter {
+		inkH := ink.MaxY - ink.MinY
+		rect.Y += wordDrop(icon, inkH*inkScale(inkH, maxH), rect.H)
+	}
+	dst, disc = iconRects(rect, w, h, float32(TTF3FontAscent(font)), ink, align, maxH)
+	return dst, disc, true
 }
 
 // iconRects is where an icon's texture goes and the disc under it, at the same scale
@@ -1322,7 +1372,7 @@ func (r *Renderer) Destroy() {
 
 func (f fonts) closeFonts() {
 	f.closeLegendIcons()
-	for _, font := range []*Font{f.font, f.fontSmall, f.fontGlyph, f.fontBadge, f.fontIcon, f.fontShoulder,
+	for _, font := range []*Font{f.font, f.fontSmall, f.fontGlyph, f.fontBadge, f.fontIcon, f.fontShoulder, f.fontSmallIcon,
 		f.fontDlgTitle, f.fontDlgMsg, f.fontDlgBtn, f.fontBanner} {
 		if font != nil {
 			TTF3CloseFont(font)

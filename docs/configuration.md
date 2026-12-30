@@ -15,6 +15,7 @@ Open it with `gamepad-osk --settings`, or hold the Theme key. It works with the 
 | Change page | LB / RB or Select |
 | Fine slider steps | Hold X |
 | Save | Start |
+| Put this page back as saved (asks first) | Y |
 
 - If you put Type (`press`) on B, A and B trade places.
 - If the pad drops out, connect it again to go on, or click the window (or run `gamepad-osk --toggle`) to close it. Closing it that way loses unsaved changes.

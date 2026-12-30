@@ -70,6 +70,9 @@ func TestModeHoldHint(t *testing.T) {
 	l.closeDown()
 	l.advance(modeHintMs - 1)
 	app.checkTimers()
+	if modeHintMs < 100 || modeHintMs > 200 {
+		t.Errorf("the hint shows after %d ms, want after a quick tap and at once", modeHintMs)
+	}
 	if kb.ModeHold || kb.KeyHint() != nil && kb.KeyHint()[0].Text == "B" {
 		t.Fatal("hint shown before modeHintAfter")
 	}

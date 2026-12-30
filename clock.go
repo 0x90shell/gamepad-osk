@@ -38,8 +38,8 @@ func clockMask(size int32, steps int) []uint8 {
 					if angle < 0 {
 						angle += 2 * math.Pi
 					}
-					minute := math.Abs(dx) <= stroke/2 && dy <= 0 && -dy <= 0.6*inner
-					hour := math.Abs(dy) <= stroke/2 && dx >= 0 && dx <= 0.45*inner
+					minute := math.Abs(dx) <= stroke/2 && dy <= 0 && -dy <= 0.8*inner
+					hour := math.Abs(dy) <= stroke/2 && dx >= 0 && dx <= 0.6*inner
 					hand := hands && (minute || hour)
 					if angle < pie || hand {
 						in++

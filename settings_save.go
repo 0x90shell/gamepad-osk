@@ -153,7 +153,7 @@ func (s *settingsState) dialogInput(in settingsInput) {
 		s.pick(d.choices[len(d.choices)-1])
 	case ctlNone:
 		d.sel = min(max(d.sel+in.dx, 0), len(d.choices)-1)
-	case ctlPrevPage, ctlNextPage, ctlSave, ctlLeaveTest:
+	case ctlPrevPage, ctlNextPage, ctlSave, ctlRevert, ctlLeaveTest:
 	}
 }
 
@@ -181,6 +181,8 @@ func (s *settingsState) pick(choice string) {
 		s.closeNext = !saved && s.dialog != nil && s.dialog.kind == dialogConflict
 	case discardChoice:
 		s.closing = true
+	case revertChoice:
+		s.revertPage()
 	}
 	if s.dialog == nil || s.dialog.kind != dialogConflict {
 		s.closeNext = false // the close waits only on that conflict

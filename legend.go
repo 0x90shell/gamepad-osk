@@ -12,8 +12,8 @@ type LegendItem struct {
 
 // Stick and d-pad icons, same for every pad
 const (
-	iconLStick = "⇱"
-	iconRStick = "⇲"
+	iconLStick = "⇋"
+	iconRStick = "⇌"
 	iconDpad   = "⇎"
 	textDpad   = "✛"
 	textUpDown = "▲▼"

@@ -438,6 +438,9 @@ func TestClockMask(t *testing.T) {
 	if at(empty, size/2, size/2-4) < 128 || at(empty, size/2+2, size/2) < 128 {
 		t.Error("no hands up and right from the center")
 	}
+	if at(empty, size/2, size/2-7) < 128 || at(empty, size/2+4, size/2) < 128 || at(empty, size/2+7, size/2) != 0 {
+		t.Error("want a minute hand near the ring and a shorter hour hand")
+	}
 	if at(empty, 7, 16) != 0 {
 		t.Error("an empty clock has a pie")
 	}

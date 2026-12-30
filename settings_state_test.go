@@ -287,14 +287,20 @@ func TestSettingsFooter(t *testing.T) {
 		}
 		return out
 	}
-	if got := settingsFooter("a", "b", true); got[0].text != "Change" || got[len(got)-1].text != "Fine" ||
+	if got := settingsFooter("a", "b", true, false); got[0].text != "Change" || got[len(got)-1].text != "Fine" ||
 		!got[len(got)-1].arrows || got[len(got)-1].places[0] != "x" || slices.ContainsFunc(got[:len(got)-1], func(it footerItem) bool { return it.arrows }) {
 		t.Errorf("pad with west: %+v, want X with the arrows for Fine last", got)
 	}
-	if got := names(settingsFooter("a", "b", false)); slices.Contains(got, "Fine") {
+	if got := names(settingsFooter("a", "b", false, false)); slices.Contains(got, "Fine") {
 		t.Errorf("pad without west: %v", got)
 	}
-	if it := settingsFooter("b", "a", true); it[0].places[0] != "b" || it[1].places[0] != "a" {
+	if got := names(settingsFooter("a", "b", true, true)); !slices.Contains(got, "Revert") {
+		t.Errorf("something to revert: %v", got)
+	}
+	if got := names(settingsFooter("a", "b", true, false)); slices.Contains(got, "Revert") {
+		t.Errorf("nothing to revert: %v", got)
+	}
+	if it := settingsFooter("b", "a", true, false); it[0].places[0] != "b" || it[1].places[0] != "a" {
 		t.Errorf("Type on b: %+v", it[:2])
 	}
 }
@@ -587,6 +593,116 @@ func TestSettingsWindowFront(t *testing.T) {
 		w.handleEvent(sdlEvent{Type: sdlEventFocusLost}, st, rend)
 		if w.focused.Load() != overlay {
 			t.Errorf("overlay %v: has the pad %v after the focus went", overlay, w.focused.Load())
+		}
+	}
+}
+
+// Every key the window can save is on a page, so Revert reaches it
+func TestEveryKeyHasAPage(t *testing.T) {
+	s := newSettingsState(DefaultConfig())
+	for _, k := range settingsKeys {
+		n := 0
+		for s.page = range pageLabels {
+			if s.pageHas(configChange{k.section, k.key, ""}) {
+				n++
+			}
+		}
+		want := 1
+		if k.section == "theme" && k.key == "name" {
+			want = 2 // Look and Colors
+		}
+		if n != want {
+			t.Errorf("%s.%s is on %d pages, want %d", k.section, k.key, n, want)
+		}
+	}
+}
+
+// Revert asks, puts back the shown page only, and leaves the window open
+func TestRevertPage(t *testing.T) {
+	orig := DefaultConfig()
+	s := newSettingsState(orig)
+	s.control(ctlRevert, false)
+	if s.dialog != nil {
+		t.Fatal("asks with nothing to revert")
+	}
+	s.cfg.Keys.Scale, s.cfg.Window.Opacity, s.cfg.Mouse.Sensitivity, s.cfg.Mouse.Enabled = 40, 0.6, 3, false
+	assignButton(&s.cfg.Gamepad.Buttons, "backspace", "y")
+	s.moved["space"] = true
+	edited := s.cfg
+
+	s.page = pagePad
+	s.control(ctlRevert, false)
+	if s.dialog != nil {
+		t.Error("asks on a page with no change of its own")
+	}
+	revert := func(page int, answer settingsControl) {
+		t.Helper()
+		s.page = page
+		s.apply(settingsInput{ctl: ctlRevert})
+		if s.dialog == nil || s.dialog.title != revertTitle {
+			t.Fatalf("no question: %+v", s.dialog)
+		}
+		s.apply(settingsInput{ctl: answer})
+		if s.dialog != nil || s.closing {
+			t.Fatalf("after the answer: dialog %+v, closing %v", s.dialog, s.closing)
+		}
+	}
+	revert(pageButtons, ctlBack)
+	if !reflect.DeepEqual(s.cfg, edited) {
+		t.Error("Back changed something")
+	}
+	revert(pageButtons, ctlConfirm)
+	want := edited
+	want.Gamepad.Buttons = orig.Gamepad.Buttons
+	if !reflect.DeepEqual(s.cfg, want) || len(s.moved) != 0 {
+		t.Errorf("Buttons: %+v, moved %v; want its buttons back and the rest kept", s.cfg, s.moved)
+	}
+	revert(pageMouse, ctlConfirm)
+	want.Mouse = orig.Mouse
+	if !reflect.DeepEqual(s.cfg, want) {
+		t.Errorf("Mouse: %+v, want %+v", s.cfg.Mouse, orig.Mouse)
+	}
+	revert(pageLook, ctlConfirm)
+	if s.changed() || s.titleNote() != revertedNote {
+		t.Errorf("all pages reverted: changes %v, note %q", configChanges(s.orig, s.cfg), s.titleNote())
+	}
+}
+
+// The saved buttons can clash with a change on another page: nothing is
+// reverted, and the window says so
+func TestRevertClash(t *testing.T) {
+	orig := DefaultConfig()
+	orig.Mouse.Enabled = false
+	orig.Gamepad.Buttons.Space = "r3" // set by hand, free with the mouse off
+	if len(checkConfig(orig)) != 0 {
+		t.Fatal("the original must be valid")
+	}
+	s := newSettingsState(orig)
+	s.cfg.Gamepad.Buttons.Space, s.cfg.Mouse.Enabled = "y", true
+	if len(checkConfig(s.cfg)) != 0 {
+		t.Fatal("the edit must be valid")
+	}
+	edited := s.cfg
+	s.page = pageButtons
+	s.apply(settingsInput{ctl: ctlRevert})
+	s.apply(settingsInput{ctl: ctlConfirm})
+	if s.dialog == nil || s.dialog.title != notRevertTitle || !reflect.DeepEqual(s.cfg, edited) {
+		t.Errorf("dialog %+v, config changed %v", s.dialog, !reflect.DeepEqual(s.cfg, edited))
+	}
+}
+
+// The control line wears Button Hints at once; off keeps names
+func TestFooterBadges(t *testing.T) {
+	cfg := DefaultConfig()
+	p := GetControllerProfile(ProfileXbox360)
+	for _, tc := range []struct {
+		hints       string
+		icon, color bool
+	}{{"pad", true, false}, {"pad_color", true, true}, {"generic", true, false}, {"text", false, false}, {"off", false, false}} {
+		cfg.Theme.KeyHints = tc.hints
+		b := footerBadges(cfg, p)("a")
+		if (b.Icon != "") != tc.icon || (b.Color.A > 0) != tc.color || b.Label == "" {
+			t.Errorf("%s: %+v, want icon %v color %v and a name", tc.hints, b, tc.icon, tc.color)
 		}
 	}
 }

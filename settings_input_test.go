@@ -56,7 +56,7 @@ func TestSettingsPadPlaces(t *testing.T) {
 						pressRaw(t, gp, r, code(place), false)
 					}
 					// release-acting controls: nothing on the press, the control on the release
-					for place, want := range map[string]settingsControl{back: ctlBack, "start": ctlSave, "select": ctlNextPage} {
+					for place, want := range map[string]settingsControl{back: ctlBack, "start": ctlSave, "select": ctlNextPage, "y": ctlRevert} {
 						if got := pressRaw(t, gp, r, code(place), true); got != ctlNone {
 							t.Errorf("%s: %s down gave %v, want nothing yet", name, place, got)
 						}
@@ -72,10 +72,6 @@ func TestSettingsPadPlaces(t *testing.T) {
 					pressRaw(t, gp, r, code("x"), false)
 					if r.fine {
 						t.Errorf("%s: west let go, fine step stays", name)
-					}
-					// north does nothing
-					if got := pressRaw(t, gp, r, code("y"), true); got != ctlNone {
-						t.Errorf("%s: north gave %v", name, got)
 					}
 				}
 			}

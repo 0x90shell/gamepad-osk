@@ -22,7 +22,7 @@ These are the defaults. Change the buttons in the settings window or under `[gam
 | Theme key | Tap: next theme (with LT: previous). Hold: settings window |
 | [Toggle combo](#show-and-hide) | Show or hide |
 
-Holding B or the Theme key takes 2 seconds. `mode_hold_ms` can make it longer, up to 5000. If you let go after half a second but before that, nothing happens.
+Holding B or the Theme key takes 2 seconds. `mode_hold_ms` can make it longer, up to 5000. If you let go before that, nothing happens. Up to half a second on B and a quarter of a second on Theme still counts as a tap.
 
 The top row holds shortcuts. With LT they become F1 to F11, and Paste becomes Copy.
 

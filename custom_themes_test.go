@@ -942,3 +942,56 @@ func TestColorsPageTexts(t *testing.T) {
 		t.Errorf("%d rows, the layout draws %d", n, settingsMaxRows)
 	}
 }
+
+// Revert on Colors drops the edits and brings a deleted theme back; on Look
+// it leaves the edits alone
+func TestRevertColors(t *testing.T) {
+	s, st := colorsState(t)
+	press(t, s, "lightness", settingsInput{dx: 1})
+	if !s.save() {
+		t.Fatal("not saved")
+	}
+	saved := customThemes["custom_1"].clone()
+	st.log = nil
+	press(t, s, "lightness", settingsInput{dx: 1})
+	s.page = pageLook
+	if s.pageChanged() {
+		t.Error("a color edit counts as a change on Look")
+	}
+	s.page = pageColors
+	yes := func() {
+		s.apply(settingsInput{ctl: ctlRevert})
+		s.apply(settingsInput{ctl: ctlConfirm})
+	}
+	yes()
+	if s.changed() || !customThemes["custom_1"].equal(saved) {
+		t.Errorf("edit: changed %v, theme %v", s.changed(), customThemes["custom_1"])
+	}
+	press(t, s, "delete_theme", settingsInput{ctl: ctlConfirm})
+	yes()
+	if s.changed() || s.cfg.Theme.Name != "custom_1" || !slices.Contains(themeOrder, "custom_1") {
+		t.Errorf("deletion: changed %v, theme %q, order has it %v", s.changed(), s.cfg.Theme.Name, slices.Contains(themeOrder, "custom_1"))
+	}
+	// a deleted theme the config does not name comes back too
+	s.cfg.Theme.Name = "dark"
+	if !s.save() {
+		t.Fatal("not saved")
+	}
+	s.cfg.Theme.Name = "custom_1"
+	press(t, s, "delete_theme", settingsInput{ctl: ctlConfirm})
+	yes()
+	if s.changed() || s.cfg.Theme.Name != "dark" || !slices.Contains(themeOrder, "custom_1") {
+		t.Errorf("deletion of another theme: changed %v, theme %q, order has it %v", s.changed(), s.cfg.Theme.Name, slices.Contains(themeOrder, "custom_1"))
+	}
+	st.log = nil
+	press(t, s, "slot", settingsInput{dx: 1})
+	press(t, s, "slot", settingsInput{dx: 1})
+	press(t, s, "lightness", settingsInput{dx: 1}) // a new theme, never saved
+	yes()
+	if _, ok := Themes["custom_2"]; ok || s.changed() || s.cfg.Theme.Name != "dark" {
+		t.Errorf("new theme: still there %v, changed %v, theme %q", ok, s.changed(), s.cfg.Theme.Name)
+	}
+	if len(st.log) != 0 {
+		t.Errorf("Revert wrote %v", st.log)
+	}
+}

@@ -256,6 +256,14 @@ func (e *themeEditor) undo(name string) {
 	sortThemes()
 }
 
+// undoAll drops every unsaved edit, new theme and deletion
+func (e *themeEditor) undoAll() {
+	for _, name := range append(e.edited(), e.removed()...) {
+		e.undo(name)
+	}
+	e.slot, e.from = 0, ""
+}
+
 // unusable says which edited or newly picked theme nobody could type with, "" for none. A theme the config
 // already names does not stop the other settings from being saved.
 func (e *themeEditor) unusable(orig, cfg *Config) string {

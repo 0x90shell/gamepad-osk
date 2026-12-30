@@ -432,11 +432,14 @@ func (kb *KeyboardState) CancelLongPress() {
 	kb.HoldStep = 0
 }
 
+// themeTapMax ends a tap on Theme: after it the clock fills
+const themeTapMax = 250 * time.Millisecond
+
 // themeHoldLeft says whether Theme is let go too late for a tap: the settings
 // window was wanted, then not
 func (kb *KeyboardState) themeHoldLeft() bool {
 	return kb.LongPressActive && kb.CurrentKey().Label == themeKeyLabel &&
-		kb.longPressAt == [2]int{kb.CursorRow, kb.CursorCol} && kb.clock().Sub(kb.LongPressStart) >= holdHintAfter
+		kb.longPressAt == [2]int{kb.CursorRow, kb.CursorCol} && kb.clock().Sub(kb.LongPressStart) >= themeTapMax
 }
 
 // HoldMs is the held key's hold time: Theme's is a mode switch (the settings

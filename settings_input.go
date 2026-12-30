@@ -11,6 +11,7 @@ const (
 	ctlPrevPage
 	ctlNextPage
 	ctlSave
+	ctlRevert
 	ctlLeaveTest // the pad test's leave: back to Buttons
 )
 
@@ -41,7 +42,7 @@ func newPadRouter(g GamepadConfig, userPress string) *padRouter {
 }
 
 // button takes one raw button event. Confirm, LB and RB act on the press;
-// back, Start and Select on the release.
+// back, Start, Select and north on the release.
 func (r *padRouter) button(code uint16, pressed bool) settingsControl {
 	name := r.place[code]
 	if name == "x" {
@@ -71,6 +72,8 @@ func (r *padRouter) button(code uint16, pressed bool) settingsControl {
 		return ctlSave
 	case "select":
 		return ctlNextPage
+	case "y":
+		return ctlRevert
 	}
 	return ctlNone
 }

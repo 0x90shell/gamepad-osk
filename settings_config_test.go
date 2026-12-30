@@ -459,7 +459,7 @@ func TestOnScreenNamesTitleCase(t *testing.T) {
 	for _, it := range BuildPopupHint(cfg.Gamepad, "pad", p) {
 		names = append(names, it.Label)
 	}
-	for _, it := range append(settingsFooter("a", "b", true), noPadFooter()...) {
+	for _, it := range append(settingsFooter("a", "b", true, true), noPadFooter()...) {
 		names = append(names, it.text)
 	}
 	names = append(names, noPadTitle, buttonText("dpad_up"), unsavedNote, noChangesNote, restartingNote, savedNote, nextStartNote,

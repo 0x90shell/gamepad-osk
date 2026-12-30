@@ -24,6 +24,7 @@ type padSnapshot struct {
 	open     bool
 	profile  ControllerProfile
 	hasWest  bool
+	hasNorth bool
 	confirm  string // the pad place that confirms (a, or b when Type is on b)
 	back     string
 	pad      previewPad // what auto picks on this pad, for the preview
@@ -378,6 +379,7 @@ func (w *settingsWindow) run() error {
 		if rend.dirtyFrames > 0 {
 			ow, oh := SDL3GetRenderOutputSize(renderer)
 			l := layoutSettings(ow, oh, u, len(pageLabels))
+			_, snap.profile = previewGamepad(state.cfg, snap.pad) // the Controller row shows at once
 			s := fmt.Sprintf("%dx%d u=%d rows=%v footer=%v preview=%v", ow, oh, u, l.rows, l.footer, l.preview)
 			if state.page == pageTest {
 				pl := layoutPadTest(padTestArea(l), u)
@@ -496,7 +498,7 @@ func (w *settingsWindow) inputLoop() {
 	var test *padTest // the leave hold; it leaves only while the test is shown
 	hint := false
 	snapshot := func() padSnapshot {
-		s := padSnapshot{open: gp.Fd() >= 0, profile: gp.Profile(), hasWest: gp.HasButton("x"),
+		s := padSnapshot{open: gp.Fd() >= 0, profile: gp.Profile(), hasWest: gp.HasButton("x"), hasNorth: gp.HasButton("y"),
 			confirm: "a", back: "b", live: gp.live(), testHint: hint}
 		s.pad = gp.previewPad()
 		if router != nil {

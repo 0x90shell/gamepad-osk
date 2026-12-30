@@ -4,7 +4,9 @@ package main
 
 import (
 	"math"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -26,6 +28,11 @@ const (
 	useFileChoice   = "Use File"
 	saveChoice      = "Save"
 	discardChoice   = "Discard"
+	revertChoice    = "Revert"
+	revertTitle     = "Revert This Page?"
+	revertedNote    = "Page Reverted"
+	notRevertTitle  = "Not Reverted"
+	notRevertLine   = "The saved values clash with a change on another page."
 	backChoice      = "Back"
 	dialogPickText  = "Choose"
 	dialogBackText  = "Back"
@@ -47,6 +54,7 @@ type dialogKind int
 const (
 	dialogConflict dialogKind = iota
 	dialogUnsaved
+	dialogRevert
 	dialogError
 )
 
@@ -110,6 +118,50 @@ func (s *settingsState) focused() settingsRow { return s.pageRows()[s.focus[s.pa
 // changed says whether Save would write anything
 func (s *settingsState) changed() bool {
 	return len(configChanges(s.orig, s.cfg)) > 0 || s.colors.changed()
+}
+
+// pageHas says whether a change is to a row of the shown page. The Mouse row
+// sets two keys, and the Theme row is on two pages.
+func (s *settingsState) pageHas(ch configChange) bool {
+	key := ch.key
+	switch {
+	case ch.section == "theme" && key == "name":
+		key = "theme"
+	case ch.section == "mouse" && key == "enabled", key == "mouse_stick":
+		key = "mouse"
+	}
+	return slices.ContainsFunc(s.pageRows(), func(r settingsRow) bool { return r.key == key })
+}
+
+// pageChanged says whether the shown page has something to revert
+func (s *settingsState) pageChanged() bool {
+	return s.page == pageColors && s.colors.changed() || slices.ContainsFunc(configChanges(s.orig, s.cfg), s.pageHas)
+}
+
+// revertPage puts the shown page back as saved; the other pages keep their
+// changes. On Colors that is every theme edited or deleted since the Save.
+func (s *settingsState) revertPage() {
+	var b strings.Builder
+	for _, ch := range configChanges(s.orig, s.cfg) {
+		if !s.pageHas(ch) {
+			b.WriteString("[" + ch.section + "]\n" + ch.key + " = " + ch.value + "\n")
+		}
+	}
+	cfg := s.orig
+	_, _ = parseINIKeys(strings.NewReader(b.String()), &cfg)
+	if len(checkConfig(cfg)) > 0 && len(checkConfig(s.cfg)) == 0 {
+		s.dialog = &settingsDialog{kind: dialogError, title: notRevertTitle, lines: []string{notRevertLine}, choices: []string{backChoice}}
+		return
+	}
+	s.cfg = cfg
+	if s.page == pageColors {
+		s.colors.undoAll()
+	}
+	s.colors.keep(cfg.Theme.Name) // deleted on Colors, wanted again
+	if s.page == pageButtons {
+		clear(s.moved)
+	}
+	s.note = revertedNote
 }
 
 // change steps the focused row; fine steps sliders by one grid unit
@@ -176,6 +228,10 @@ func (s *settingsState) control(c settingsControl, fine bool) {
 		s.page = (s.page + 1) % n
 	case ctlSave:
 		s.save()
+	case ctlRevert:
+		if s.pageChanged() {
+			s.dialog = &settingsDialog{kind: dialogRevert, title: revertTitle, choices: []string{revertChoice, backChoice}}
+		}
 	case ctlNone:
 	}
 }
@@ -321,10 +377,13 @@ func (s *settingsState) noPadLines() []string {
 
 // settingsFooter lists the control hints, most needed first, so the draw
 // can drop from the end when the line is too narrow
-func settingsFooter(confirm, back string, hasWest bool) []footerItem {
+func settingsFooter(confirm, back string, hasWest, revert bool) []footerItem {
 	items := []footerItem{
 		{places: []string{confirm}, text: "Change"}, {places: []string{back}, text: "Close"},
 		{places: []string{"lb", "rb"}, text: "Page"}, {places: []string{"start"}, text: "Save"}}
+	if revert {
+		items = append(items, footerItem{places: []string{"y"}, text: "Revert"})
+	}
 	if hasWest {
 		items = append(items, footerItem{places: []string{"x"}, text: "Fine", arrows: true})
 	}

@@ -2,8 +2,6 @@ package main
 
 // Drawing the settings window: title, page tabs, rows as key cells, footer
 
-import "math"
-
 func (r irect) f() FRect {
 	return FRect{X: float32(r.X), Y: float32(r.Y), W: float32(r.W), H: float32(r.H)}
 }
@@ -96,7 +94,7 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 		}), t.KeyText, l.help.f(), AlignCenter)
 	}
 
-	footer := settingsFooter(snap.confirm, snap.back, snap.hasWest)
+	footer := settingsFooter(snap.confirm, snap.back, snap.hasWest, snap.hasNorth && s.pageChanged())
 	if s.page == pageTest {
 		drawPadTest(r, pv, padTestArea(l), l.u, snap, s.cfg.Gamepad.Deadzone, s.cfg.Gamepad.MouseStick, s.cfg.Theme.KeyHints)
 		footer = testFooter(snap.back)
@@ -115,7 +113,7 @@ func drawSettings(r *Renderer, l settingsLayout, s *settingsState, snap padSnaps
 		boxes = &b
 		footer = dialogFooter(snap.confirm, snap.back)
 	}
-	drawSettingsFooter(r, l.footer, footer, snap.profile)
+	drawSettingsFooter(r, l.footer, footer, footerBadges(s.cfg, snap.profile))
 	return boxes
 }
 
@@ -178,14 +176,34 @@ func drawBanner(r *Renderer, l settingsLayout, title string, lines []string) dia
 	return b
 }
 
+// footerBadges gives the pad places' marks as Button Hints has them; with the
+// hints off they are names, as the window must say what the buttons do
+func footerBadges(cfg Config, p ControllerProfile) func(place string) KeyBadge {
+	hints := cfg.Theme.KeyHints
+	if hints == "off" {
+		hints = "text"
+	}
+	hints, p = chipStyle(hints, p)
+	table := padTable(cfg.Gamepad)
+	return func(place string) KeyBadge {
+		b := buttonBadge(place, hints, p, table)
+		b.Label = printedName(p, place)
+		return b
+	}
+}
+
 // drawSettingsFooter centers the control hints, dropping the last ones
 // that do not fit, as the legend does
-func drawSettingsFooter(r *Renderer, rc irect, items []footerItem, p ControllerProfile) {
+func drawSettingsFooter(r *Renderer, rc irect, items []footerItem, badge func(place string) KeyBadge) {
 	t := r.theme
 	chipH := r.chipHeight()
 	gap := float32(r.unit) / 10
+	keys := r.fonts
+	r.fonts = keys.forLegend()
+	defer func() { r.fonts = keys }()
+	m := r.legendMeasure(r.unit)
 	type part struct {
-		chip  string
+		chip  KeyBadge
 		chipW int32
 		text  texCacheEntry
 		clock bool
@@ -197,17 +215,16 @@ func drawSettingsFooter(r *Renderer, rc irect, items []footerItem, p ControllerP
 		var ps []part
 		var w float32
 		for i, place := range it.places {
-			lbl := place
+			b := KeyBadge{Label: place}
 			if !it.keys {
-				lbl = printedName(p, place)
+				b = badge(place)
 			}
-			tw, _ := TTF3GetStringSize(r.fontBadge, r.drawable(r.fontBadge, lbl))
-			cw, _ := fitBadge(tw, chipH, math.MaxInt32)
+			cw := m.chip(b)
 			after := gap
 			if it.arrows && i == len(it.places)-1 {
 				after = 0 // "[X]+": the arrows go with the button
 			}
-			ps = append(ps, part{chip: lbl, chipW: cw, after: after})
+			ps = append(ps, part{chip: b, chipW: cw, after: after})
 			w += float32(cw) + after
 		}
 		if it.arrows {
@@ -252,8 +269,13 @@ func drawSettingsFooter(r *Renderer, rc irect, items []footerItem, p ControllerP
 			x += sep
 		}
 		for _, pt := range ps {
-			if pt.chip != "" {
-				r.drawChip(KeyBadge{Label: pt.chip}, int32(x), int32(mid)-chipH/2, pt.chipW, t.Bg)
+			if pt.chipW > 0 {
+				if r.hasPromptfont && pt.chip.Icon != "" {
+					r.renderPadIcon(pt.chip.Icon, pt.chip, r.glyphInk,
+						FRect{X: x, Y: float32(rc.Y), W: float32(pt.chipW), H: float32(rc.H)}, AlignCenter, float32(rc.H))
+				} else {
+					r.drawChip(pt.chip, int32(x), int32(mid)-chipH/2, pt.chipW, t.Bg)
+				}
 				x += float32(pt.chipW) + pt.after
 				continue
 			}

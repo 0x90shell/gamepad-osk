@@ -90,10 +90,10 @@ func TestThemeHoldOpensSettings(t *testing.T) {
 	}
 }
 
-// Let go before the hold ends: a tap up to 499 ms, as on the close button; later it changes
+// Let go before the hold ends: a tap up to 249 ms; later it changes
 // nothing. The next tap counts again.
 func TestThemeHoldLetGoEarly(t *testing.T) {
-	for _, tc := range []struct{ ms, want int }{{499, 1}, {500, 0}, {1999, 0}} {
+	for _, tc := range []struct{ ms, want int }{{249, 1}, {250, 0}, {1999, 0}} {
 		app, now, started, cycles := themeHoldApp(t, 2000)
 		press := func(ms int) {
 			app.handleAction(Action{Type: ActionPressStart}, app.kb, nil, app.out())

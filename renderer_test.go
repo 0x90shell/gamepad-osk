@@ -554,6 +554,49 @@ func TestDpadLeftRightSquare(t *testing.T) {
 	}
 }
 
+// Start and Select go down until their button is level, inside the line; others stay
+func TestWordDrop(t *testing.T) {
+	for _, tc := range []struct {
+		icon              string
+		inkH, h, min, max float32
+	}{{"⇸", 30, 48, 4, 6}, {"⇷", 30, 48, 4, 6}, {"⇸", 30, 34, 2, 2}, {"⇸", 30, 30, 0, 0}, {"⇸", 30, 20, 0, 0}, {"⇓", 30, 48, 0, 0}} {
+		if d := wordDrop(tc.icon, tc.inkH, tc.h); d < tc.min || d > tc.max {
+			t.Errorf("%s %v px in %v: down %v, want %v to %v", tc.icon, tc.inkH, tc.h, d, tc.min, tc.max)
+		}
+	}
+}
+
+// In a legend line L and R sit at the same height, and the button of Start and
+// Select (the upper two thirds of their ink) is level with a face button
+func TestPlaceIconLevel(t *testing.T) {
+	leg := openTestFonts(t, 123).forLegend()
+	rect := FRect{W: 60, H: 60}
+	top := func(icon string) float32 {
+		font := leg.iconFont(icon)
+		w, h := TTF3GetStringSize(font, icon)
+		dst, _, ok := placeIcon(font, icon, float32(w), float32(h), rect, AlignCenter, 0)
+		ink, _ := TTF3GlyphInk(font, []rune("⇍")[0])
+		if icon == "⇸" || icon == "⇷" {
+			ink, _ = TTF3GlyphInk(font, []rune(icon)[0])
+		}
+		if !ok {
+			t.Fatalf("%q was not placed", icon)
+		}
+		return dst.Y + float32(TTF3FontAscent(font)) - ink.MaxY
+	}
+	l, r := top(iconLStick), top(iconRStick)
+	ring, _ := TTF3GlyphInk(leg.iconFont(iconLStick), []rune("⇍")[0])
+	if mid := l + (ring.MaxY-ring.MinY)/2; l != r || mid < 29 || mid > 31 {
+		t.Errorf("L at %v, R at %v, the middle at %v; want both centered at 30", l, r, mid)
+	}
+	for _, icon := range []string{"⇸", "⇷"} {
+		ink, _ := TTF3GlyphInk(leg.iconFont(icon), []rune(icon)[0])
+		if mid := top(icon) + (ink.MaxY-ink.MinY)*0.345; mid < 28.5 || mid > 31.5 {
+			t.Errorf("%q: its button's middle is at %v, want 30", icon, mid)
+		}
+	}
+}
+
 // Shoulder icons draw as tall as face buttons at any size
 func TestIconAndLegendSizes(t *testing.T) {
 	f := openTestFonts(t, 60)
@@ -566,8 +609,39 @@ func TestIconAndLegendSizes(t *testing.T) {
 	}
 	face := ink(f.iconFont("⇓"), "⇓")
 	for icon := range shoulderIcons {
+		if icon == iconLStick || icon == iconRStick {
+			continue // only in the legend
+		}
 		if r := ink(f.iconFont(icon), icon) / face; r < 0.8 || r > 1 {
 			t.Errorf("%q: %.2f of a face button's height, want a little less", icon, r)
+		}
+	}
+	leg := f.forLegend()
+	if !shoulderIcons[iconLStick] || !shoulderIcons[iconRStick] {
+		t.Error("the L and R sticks are not enlarged")
+	}
+	for icon := range shoulderIcons { // wide: smaller beside the words
+		if icon == iconLStick || icon == iconRStick { // round: as tall as the stick clicks
+			g, ok := iconInk(leg.iconFont(icon), []rune(icon)[0])
+			h, l3 := float64(g.MaxY-g.MinY), ink(leg.iconFont("⇯"), "⇯")
+			if w := float64(g.MaxX - g.MinX); !ok || math.Abs(h-l3) > 2 || math.Abs(w-h) > 2 {
+				t.Errorf("legend %q: %.0fx%.0f px, want a circle of %.0f", icon, w, h, l3)
+			}
+			if w := leg.legendMeasure(60).chip(KeyBadge{Icon: icon}); float64(w) > h+4 {
+				t.Errorf("legend %q takes %d px, want its ink (%.0f)", icon, w, h)
+			}
+			continue
+		}
+		if r := ink(leg.iconFont(icon), icon) / ink(leg.iconFont("⇓"), "⇓"); r < 0.65 || r > 0.78 {
+			t.Errorf("legend %q: %.2f of a face button's height, want under four fifths", icon, r)
+		}
+	}
+	for icon := range smallIcons {
+		if r := ink(leg.iconFont(icon), icon) / ink(f.iconFont(icon), icon); r < 1.12 || r > 1.28 {
+			t.Errorf("legend %q: %.2f of its size on the keys, want about 1.2", icon, r)
+		}
+		if h := ink(leg.iconFont(icon), icon); int32(h) > f.legendLineH() {
+			t.Errorf("legend %q: %.0f px tall in a line of %d", icon, h, f.legendLineH())
 		}
 	}
 	f65 := openTestFonts(t, 65)
