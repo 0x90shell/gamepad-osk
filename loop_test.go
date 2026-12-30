@@ -663,7 +663,7 @@ func TestFollowFocusWhileShown(t *testing.T) {
 	}
 }
 
-// A late first frame must say so. The bench reads the "Window shown" line.
+// A late first frame must say so. Other tools read the "Window shown" line.
 func TestNoteShownLogsFirstFrameOrStall(t *testing.T) {
 	l := newTestLoop(t)
 	var out bytes.Buffer

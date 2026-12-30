@@ -64,7 +64,7 @@ func TestBuildMouseLegend(t *testing.T) {
 }
 
 // A place whose button carries a click loses its mode action, and the strip
-// leaves it out (D25 A), as the mode's table does
+// leaves it out, as the mode's table does
 func TestMouseLegendFollowsModeTable(t *testing.T) {
 	p := GetControllerProfile("xbox")
 	for _, c := range []struct {

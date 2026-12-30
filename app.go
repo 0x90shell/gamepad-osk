@@ -257,7 +257,7 @@ func (app *App) Run() error {
 	defer rend.Destroy()
 	rend.legendRows = legendRows
 	app.stripH = stripHeight(pad, rend.statusH, fnt.legendLineH())
-	Debugf("Mouse mode strip: %dx%d", width, app.stripH) // the bench reads this line
+	Debugf("Mouse mode strip: %dx%d", width, app.stripH) // other tools read this line
 	rend.keyShadow = cfg.Theme.KeyShadow
 	rend.roundKeys = cfg.Theme.KeyStyle == "rounded"
 	if rend.slowDraw = slowDrawSetting(os.Getenv("GAMEPAD_OSK_TEST_SLOW_DRAW_MS")); rend.slowDraw > 0 {

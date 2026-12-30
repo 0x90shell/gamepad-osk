@@ -22,7 +22,7 @@ These are the defaults. Change the buttons in the settings window or under `[gam
 | Theme key | Tap: next theme (with LT: previous). Hold: settings window |
 | [Toggle combo](#show-and-hide) | Show or hide |
 
-Holding B or the Theme key takes 2 seconds. `mode_hold_ms` can make it longer, up to 5000. If you let go before that, nothing happens. Up to half a second on B and a quarter of a second on Theme still counts as a tap.
+A hold on B or the Theme key takes 2 seconds. `mode_hold_ms` can make it longer, up to 5000. If you let go early, nothing happens, unless it was a tap: under half a second on B, under a quarter second on Theme.
 
 The top row holds shortcuts. With LT they become F1 to F11, and Paste becomes Copy.
 
@@ -42,7 +42,7 @@ Undo, Redo, Cut, Select All, Copy and Paste also work with other desktop layouts
 
 ## Mouse mode
 
-Hold B and the keyboard shrinks to one line of hints at the screen edge. The bar above the keys shows this too. In all hints, a clock after a button means: hold it.
+Hold B and the keyboard shrinks to one line of hints at the screen edge. The bar above the keys shows this too. A clock after a button in any hint means hold it.
 
 | Input | In mouse mode |
 |-------|---------------|
@@ -85,8 +85,8 @@ systemctl --user enable --now gamepad-osk
 
 ```bash
 evsieve \
-  --input /dev/input/gamepad0 \
-  --hook btn:select btn:start period=200 exec-shell="gamepad-osk --toggle"
+  --input /dev/input/by-id/YOUR-PAD-event-joystick \
+  --hook btn:select btn:start period=0.2 exec-shell="gamepad-osk --toggle"
 ```
 
 ## Games and other pad readers

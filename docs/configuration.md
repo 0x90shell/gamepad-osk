@@ -17,6 +17,7 @@ Open it with `gamepad-osk --settings`, or hold the Theme key. It works with the 
 | Save | Start |
 | Put this page back as saved (asks first) | Y |
 
+- The hints along the bottom follow Button Hints, and show button names when it is off.
 - If you put Type (`press`) on B, A and B trade places.
 - If the pad drops out, connect it again to go on, or click the window (or run `gamepad-osk --toggle`) to close it. Closing it that way loses unsaved changes.
 - Up on the top row goes to the bottom row, and down on the bottom row to the top. Holding the direction stops at the end.

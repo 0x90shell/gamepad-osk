@@ -152,7 +152,7 @@ func TestPreviewPadNoPad(t *testing.T) {
 }
 
 // The keyboard and the preview size from one function: the bar height and
-// window size are those the keyboard used before they were shared
+// window size follow the key size
 func TestKeyboardSize(t *testing.T) {
 	for _, h := range [][2]int32{{30, 20}, {50, 20}, {59, 23}, {100, 40}} {
 		if got := statusHeight(h[0]); got != h[1] {

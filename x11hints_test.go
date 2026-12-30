@@ -14,8 +14,8 @@ import (
 
 // TestRestoreFocusInvalidWindow verifies that RestoreFocus does not crash when
 // the saved window ID is invalid (e.g., a Wine/Bottles fullscreen game window
-// that is not viewable). Previously this caused a BadMatch X error that killed
-// the process.
+// that is not viewable), which raises a BadMatch X error that would end the
+// process.
 func TestRestoreFocusInvalidWindow(t *testing.T) {
 	x11Child(t, "TestRestoreFocusInvalidWindow", func(*testing.T) { // a private server: this sets the focus
 		// 0xDEADBEEF is a window ID that cannot exist: XSetInputFocus returns an

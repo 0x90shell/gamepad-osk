@@ -133,8 +133,9 @@ func BuildLegend(cfg Config, hints string, p ControllerProfile, daemon bool, sti
 }
 
 // BuildMouseLegend lists what the buttons do in mouse mode, most needed first and
-// the way back last, as in the legend: the strip drops items from the end but that one. the clicks on A and X, Back, Forward and Middle
-// come from the mode's own table, so a button whose place carries another action is left out.
+// the way back last, as in the legend: the strip drops items from the end but that one.
+// The clicks on A and X, Back, Forward and Middle come from the mode's own table,
+// so a button whose place carries another action is left out.
 func BuildMouseLegend(cfg Config, hints string, p ControllerProfile, sticks padSticks) []LegendItem {
 	hints, p = chipStyle(hints, p)
 	g := cfg.Gamepad

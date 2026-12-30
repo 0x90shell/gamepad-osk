@@ -34,7 +34,7 @@ grab = true                  # grab device when visible (prevents input bleed to
 deadzone = 0.25              # stick deadzone (0.05-0.65)
 nav_curve = 0                # 0-100, a small nav stick tilt repeats slower (0 = off)
 long_press_ms = 500          # ms to hold for the accent popup or a lone Super (200-2000)
-mode_hold_ms = 2000          # hold ms: Theme for settings, close for mouse mode and out of Pad Test (2000-5000)
+mode_hold_ms = 2000          # ms to hold: Theme for settings, close for mouse mode and to leave Pad Test (2000-5000)
 # controller: auto (first-party pads by ID, else generic), xbox, xbox360, playstation,
 #   ps4, ps3, nintendo, 8bitdo or generic
 controller = auto            # button names on the keyboard
@@ -51,7 +51,7 @@ combo_period_ms = 200        # ms window for all combo buttons to be held (50-20
 # a, b, x, y are places: bottom, right, left, top. Confirm right: press = b, close = a
 # one action per button: if two actions share a button, all buttons use the defaults
 # stick clicks are fixed: the mouse stick's click is left click, the other's is Caps Lock
-# mouse mode adds fixed ones: a left click, x right click, y back (shift + y forward), the other stick's click middle click
+# mouse mode adds fixed ones: a = left click, x = right click, y = back (shift + y = forward), the other stick's click = middle click
 # with [mouse] enabled = false, the click buttons and the mouse stick's click are free
 press = a                    # press highlighted key
 close = b                    # tap: close (daemon mode: hide), or leave mouse mode; hold: mouse mode

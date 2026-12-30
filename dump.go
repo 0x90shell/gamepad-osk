@@ -1,8 +1,8 @@
 package main
 
 // A test setting: GAMEPAD_OSK_TEST_DUMP=path writes each keyboard frame (and
-// the settings window's preview picture) to path as a PNG, so the bench can
-// compare the two pixel for pixel
+// the settings window's preview picture) to path as a PNG, so the two can be
+// compared pixel for pixel
 
 import (
 	"image"
@@ -10,7 +10,7 @@ import (
 	"os"
 )
 
-// dumpTarget writes the current render target to path; errors are logged
+// dumpTarget writes the current render target to path; errors go to the debug log
 func dumpTarget(r *SDLRenderer, path string) {
 	w, h, px := SDL3ReadPixelsRGBA(r)
 	if px == nil {

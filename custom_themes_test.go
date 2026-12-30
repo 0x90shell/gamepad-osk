@@ -711,7 +711,7 @@ func TestFixContrast(t *testing.T) {
 				t.Errorf("%s, Shift in gray %d: still %v", name, l, w)
 			}
 		}
-		// other backgrounds: what was easy to see stays so, unless that makes the keyboard usable
+		// other backgrounds: what was easy to see stays so, unless the keyboard could not be used otherwise
 		for _, bg := range []string{"#ffffff", "#000000", "#a1e8ac", "#18d71e", "#600fa3"} {
 			was := customTheme{base: name, parts: map[string]Color{"background": hex(bg)}}
 			fixed := fixContrast(was)

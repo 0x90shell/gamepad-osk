@@ -92,7 +92,7 @@ var rowHelp = map[string]string{
 	"hue":             "Which color: red, green, blue and all between.",
 	"saturation":      "From gray to the full color.",
 	"lightness":       "From black to white.",
-	"fix_contrast":    "Changes colors that are hard to see so you can see them.",
+	"fix_contrast":    "Changes the colors that are hard to see.",
 	"reset_part":      "Gives this part the color of the theme it started from.",
 	"delete_theme":    "Removes this custom theme. Built-in themes stay.",
 	"slot":            "Where a new theme is kept. There is room for five.",
@@ -215,7 +215,7 @@ func buttonText(name string) string {
 	return capFirst(name)
 }
 
-// titleCase capitalises every word but the short joining ones after the first:
+// titleCase capitalizes every word but the short joining ones after the first:
 // "rose pine" -> "Rose Pine", "pad icons in color" -> "Pad Icons in Color"
 func titleCase(s string) string {
 	words := strings.Split(s, " ")

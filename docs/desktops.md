@@ -9,7 +9,7 @@
 ## Troubleshooting
 
 - **The pad does nothing, or no keys arrive.** Run `gamepad-osk --setup`. See [Device access](install.md#device-access).
-- **Input still reaches the game with `grab = true`.** The grab covers one event device. The game may read `/dev/input/jsX` or another `event*` device of the same pad. Start that program with `SDL_JOYSTICK_LINUX_CLASSIC=0` in its environment, or set `device` to the event device it reads.
+- **Input still reaches the game with `grab = true`.** The grab covers one event device. The game may read `/dev/input/jsX` or another `event*` device of the same pad. Set `device` to the event device the game reads.
 - **The keyboard is behind the game.** Run the game windowed or borderless.
 - **There is a gap between the keyboard and the screen edge.** On Wayland, set `panel_avoid = false`. Also check `margin`.
 - **Letters ignore Caps Lock on Sway.** See [Caps Lock](controls.md#caps-lock-on-a-physical-keyboard).

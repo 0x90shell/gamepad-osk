@@ -423,7 +423,7 @@ func mousePush(t *testing.T, dz, push, deg float64) (dx, dy int) {
 	return dx, dy
 }
 
-// The pointer starts when one axis passes the deadzone, as it always has.
+// The pointer starts when one axis passes the deadzone.
 // Once it moves the other axis counts too, so a slant moves the way the
 // stick points; an axis under 0.1 (or the deadzone, if smaller) is dropped,
 // so a slight slant or thumb wobble still moves straight.
@@ -456,8 +456,8 @@ func TestMouseSlantDeadzone(t *testing.T) {
 	}
 }
 
-// Rest, drift, small pushes and straight pushes with wobble move as before;
-// where the pointer moved before it moves as fast.
+// Rest, drift, small pushes and straight pushes with wobble stay still or move
+// straight; a slant moves as fast as the same push along one axis.
 func TestMouseSlantDeadzoneSpeed(t *testing.T) {
 	for _, tc := range []struct {
 		dz, push, deg float64
@@ -465,15 +465,15 @@ func TestMouseSlantDeadzoneSpeed(t *testing.T) {
 	}{
 		{0.25, 0.05, 0, 0, 0},
 		{0.25, 0.24, 0, 0, 0},
-		{0.25, 0.3, 45, 0, 0}, // drift 0.21 on each axis: still, as before
+		{0.25, 0.3, 45, 0, 0}, // drift 0.21 on each axis: still
 		{0.25, 0.3, 0, 90, 0},
 		{0.25, 0.7, 45, 148, -148},
 		{0.25, 1, 0, 300, 0},
-		{0.25, 1, 8, 294, -41}, // was 297,0: the slant was dropped, the speed is the same
+		{0.25, 1, 8, 294, -41}, // the slant keeps its direction at the same speed
 		{0.25, 1, 20, 281, -102},
 		{0.25, 1, 45, 212, -212},
-		{0.5, 1, 20, 264, -96}, // was 281,0
-		{0.5, 0.7, 45, 0, 0},   // 0.495 on each axis: still, as before
+		{0.5, 1, 20, 264, -96}, // the same speed
+		{0.5, 0.7, 45, 0, 0},   // 0.495 on each axis: still
 		{0.5, 0.3, 0, 0, 0},
 	} {
 		if dx, dy := mousePush(t, tc.dz, tc.push, tc.deg); dx != tc.dx || dy != tc.dy {
@@ -541,9 +541,8 @@ func TestMouseRawResetOnDisconnect(t *testing.T) {
 	}
 }
 
-// The pointer's speed is the old per-axis one at every deadzone and curve:
-// pixels in a second, measured on the code before slants kept their
-// direction. Only the direction changed.
+// The pointer's speed is the per-axis one at every deadzone and curve:
+// pixels in a second. A slant changes the direction only.
 func TestMouseSlantSameSpeed(t *testing.T) {
 	for _, tc := range []struct {
 		dz    float64

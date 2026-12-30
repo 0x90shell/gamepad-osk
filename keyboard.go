@@ -457,7 +457,7 @@ func (kb *KeyboardState) HoldMs(longMs, modeMs int) int {
 	return longMs
 }
 
-// holdSteps is how many parts the hold's clock fills in: one each 50 ms of a 2 s hold
+// holdSteps is how many parts the hold's clock fills in, whatever the hold's length
 const holdSteps = 40
 
 // holdFills says whether a hold is long enough to show its progress: a

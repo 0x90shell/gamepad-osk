@@ -85,7 +85,7 @@ func TestMouseStepCurve(t *testing.T) {
 	}
 }
 
-// With curve 0 a diagonal push moves both axes as before
+// With curve 0 a diagonal push moves both axes alike
 func TestMouseCurveOffKeepsDiagonal(t *testing.T) {
 	gp := padWithEvents(t, 10, [3]int32{evdevEV_ABS, ABS_RX, 26000}, [3]int32{evdevEV_ABS, ABS_RY, 26000})
 	dx, dy := 0, 0

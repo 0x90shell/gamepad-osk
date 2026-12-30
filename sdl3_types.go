@@ -18,7 +18,7 @@ type FRect struct{ X, Y, W, H float32 }
 // Window is an opaque handle to an SDL_Window.
 type Window struct{ ptr unsafe.Pointer }
 
-// Renderer is an opaque handle to an SDL_Renderer.
+// SDLRenderer is an opaque handle to an SDL_Renderer.
 type SDLRenderer struct{ ptr unsafe.Pointer }
 
 // Texture is an opaque handle to an SDL_Texture.

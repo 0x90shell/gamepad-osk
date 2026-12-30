@@ -450,8 +450,8 @@ CONTROLS (from config)
 
 MOUSE MODE (hold close for mode_hold_ms; tap or hold it to go back, then tap to close)
   The keyboard shrinks to one line of buttons; clicks pass through it.
-  Nav stick scrolls. A left click, X right click, Y back, Shift + Y forward,
-  nav stick click middle click, d-pad arrow keys.
+  Nav stick scrolls. A = left click, X = right click, Y = back,
+  Shift + Y = forward, nav stick click = middle click, d-pad = arrow keys.
 
 TOGGLE COMBO (config: toggle_combo)
 %s

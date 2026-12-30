@@ -5,7 +5,7 @@ type MonitorRect struct {
 }
 
 // intersectRect returns the overlap of two rectangles.
-// If they don't overlap, returns a (falls back to monitor bounds).
+// Without an overlap it returns a.
 func intersectRect(a, b MonitorRect) MonitorRect {
 	x1 := max32(a.X, b.X)
 	y1 := max32(a.Y, b.Y)

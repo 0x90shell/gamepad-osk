@@ -387,7 +387,7 @@ func TestCloseHoldCancel(t *testing.T) {
 	}
 	press(gp, BTN_SOUTH, 0)
 	press(gp, BTN_EAST, 0)
-	// a new hold can be cancelled again
+	// a new hold can be canceled again
 	if got := gp.feed(evdevEV_KEY, BTN_EAST, 1); len(got) != 1 || got[0].NoHold {
 		t.Errorf("B alone = %+v, want a hold", got)
 	}

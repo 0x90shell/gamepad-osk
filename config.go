@@ -431,7 +431,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString(line(kv("deadzone", strconv.FormatFloat(cfg.Gamepad.Deadzone, 'f', -1, 64)), "stick deadzone (0.05-0.65)"))
 	b.WriteString(line(kvf("nav_curve", cfg.Gamepad.NavCurve), "0-100, a small nav stick tilt repeats slower (0 = off)"))
 	b.WriteString(line(kvf("long_press_ms", cfg.Gamepad.LongPressMs), "ms to hold for the accent popup or a lone Super (200-2000)"))
-	b.WriteString(line(kvf("mode_hold_ms", cfg.Gamepad.ModeHoldMs), "hold ms: Theme for settings, close for mouse mode and out of Pad Test (2000-5000)"))
+	b.WriteString(line(kvf("mode_hold_ms", cfg.Gamepad.ModeHoldMs), "ms to hold: Theme for settings, close for mouse mode and to leave Pad Test (2000-5000)"))
 	b.WriteString("# controller: auto (first-party pads by ID, else generic), xbox, xbox360, playstation,\n")
 	b.WriteString("#   ps4, ps3, nintendo, 8bitdo or generic\n")
 	b.WriteString(line(kv("controller", cfg.Gamepad.Controller), "button names on the keyboard"))
@@ -449,7 +449,7 @@ func writeINI(w io.Writer, cfg Config) error {
 	b.WriteString("# a, b, x, y are places: bottom, right, left, top. Confirm right: press = b, close = a\n")
 	b.WriteString("# one action per button: if two actions share a button, all buttons use the defaults\n")
 	b.WriteString("# stick clicks are fixed: the mouse stick's click is left click, the other's is Caps Lock\n")
-	b.WriteString("# mouse mode adds fixed ones: a left click, x right click, y back (shift + y forward), the other stick's click middle click\n")
+	b.WriteString("# mouse mode adds fixed ones: a = left click, x = right click, y = back (shift + y = forward), the other stick's click = middle click\n")
 	b.WriteString("# with [mouse] enabled = false, the click buttons and the mouse stick's click are free\n")
 	b.WriteString(line(kv("press", cfg.Gamepad.Buttons.Press), "press highlighted key"))
 	b.WriteString(line(kv("close", cfg.Gamepad.Buttons.Close), "tap: close (daemon mode: hide), or leave mouse mode; hold: mouse mode"))
@@ -1153,7 +1153,7 @@ type configRule struct {
 const minOpacity = 0.5
 
 // Ends that would lock out the pad: at 0 stick drift moves the focus, at 1
-// the sticks never move it. Under 200 ms a tap reads as a long press.
+// the sticks never move it.
 const (
 	minDeadzone = 0.05
 	maxDeadzone = 0.65

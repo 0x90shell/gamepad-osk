@@ -450,7 +450,7 @@ var Themes = map[string]Theme{
 		KeyShadow: c(20, 20, 22), Borderless: true},
 	// --- Light themes, their dark counterparts, and two color-blind safe themes ---
 	// Upstream palettes where named for one; text darkened or lightened in hue only where it
-	// fell under the contrast floors TestNewThemesReadable checks. morning_* and colorblind_* are
+	// fell under the contrast floors in theme_contrast.go. morning_* and colorblind_* are
 	// original; colorblind_* use the Okabe-Ito colors.
 	"alucard": {Name: "alucard", Bg: c(255, 251, 235), KeyBg: c(245, 240, 220), KeyBgPressed: c(232, 226, 202),
 		KeyBorder: c(207, 207, 222), KeyText: c(31, 31, 31), HighlightBg: c(100, 74, 201),

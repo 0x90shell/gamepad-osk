@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// The light themes, their dark counterparts and the color-blind pair (2026-12), the light themes
-// added after them, and terminal, rebuilt on the Linux console colors
+// The newer themes: light ones and their dark counterparts, the color-blind pair, more light
+// themes with other cursors, and terminal, on the Linux console colors
 var newThemes = []string{
 	"acme", "alucard", "autumn", "ayu_light", "catppuccin_latte", "colorblind_dark", "colorblind_light",
 	"dayfox", "eink", "eink_warm", "everforest_light", "flexoki_dark", "flexoki_light", "github_dark",
@@ -15,7 +15,7 @@ var newThemes = []string{
 	"tokyo_night_day", "zenburn",
 }
 
-// Older themes given a new cursor, armed pill, blink or text, and the parts that changed
+// Older themes with a retuned cursor, armed pill, blink or text, and the parts that changed
 var retuned = map[string][]string{
 	"mellow": {"cursor"}, "nightfox": {"armed"}, "palenight": {"cursor", "armed", "text"},
 	"solarized_light": {"armed", "blink"},

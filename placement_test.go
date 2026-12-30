@@ -97,7 +97,7 @@ func TestPlacementArea(t *testing.T) {
 	if *asked != 0 {
 		t.Error("the struts were read although the workarea already left the panel out")
 	}
-	// The bench reads these lines.
+	// Other tools read these lines.
 	var out bytes.Buffer
 	v := Verbose
 	log.SetOutput(&out)

@@ -680,7 +680,7 @@ func (r *Renderer) drawKey(key KeyDef, x, y, w int32, isCursor bool, kb *Keyboar
 }
 
 // roundInset moves every corner mark of a rounded key inside the corner's arc
-// (its 45 degree point is 0.293 of the radius in). Square keys get none.
+// (its 45 degree point is 0.293 of the radius in; 0.3 is used). Square keys get none.
 func roundInset(h int32, round bool) float32 {
 	if !round {
 		return 0

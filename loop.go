@@ -350,7 +350,7 @@ func (app *App) noteShown(drew bool) {
 	}
 	waited := now.Sub(app.showFrom)
 	if drew {
-		// The bench reads this line.
+		// Other tools read this line.
 		Debugf("Window shown: first frame %d ms after show", waited.Milliseconds())
 		app.showDone = true
 	} else if !app.showWarned && waited >= showWarn {

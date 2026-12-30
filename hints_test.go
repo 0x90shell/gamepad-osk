@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// key_hints = generic is the old glyphs; off leaves only the Theme key's gear
+// key_hints = generic shows the generic glyphs; off leaves only the Theme key's gear
 func TestKeyHintsOffLeavesOnlyTheGear(t *testing.T) {
 	g := DefaultConfig().Gamepad
 	glyph := BuildKeyHints(g, "generic")

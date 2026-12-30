@@ -185,7 +185,7 @@ func TestHandleButton_PressRelease(t *testing.T) {
 }
 
 // With the mouse on, B sends down and up for the app to time; with it off,
-// close on press as before
+// it closes on press
 func TestHandleButton_Close(t *testing.T) {
 	gp := newTestGamepad()
 	if a := gp.handleButton(BTN_EAST, 1); a.Type != ActionCloseDown {
@@ -261,8 +261,7 @@ func TestHandleAxis_NavStickDeadzone(t *testing.T) {
 	}
 }
 
-// This is the exact bug that was fixed: stick jitter clearing d-pad state.
-// D-pad and stick must use separate NavAxis so jitter on one doesn't cancel the other.
+// Stick jitter must not clear the d-pad's state: each has its own NavAxis.
 func TestDpadAndStickIndependent(t *testing.T) {
 	gp := newTestGamepad()
 

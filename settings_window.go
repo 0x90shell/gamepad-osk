@@ -272,7 +272,7 @@ func (w *settingsWindow) run() error {
 	defer padView.release()
 
 	if os.Getenv("GAMEPAD_OSK_TEST_ASSUME_FOCUS") == "1" {
-		// the bench's headless compositors have no keyboard, so no focus ever comes
+		// a headless compositor has no keyboard, so no focus ever comes
 		w.focused.Store(true)
 		log.Printf("Test setting: the window counts as focused")
 	}

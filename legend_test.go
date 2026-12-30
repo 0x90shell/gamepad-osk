@@ -569,7 +569,7 @@ func TestStickMoveVsClick(t *testing.T) {
 	}
 }
 
-// With text hints, LSB and RSB (wider than the old LS and RS) still leave the legend only the items
+// With text hints, LSB and RSB (wider than LS and RS) still leave the legend only the items
 // it may drop on the smallest keys
 func TestStickClickNamesFit(t *testing.T) {
 	cfg := DefaultConfig()

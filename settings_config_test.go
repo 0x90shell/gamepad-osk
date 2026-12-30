@@ -369,8 +369,8 @@ func TestRuleRangeMissing(t *testing.T) {
 	ruleRange("theme")
 }
 
-// Rows per page: three pages of rows and the pad test with none, none over
-// eleven rows, the new rows where the plan puts them
+// Rows per page: four pages of rows, none over eleven rows. Colors and the
+// Pad Test have no rows here.
 func TestSettingsPages(t *testing.T) {
 	pages := map[int][]string{}
 	for _, r := range settingsRows(DefaultConfig()) {

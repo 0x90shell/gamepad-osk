@@ -917,10 +917,6 @@ func (gp *GamepadReader) readAxisInfo() {
 	gp.axesKnown = true
 }
 
-// Sticks says which sticks the open pad has, both until a pad is open.
-// On a DInput layout the right stick is on ABS_Z/ABS_RZ.
-// Axes spanning only -1 to 1 are a d-pad (some retro pads use ABS_X/Y),
-// not a stick. A 0 to 255 range still counts as a stick.
 // previewPad is what auto picks on the open pad, for the settings preview;
 // with no pad, both sticks.
 func (gp *GamepadReader) previewPad() previewPad {
@@ -931,6 +927,10 @@ func (gp *GamepadReader) previewPad() previewPad {
 	return p
 }
 
+// Sticks says which sticks the open pad has, both until a pad is open.
+// On a DInput layout the right stick is on ABS_Z/ABS_RZ.
+// Axes spanning only -1 to 1 are a d-pad (some retro pads use ABS_X/Y),
+// not a stick. A 0 to 255 range still counts as a stick.
 func (gp *GamepadReader) Sticks() padSticks {
 	if !gp.axesKnown {
 		return bothSticks

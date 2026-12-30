@@ -131,7 +131,7 @@ func SDL3PushWake() bool { return bool(C.osk_push_wake()) }
 func SDL3PushQuit() bool { return bool(C.osk_push_quit()) }
 
 // settingsWindowFlags: like the keyboard, no title bar and not resizable, so the
-// compositor has nothing to maximise or tile. For the normal window only: an
+// compositor has nothing to maximize or tile. For the normal window only: an
 // overlay is out of the window manager's hands
 func settingsWindowFlags() (borderless, resizable bool) { return true, false }
 

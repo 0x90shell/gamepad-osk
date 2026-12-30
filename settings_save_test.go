@@ -693,7 +693,7 @@ func TestSettingsWindowStore(t *testing.T) {
 	}
 }
 
-// The window logs each new note and dialog once, for the bench to read
+// The window logs each new note and dialog once, for other tools to read
 func TestLogSettingsChange(t *testing.T) {
 	var buf bytes.Buffer
 	log.SetOutput(&buf)
