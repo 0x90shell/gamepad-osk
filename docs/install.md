@@ -22,11 +22,12 @@ This installs everything: dependencies, service, udev rule and Promptfont. `/usr
 
 ## Pre-built binary (x86_64)
 
-Install SDL3, SDL3_ttf, wayland and libX11 from your distro. Download the binary from the [releases page](https://github.com/0x90shell/gamepad-osk/releases), then:
+Install SDL3, SDL3_ttf, wayland and libX11 from your distro. Download the binary and `gamepad-osk.1` (the man page) from the [releases page](https://github.com/0x90shell/gamepad-osk/releases), then:
 
 ```bash
 chmod +x gamepad-osk
 sudo install -Dm755 gamepad-osk /usr/local/bin/gamepad-osk
+sudo install -Dm644 gamepad-osk.1 /usr/local/share/man/man1/gamepad-osk.1
 sudo /usr/local/bin/gamepad-osk --setup --install
 ```
 
@@ -48,6 +49,7 @@ git clone https://github.com/0x90shell/gamepad-osk.git
 cd gamepad-osk
 go build -o gamepad-osk .
 sudo install -Dm755 gamepad-osk /usr/local/bin/gamepad-osk
+sudo install -Dm644 gamepad-osk.1 /usr/local/share/man/man1/gamepad-osk.1
 sudo /usr/local/bin/gamepad-osk --setup --install
 ```
 
@@ -60,7 +62,7 @@ rpm-ostree install SDL3 SDL3_ttf
 systemctl reboot
 ```
 
-Download the binary and `gamepad-osk.udev` from the [releases page](https://github.com/0x90shell/gamepad-osk/releases), then:
+Download the binary, `gamepad-osk.1` and `gamepad-osk.udev` from the [releases page](https://github.com/0x90shell/gamepad-osk/releases), then:
 
 ```bash
 sudo cp gamepad-osk.udev /etc/udev/rules.d/80-gamepad-osk.rules
@@ -69,6 +71,7 @@ sudo udevadm trigger
 chmod +x gamepad-osk
 mkdir -p ~/.local/bin
 cp gamepad-osk ~/.local/bin/
+install -Dm644 gamepad-osk.1 ~/.local/share/man/man1/gamepad-osk.1
 ~/.local/bin/gamepad-osk --setup --install
 ```
 

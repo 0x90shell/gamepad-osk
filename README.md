@@ -6,16 +6,16 @@ Works across distros and desktops, on X11 and Wayland.
 
 ![The keyboard in the Matrix theme](assets/matrix-hero.png)
 
-- **Keyboard and mouse together:** type with the left stick, move the pointer with the right stick, and click with the bumpers.
-- **Mouse mode:** hold B and the whole controller is a mouse, with scroll wheel, middle click, back and forward.
-- **Set up from the couch:** change the settings with your controller. Niche options live in a [config file](docs/configuration.md).
-- **Your controller's buttons on the keys:** Xbox, PlayStation, Nintendo and 8BitDo icons.
-- **90 [themes](docs/themes.md)**, plus a theme maker you use with the controller.
-- **Show or hide it with a button combo** that you choose. No extra tools needed.
-- **Made for gaming:** your controller's presses don't reach the game while you type.
-- **More than letters:** accents, media keys, F1 to F11, and shortcuts like Undo and Alt+Tab.
-- **US, UK, German and French** layouts.
-- **Blocks risky combos** like Ctrl+Alt+F2 that could strand you on the couch.
+- Keyboard and mouse together: type with the left stick, move the pointer with the right stick, and click with the bumpers.
+- Mouse mode: hold B and the whole controller is a mouse, with scroll wheel, middle click, back and forward.
+- Change the settings from the couch with your controller. Niche options live in a [config file](docs/configuration.md).
+- Your controller's presses don't reach the game while you type.
+- Xbox, PlayStation, Nintendo and 8BitDo button icons on the keys.
+- 90 themes, plus a theme maker you use with the controller. [See them all](docs/themes.md#gallery)
+- Show or hide it with a button combo you choose.
+- Accents, media keys, F1 to F11, and shortcuts like Undo and Alt+Tab.
+- US, UK, German and French layouts.
+- Blocks risky combos like Ctrl+Alt+F2 that could strand you on the couch.
 
 Everything is covered in the [docs](#help), `gamepad-osk --help` and `man gamepad-osk`.
 
@@ -31,10 +31,11 @@ Everything is covered in the [docs](#help), `gamepad-osk --help` and `man gamepa
 
 **Arch:** `yay -S gamepad-osk-bin`, or `gamepad-osk-git` to build the latest source.
 
-**Other distros:** install SDL3, SDL3_ttf, wayland and libX11, download the x86_64 binary from the [releases page](https://github.com/0x90shell/gamepad-osk/releases), then:
+**Other distros:** install SDL3, SDL3_ttf, wayland and libX11, download the x86_64 binary and `gamepad-osk.1` (the man page) from the [releases page](https://github.com/0x90shell/gamepad-osk/releases), then:
 
 ```bash
 sudo install -Dm755 gamepad-osk /usr/local/bin/gamepad-osk
+sudo install -Dm644 gamepad-osk.1 /usr/local/share/man/man1/gamepad-osk.1
 sudo /usr/local/bin/gamepad-osk --setup --install
 ```
 
