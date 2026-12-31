@@ -380,7 +380,9 @@ func TestLineWidth(t *testing.T) {
 
 // legend = false keeps no lines; no font is needed to say so.
 func TestLegendSpaceOff(t *testing.T) {
-	if n, h := (fonts{}).legendSpace(DefaultConfig(), false, 1000, 60, 4); n != 0 || h != 0 {
+	cfg := DefaultConfig()
+	cfg.Theme.Legend = false
+	if n, h := (fonts{}).legendSpace(cfg, false, 1000, 60, 4); n != 0 || h != 0 {
 		t.Errorf("legend off: %d lines, %d px, want none", n, h)
 	}
 }

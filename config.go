@@ -96,7 +96,7 @@ type MouseConfig struct {
 
 func DefaultConfig() Config {
 	return Config{
-		Theme:  ThemeConfig{Name: "matrix", KeyStyle: "square", KeyShadow: true, KeyHints: "pad"},
+		Theme:  ThemeConfig{Name: "matrix", KeyStyle: "square", KeyShadow: true, KeyHints: "pad", Legend: true},
 		Window: WindowConfig{Position: "bottom", Margin: 0, Opacity: 0.95, PanelAvoid: true},
 		Keys:   KeysConfig{UnitSize: 0, Padding: 4, Scale: 50, RepeatDelayMs: 400, RepeatRateMs: 80, FollowCapsLock: true, Layout: "us", Accents: "auto"},
 		Gamepad: GamepadConfig{

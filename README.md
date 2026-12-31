@@ -4,16 +4,16 @@ A controller-driven on-screen keyboard and mouse for Linux couch gaming, no Stea
 
 ![The keyboard in the Matrix theme](assets/matrix-hero.png)
 
-- Type, move the pointer and click, all without switching modes.
-- Mouse mode turns the whole controller into a mouse, with scroll wheel, middle click, back and forward.
-- Change the settings from the couch with your controller. Niche options live in a [config file](docs/configuration.md).
-- Your controller's presses don't reach the game while you type.
-- Xbox, PlayStation, Nintendo and 8BitDo button icons on the keys.
-- 90 themes, plus a theme maker you use with the controller. [See them all](docs/themes.md#gallery)
-- Show or hide it with a button combo you choose.
-- Accents, media keys, F1 to F11, and shortcuts like Undo and Alt+Tab.
-- US, UK, German and French layouts.
-- Blocks risky combos like Ctrl+Alt+F2 that could strand you on the couch.
+- Type, move the pointer and click, all [without switching modes](docs/controls.md).
+- [Mouse mode](docs/controls.md#mouse-mode) turns the whole controller into a mouse, with scroll wheel, middle click, back and forward.
+- Change the [settings](docs/configuration.md#settings-window) from the couch with your controller. Advanced options live in a [config file](config.example).
+- Your controller's presses [don't reach the game](docs/controls.md#games-and-other-pad-readers) while you type.
+- Xbox, PlayStation, Nintendo and 8BitDo [button icons](docs/themes.md#key-style) on the keys, and a legend for the rest.
+- 90 themes, all [pictured in the gallery](docs/themes.md#gallery), plus a [theme maker](docs/themes.md#your-own-theme) you use with the controller.
+- [Show or hide it](docs/controls.md#show-and-hide) with a button combo you choose.
+- [Accents](docs/desktops.md#accents), media keys, F1 to F11, and shortcuts like Undo and Alt+Tab.
+- US, UK, German and French [layouts](docs/controls.md#ctrl-alt-and-super).
+- [Blocks risky combos](docs/controls.md#ctrl-alt-and-super) like Ctrl+Alt+F2 that could strand you on the couch.
 
 Everything is covered in the [docs](#help), `gamepad-osk --help` and `man gamepad-osk`.
 

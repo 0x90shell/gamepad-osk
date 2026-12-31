@@ -6,7 +6,7 @@ key_style = square           # square or rounded
 key_shadow = true            # drop shadow under keys
 # key_hints: pad (the pad's own icons), pad_color, generic, text (names) or off
 key_hints = pad              # button hints on Backspace, Space, Enter, Shift and Caps
-legend = false               # lines under the keys for the other buttons, styled like key_hints
+legend = true                # lines under the keys for the other buttons, styled like key_hints
 
 [window]
 position = bottom            # bottom or top (saved when changed on the keyboard)

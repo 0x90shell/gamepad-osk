@@ -9,7 +9,7 @@ Set the theme with the Theme key, the settings window, `--theme` or the config. 
 key_style = square   # or rounded
 key_shadow = true    # false for flat keys
 key_hints = pad      # the button hints on Backspace, Space, Enter, Shift and Caps
-legend = false       # true: lines under the keys saying what the other buttons do
+legend = true        # lines under the keys saying what the other buttons do
 ```
 
 `key_hints` is one of:

@@ -124,13 +124,14 @@ func TestIdleHint(t *testing.T) {
 		daemon bool
 		want   string // the first item's label; "" for none
 	}{
-		{"default", func(*Config) {}, false, "Close"},
+		{"legend off", func(*Config) {}, false, "Close"},
 		{"daemon", func(*Config) {}, true, "Hide"},
 		{"text hints", func(c *Config) { c.Theme.KeyHints = "text" }, false, "Close"},
 		{"hints off", func(c *Config) { c.Theme.KeyHints = "off" }, false, ""},
 		{"mouse off", func(c *Config) { c.Mouse.Enabled = false }, false, ""},
 	} {
 		cfg := DefaultConfig()
+		cfg.Theme.Legend = false
 		kb := NewKeyboardState(LayoutQWERTY)
 		padMarks(kb, cfg, ControllerProfiles[ProfileXbox], bothSticks, false)
 		tc.set(&cfg) // a second call, as after a reconnect: nothing old stays

@@ -44,8 +44,8 @@ func TestDefaultConfig(t *testing.T) {
 	if cfg.Theme.KeyStyle != "square" {
 		t.Errorf("default key_style = %q, want square", cfg.Theme.KeyStyle)
 	}
-	if cfg.Theme.Legend {
-		t.Error("default legend = true, want false")
+	if !cfg.Theme.Legend {
+		t.Error("default legend = false, want true")
 	}
 	if !cfg.Theme.KeyShadow {
 		t.Error("default key_shadow = false, want true")
@@ -634,7 +634,7 @@ func TestWriteINIRoundTrip(t *testing.T) {
 	cfg.Theme.Name = "cobalt"
 	cfg.Theme.KeyStyle = "rounded"
 	cfg.Theme.KeyShadow = false // not the default
-	cfg.Theme.Legend = true
+	cfg.Theme.Legend = false    // not the default
 	cfg.Window.Opacity = 0.98
 	cfg.Gamepad.Buttons.Press = "b"
 
@@ -658,8 +658,8 @@ func TestWriteINIRoundTrip(t *testing.T) {
 	if cfg2.Theme.KeyShadow {
 		t.Error("round-trip key_shadow = true, want false")
 	}
-	if !cfg2.Theme.Legend {
-		t.Error("round-trip legend = false, want true")
+	if cfg2.Theme.Legend {
+		t.Error("round-trip legend = true, want false")
 	}
 	if cfg2.Window.Opacity != 0.98 {
 		t.Errorf("round-trip opacity = %f, want 0.98", cfg2.Window.Opacity)
