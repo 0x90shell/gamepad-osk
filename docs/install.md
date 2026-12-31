@@ -55,27 +55,23 @@ sudo /usr/local/bin/gamepad-osk --setup --install
 
 ## Bazzite and immutable Fedora
 
-Flatpak can't give the access to `/dev/input` and `/dev/uinput` that gamepad-osk needs, so layer the libraries and reboot:
+Download `gamepad-osk` and `gamepad-osk.1` from the [releases page](https://github.com/0x90shell/gamepad-osk/releases). In the download folder, run:
 
 ```bash
-rpm-ostree install SDL3 SDL3_ttf
-systemctl reboot
+install -Dm755 gamepad-osk ~/.local/bin/gamepad-osk
+install -Dm644 gamepad-osk.1 ~/.local/share/man/man1/gamepad-osk.1
+~/.local/bin/gamepad-osk --setup --install
+systemctl --user enable --now gamepad-osk
 ```
 
-Download the binary, `gamepad-osk.1` and `gamepad-osk.udev` from the [releases page](https://github.com/0x90shell/gamepad-osk/releases), then:
+Tested with 3.0.0 on a default install of Bazzite 45 (KDE, desktop mode, build 45.20261228). It needed nothing else, but other versions may differ:
+
+- **An error names `libSDL3` or `libSDL3_ttf`:** run `rpm-ostree install SDL3 SDL3_ttf`, then restart the computer.
+- **No keys arrive:** connect your pad and run `~/.local/bin/gamepad-osk --setup`. If it says permission denied, download `gamepad-osk.udev` from the same page, run this, then restart the computer:
 
 ```bash
 sudo cp gamepad-osk.udev /etc/udev/rules.d/80-gamepad-osk.rules
-sudo udevadm control --reload-rules
-sudo udevadm trigger
-chmod +x gamepad-osk
-mkdir -p ~/.local/bin
-cp gamepad-osk ~/.local/bin/
-install -Dm644 gamepad-osk.1 ~/.local/share/man/man1/gamepad-osk.1
-~/.local/bin/gamepad-osk --setup --install
 ```
-
-Make sure `~/.local/bin` is in your `$PATH`.
 
 To build it yourself, use a distrobox with the same Fedora release as the host:
 
@@ -110,13 +106,13 @@ gamepad-osk looks in `/usr/share/fonts`, `/usr/local/share/fonts`, `~/.local/sha
 
 ## Device access
 
-gamepad-osk runs without sudo. It reads the pad from `/dev/input` and types through `/dev/uinput`, and the udev rule gives your user access to both. If that is not enough on your system, join the `input` group, then log out and in:
+gamepad-osk runs without sudo. It reads the pad from `/dev/input` and types through `/dev/uinput`, and the udev rule gives your user access to both. Restart the computer after the first install. On most systems, typing works only then. If it still does not work, join the `input` group, then log out and in:
 
 ```bash
 sudo usermod -aG input $USER
 ```
 
-`gamepad-osk --setup` checks device access, the udev rule, the group, the config, your theme files, the service, and accents on GNOME. It exits 1 if it finds a problem with device access, the config or a theme file.
+`gamepad-osk --setup` checks device access, the udev rule, the group, the config, your theme files, the service, and accents on GNOME. It exits 1 if it finds a problem with device access, the config or a theme file. Connect your pad first, or it may report a false permission problem.
 
 ## What --setup --install does
 

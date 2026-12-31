@@ -37,6 +37,8 @@ sudo install -Dm644 gamepad-osk.1 /usr/local/share/man/man1/gamepad-osk.1
 sudo /usr/local/bin/gamepad-osk --setup --install
 ```
 
+Restart the computer after the first install. On most systems, typing works only then.
+
 [More on installing](docs/install.md): Bazzite, building from source, NixOS, button icons, device access.
 
 **GNOME:** also run `gamepad-osk --setup --install` without sudo, then log out and in. Some apps get accents as codes without it. [Details and limits](docs/desktops.md#gnome-accents)
