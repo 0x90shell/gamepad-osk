@@ -1,15 +1,31 @@
 # gamepad-osk
 
-An on-screen keyboard for Linux that you drive with a gamepad. Made for the couch and for Sunshine/Moonlight streaming. No Steam needed.
+An on-screen keyboard and mouse for Linux, built for controllers. It's for couch gaming setups where there's no keyboard within reach. It doesn't need Steam.
 
-![gamepad-osk](assets/matrix-hero.png)
+Works across distros and desktops, on X11 and Wayland.
 
-- Types into the focused app and never takes focus. Works on X11 and Wayland.
-- Works with any evdev pad and reconnects when it drops.
-- Moves the mouse too: hold B and the whole pad is a mouse.
-- US, UK, German and French keyboard layouts.
-- 90 themes, with your pad's own button icons on the keys.
-- A settings window you can use with the pad.
+![The keyboard in the Matrix theme](assets/matrix-hero.png)
+
+- **Keyboard and mouse together:** type with the left stick, move the pointer with the right stick, and click with the bumpers.
+- **Mouse mode:** hold B and the whole controller is a mouse, with scroll wheel, middle click, back and forward.
+- **Set up from the couch:** change the settings with your controller. Niche options live in a [config file](docs/configuration.md).
+- **Your controller's buttons on the keys:** Xbox, PlayStation, Nintendo and 8BitDo icons.
+- **90 [themes](docs/themes.md)**, plus a theme maker you use with the controller.
+- **Show or hide it with a button combo** that you choose. No extra tools needed.
+- **Made for gaming:** your controller's presses don't reach the game while you type.
+- **More than letters:** accents, media keys, F1 to F11, and shortcuts like Undo and Alt+Tab.
+- **US, UK, German and French** layouts.
+- **Blocks risky combos** like Ctrl+Alt+F2 that could strand you on the couch.
+
+Everything is covered in the [docs](#help), `gamepad-osk --help` and `man gamepad-osk`.
+
+**Mouse mode** shrinks the keyboard to one line:
+
+![The mouse mode line, listing what each button does](assets/mouse-mode.png)
+
+**Settings**, with a live preview:
+
+<img src="assets/settings.png" alt="The settings window" width="460">
 
 ## Install
 
