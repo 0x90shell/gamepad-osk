@@ -18,9 +18,11 @@ legend = true        # lines under the keys saying what the other buttons do
 - `pad_color`: the same, with the face buttons in the pad's colors
 - `generic`: plain icons that show only the button's place
 - `text`: button names
-- `off`: nothing
+- `off`: nothing on the keys
 
 ![Each key_hints mode on an Xbox pad and a PlayStation pad](../assets/pad-looks.png)
+
+The legend is the line under the keys. It names the buttons that the keys don't show, such as the mouse clicks and mouse mode. With `key_hints = off` it uses your pad's icons and lists every button. `legend = false` removes it and makes the keyboard a little shorter.
 
 If your pad gets the generic icons, set `controller` in `[gamepad]`. Without [Promptfont](install.md#promptfont), every icon mode shows names.
 

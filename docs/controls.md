@@ -42,7 +42,7 @@ Undo, Redo, Cut, Select All, Copy and Paste also work with other desktop layouts
 
 ## Mouse mode
 
-Hold B and the keyboard shrinks to one line of hints at the screen edge. The legend under the keys shows this too. A clock after a button in any hint means hold it.
+Hold B and the keyboard shrinks to one line of hints at the screen edge. The legend under the keys shows this too, or the bar above them with the legend off. A clock after a button in any hint means hold it.
 
 | Input | In mouse mode |
 |-------|---------------|

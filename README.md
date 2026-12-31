@@ -8,7 +8,7 @@ A controller-driven on-screen keyboard and mouse for Linux couch gaming, no Stea
 - [Mouse mode](docs/controls.md#mouse-mode) turns the whole controller into a mouse, with scroll wheel, middle click, back and forward.
 - Change the [settings](docs/configuration.md#settings-window) from the couch with your controller. Advanced options live in a [config file](config.example).
 - Your controller's presses [don't reach the game](docs/controls.md#games-and-other-pad-readers) while you type.
-- Xbox, PlayStation, Nintendo and 8BitDo [button icons](docs/themes.md#key-style) on the keys, and a legend for the rest.
+- Xbox, PlayStation, Nintendo and 8BitDo [button icons](docs/themes.md#key-style) on the keys, and a [legend](docs/themes.md#key-style) for the rest.
 - 90 themes, all [pictured in the gallery](docs/themes.md#gallery), plus a [theme maker](docs/themes.md#your-own-theme) you use with the controller.
 - [Show or hide it](docs/controls.md#show-and-hide) with a button combo you choose.
 - [Accents](docs/desktops.md#accents), media keys, F1 to F11, and shortcuts like Undo and Alt+Tab.
