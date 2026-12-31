@@ -148,6 +148,11 @@ func TestIdleHint(t *testing.T) {
 			h[0].Badge != kb.CloseHint[0].Badge || h[1].Badge != h[0].Badge {
 			t.Errorf("%s: hint %+v, want B %s, B (clock) Mouse Mode", tc.name, h, tc.want)
 		}
+		cursorOn(t, kb, "Super")
+		if h := kb.KeyHint(); len(h) != 1 || h[0].Label != "Super Alone" {
+			t.Errorf("%s, legend off: on Super %+v, want its own hint", tc.name, h)
+		}
+		cursorOn(t, kb, "q")
 		cfg.Theme.Legend = true
 		padMarks(kb, cfg, ControllerProfiles[ProfileXbox], bothSticks, tc.daemon)
 		if l := kb.KeyHint(); l != nil {
