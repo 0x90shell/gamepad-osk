@@ -1,13 +1,11 @@
 # gamepad-osk
 
-An on-screen keyboard and mouse for Linux, built for controllers. It's for couch gaming setups where there's no keyboard within reach. It doesn't need Steam.
-
-Works across distros and desktops, on X11 and Wayland.
+A controller-driven on-screen keyboard and mouse for Linux couch gaming, no Steam needed. Works across distros and desktops, on X11 and Wayland.
 
 ![The keyboard in the Matrix theme](assets/matrix-hero.png)
 
-- Keyboard and mouse together: type with the left stick, move the pointer with the right stick, and click with the bumpers.
-- Mouse mode: hold B and the whole controller is a mouse, with scroll wheel, middle click, back and forward.
+- Type, move the pointer and click, all without switching modes.
+- Mouse mode turns the whole controller into a mouse, with scroll wheel, middle click, back and forward.
 - Change the settings from the couch with your controller. Niche options live in a [config file](docs/configuration.md).
 - Your controller's presses don't reach the game while you type.
 - Xbox, PlayStation, Nintendo and 8BitDo button icons on the keys.
