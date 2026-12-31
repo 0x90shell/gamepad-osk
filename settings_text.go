@@ -57,7 +57,7 @@ var rowLabels = map[string]string{
 
 // rowHelp is the line about the focused row
 var rowHelp = map[string]string{
-	"theme":           "The colors of the keyboard.",
+	"theme":           "Choose a color theme, or make your own on the Colors page.",
 	"key_style":       "The corners of the keys.",
 	"key_shadow":      "A shadow under each key.",
 	"opacity":         "How solid the keyboard is. Lower lets the screen show through.",
